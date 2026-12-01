@@ -1,0 +1,37 @@
+[SU00]백엔드 이행 방법조사
+[SU01]전제
+1.백엔드관점에서 조사한다.
+2.sap가 제공하는 아키텍처 가이드가 있다면 적극 이용한다.
+
+[SU02]내용
+1.환경 구축방법
+1-1.현행프로젝트를구축한다
+1-1-1.sap에서 기본제공하는 commerce cloud 2211-jdk21 설치파일(zip)을 sap에서 다운받고root경로(C:hybris)에 압축을 푼다({root}/bin/modules, platform이생겨난다).
+1-1-2.C:hybris/ 에서 accelerator로 작성된 프로젝트 고유 파일들을 git 리포지토리에서 내려받는다 ({root}/bin/custom, {root}/config 및 기타설정이추가됨).
+이상태는 composable storefront(occ 포함) 사용하기위한 표준extension파일은 전부 존재하지만, 비활성으로되어있는 상태이다.
+1-1-3.현행에서 활성화되어있는 모든엑스텐션리스트:{gitroot}/start202610pj/migration/accelerator_extension_activated_list.txt참조.
+1-2.composable storefront(occ api포함)를사용하기위한 환경구축
+1-2-0.ccv2, 온프레미스인 경우 초기환경을 구축한다.(이부분에서 ccv2인경우의 초기환경구축을 어떻게하는지 모른다. 이부분은 우선순위를 낮게 두고 나중에 조사하기로 한다. 우선은 온프레미스의경우 즉 localextensions.xml을 이용하는 경우만 대상으로 조사한다.)
+1-2-0-1.지금 알고있는바로는 개발환경은온프레미스, production환경은 ccv2이다.
+즉, 배포시에는 manifest.json이 관련된다.
+1-2-1.localextensions.xml (배포시 사용할 파일은 manifest.json)에 composable storefront에서 사용하는 엑스텐션을 명시적으로 추가한다.
+(composable storefront사용을 위해 어떤 엑스텐션을 활성화할 필요가 있는지 아직 조사부족.공식문서 근거url필요)
+1-2-2.localextensions.xml이용기준으로, ant clean all로 빌드한 후 추가한 엑스텐션이 동작하도록 한다(ant clean all이 꼭 필요한가? ant server로는 부족한가? 빌드 후 무엇이 생겨나는가? 는 조사부족)
+1-2-3.db이행
+composable storefront를 이용하기위한 설정을 추가한다.(기본적으로는 기존db그대로 쓴다고 판단하였는데, 아닐수도 있는가? spartacussampledata는 반드시필요한가?)
+1-2-3-1.OAuth클라이언트를 등록한다(ImpEx로등록).
+1-2-4.현행프로그램에서 변경이 필요한 엑스텐션과 추가가 필요한 엑스텐션을 파악한다.
+1-2-4-1.현행 프로그램에서 이행대상이 되는(즉 변경이 일어나는) 엑스텐션을 조사한다. 표준엑스텐션인 bin/modules, bin/platform내부의 엑스텐션은 이행대상에서 제외한다고 가정한다.(아마도 그럴것이라고 추정합니다.)
+1-2-4-1-1.현행 프로그램에서 이행대상예정인 엑스텐션은 bin/custom내부의 엑스텐션(start202610pj/migration/accelerator_extension_activated_list.txt참조) 중에서 선별함.선별대상은 상세항목으로서 기술함.(상세항목에 기술하지 않은것중에 대상이 될만한것이 있는가?)
+1-2-4-1-1-1.웹모듈임이명확한엑스텐션(프레젠테이션계층만변화할것으로예상? 이게맞는지확인이필요함):
+(1)mapatches, (2)morderexchange, (3)mstorefront
+1-2-4-1-1-2.웹관련파일(확장자가js,jsp,html,tag,template인 파일)이 속한 엑스텐션
+1-2-4-2.현행프로그램에 bin/custom에 추가해야할것으로 예상되는 엑스텐션이 있는지 조사한다.(아직조사부족)
+1-2-5.세션기반구조의 이행을 검토한다.
+1-2-5-1.세션기반파일의 이행
+1-2-5-1-1.조사방법:세션기반 코드의 사용처를 전수조사한다
+1-2-5-2.웹컨텍스계열 파일의이행(뭐를 어떻게 이행할지 조사부족)
+1-2-5-2-1.조사항목:Spring Security, Filter, 공통Controller, AOP, Interceptor, Controller Helper
+1-2-6-1.jsp전제의 페이지-슬롯-컴포넌트 구성을 어떻게 이행한다. (spartacus demo처럼 이행하면 된다고 생각했는데 뭔가 다른방법도 있다는뜻인가?)
+
+
