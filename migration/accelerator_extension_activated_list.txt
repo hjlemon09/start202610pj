@@ -1,4 +1,4 @@
-1.bin/platform/ext/
+1.(표준)bin/platform/ext/
 advancedsavedquery
 authorizationserver(web)
 catalog
@@ -21,7 +21,7 @@ testweb(web)
 validation
 workflow
 
-2.bin/modules/
+2.(표준)bin/modules/
 2-1.adaptive-search/
 2-1-1.adaptivesearch
 2-1-2.adaptivesearchbackoffice
@@ -202,7 +202,7 @@ workflow
 2-37-2.permissionswebservices(web)
 2-37-3.webservicescomons
 
-3.bin/custom/m/
+3.(커스텀)bin/custom/m/
 3-1.gmocommon
 3-2.mb2baddmon
 3-3.mbackoffice
