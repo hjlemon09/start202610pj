@@ -1,0 +1,202 @@
+package com.sapcommerce.resource;
+
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/**
+ * Lists every file inside the target extensions (activated ones only) with its path and file extension.
+ * The SAP Commerce directory is read only; links and junctions are not followed.
+ */
+public final class ResourceInventory {
+
+    /**
+     * @param extensionsCsv  extension-analyzer extensions.csv, result folder, or reports folder (latest result)
+     * @param base           HYBRIS_HOME for relative_dir, or null for hybris_home of the summary.csv
+     * @param targets        extension names to scan; empty = every activated extension
+     * @param includeNested  true: also list files of another extension folder inside a target folder
+     * @param excludedDirs   directory names (case-insensitive) not to descend into
+     * @param outRoot        parent folder of the per-run result folder
+     */
+    public record Options(Path extensionsCsv, Path base, List<String> targets, boolean includeNested,
+            Set<String> excludedDirs, Path outRoot) {
+    }
+
+    /** One requested (or activated) extension and what happened to it. */
+    public record Target(String name, String status, String detail, Path dir, String relativeDir, String selectionStatus,
+            long files, long bytes, int skipped, int failures) {
+    }
+
+    /** A path that was intentionally not listed. kind: NESTED_EXTENSION, EXCLUDED_DIR, LINK, OTHER. */
+    public record Skipped(String extension, Path path, String kind, String detail) {
+    }
+
+    /** A path that could not be read. */
+    public record Failure(String extension, Path path, String message) {
+    }
+
+    public record Result(Path reportDir, Path extensionsCsv, Path hybrisHome, String selectionComplete,
+            boolean allActive, Options options, List<Target> targets, long files, long bytes, List<Skipped> skipped,
+            List<Failure> failures, Map<String, Map<String, long[]>> counts, List<String> warnings) {
+        public long scanned() {
+            return targets.stream().filter(t -> "SCANNED".equals(t.status())).count();
+        }
+
+        public long notScanned() {
+            return targets.size() - scanned();
+        }
+
+        /** Every target was scanned and nothing failed. */
+        public boolean complete() {
+            return failures.isEmpty() && notScanned() == 0;
+        }
+    }
+
+    private ResourceInventory() {
+    }
+
+    public static Result run(Options options) throws IOException {
+        ActiveExtensions active = ActiveExtensions.load(options.extensionsCsv(), options.base());
+        List<String> warnings = new ArrayList<>(active.warnings());
+        Set<String> excluded = new TreeSet<>();
+        for (String d : options.excludedDirs()) if (d != null && !d.isBlank()) excluded.add(d.trim().toLowerCase(Locale.ROOT));
+
+        Set<String> names = new LinkedHashSet<>();
+        for (String t : options.targets()) if (t != null && !t.isBlank()) names.add(t.trim());
+        boolean allActive = names.isEmpty();
+        if (allActive) names.addAll(active.active().keySet());
+
+        Path dir = ReportWriter.createDirectory(options.outRoot());
+        List<Target> targets = new ArrayList<>();
+        List<Skipped> skipped = new ArrayList<>();
+        List<Failure> failures = new ArrayList<>();
+        Map<String, Map<String, long[]>> counts = new TreeMap<>();
+        long files = 0, bytes = 0;
+        try (BufferedWriter out = ReportWriter.openFiles(dir)) {
+            for (String name : names) {
+                ActiveExtensions.Active a = active.active().get(name);
+                if (a == null) {
+                    String status = active.inactiveStatus(name);
+                    String detail = "NOT_ACTIVE".equals(status)
+                            ? "selection_status=" + active.statusOf(name) + " in extension-activation.csv"
+                            : "UNKNOWN_EXTENSION".equals(status) ? "not defined in extension-activation.csv"
+                                    : "not in extensions.csv (extension-activation.csv not found)";
+                    targets.add(new Target(name, status, detail, null, "", active.statusOf(name), 0, 0, 0, 0));
+                    continue;
+                }
+                if (!Files.isDirectory(a.dir(), LinkOption.NOFOLLOW_LINKS)) {
+                    targets.add(new Target(name, "FOLDER_NOT_FOUND", "extension folder does not exist", a.dir(),
+                            a.relativeDir(), a.selectionStatus(), 0, 0, 0, 0));
+                    continue;
+                }
+                Map<String, long[]> perExtension = counts.computeIfAbsent(name, k -> new TreeMap<>());
+                int skippedBefore = skipped.size(), failuresBefore = failures.size();
+                long[] total = scan(a, options.includeNested(), excluded, out, perExtension, skipped, failures);
+                files += total[0];
+                bytes += total[1];
+                targets.add(new Target(name, "SCANNED", "", a.dir(), a.relativeDir(), a.selectionStatus(), total[0], total[1],
+                        skipped.size() - skippedBefore, failures.size() - failuresBefore));
+            }
+        } catch (IOException e) {
+            throw new IOException("Report write failed; partial files may exist at " + dir + ": " + e.getMessage(), e);
+        }
+        Result result = new Result(dir, active.csv(), active.hybrisHome(), active.selectionComplete(), allActive, options,
+                targets, files, bytes, skipped, failures, counts, warnings);
+        ReportWriter.writeRest(dir, result);
+        return result;
+    }
+
+    /** Walks one extension folder in name order (depth first). Returns {files, bytes}. */
+    private static long[] scan(ActiveExtensions.Active ext, boolean includeNested, Set<String> excluded, BufferedWriter out,
+            Map<String, long[]> counts, List<Skipped> skipped, List<Failure> failures) throws IOException {
+        Path root = ext.dir();
+        long files = 0, bytes = 0;
+        Deque<Path> stack = new ArrayDeque<>();
+        stack.push(root);
+        while (!stack.isEmpty()) {
+            Path directory = stack.pop();
+            List<Path> children = new ArrayList<>();
+            try (DirectoryStream<Path> s = Files.newDirectoryStream(directory)) {
+                for (Path child : s) children.add(child);
+            } catch (IOException | RuntimeException e) {
+                failures.add(new Failure(ext.name(), directory, "cannot list directory: " + message(e)));
+                continue;
+            }
+            children.sort(Comparator.comparing(p -> p.getFileName().toString()));
+            List<Path> subdirectories = new ArrayList<>();
+            for (Path child : children) {
+                BasicFileAttributes attrs;
+                try {
+                    attrs = Files.readAttributes(child, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                } catch (IOException | RuntimeException e) {
+                    failures.add(new Failure(ext.name(), child, "cannot read attributes: " + message(e)));
+                    continue;
+                }
+                // Windows junctions report isDirectory and isOther; check links first so they are never followed.
+                if (attrs.isSymbolicLink()) {
+                    skipped.add(new Skipped(ext.name(), child, "LINK", "symbolic link (not followed)"));
+                } else if (attrs.isOther()) {
+                    skipped.add(new Skipped(ext.name(), child, attrs.isDirectory() ? "LINK" : "OTHER",
+                            attrs.isDirectory() ? "junction or reparse point (not followed)" : "not a regular file"));
+                } else if (attrs.isDirectory()) {
+                    String dirName = child.getFileName().toString();
+                    if (excluded.contains(dirName.toLowerCase(Locale.ROOT))) {
+                        skipped.add(new Skipped(ext.name(), child, "EXCLUDED_DIR", "directory name in EXCLUDED_DIRS"));
+                    } else if (!includeNested && Files.isRegularFile(child.resolve("extensioninfo.xml"))) {
+                        skipped.add(new Skipped(ext.name(), child, "NESTED_EXTENSION",
+                                "contains its own extensioninfo.xml (belongs to another extension)"));
+                    } else {
+                        subdirectories.add(child);
+                    }
+                } else if (attrs.isRegularFile()) {
+                    String relative = root.relativize(child).toString().replace('\\', '/');
+                    String fileName = child.getFileName().toString();
+                    String fileExtension = fileExtension(fileName);
+                    int slash = relative.indexOf('/');
+                    String topDir = slash < 0 ? "" : relative.substring(0, slash);
+                    long size = attrs.size();
+                    Csv.row(out, ext.name(), child.toAbsolutePath().normalize(), relative, fileName, fileExtension, topDir,
+                            size);
+                    long[] c = counts.computeIfAbsent(fileExtension, k -> new long[2]);
+                    c[0]++;
+                    c[1] += size;
+                    files++;
+                    bytes += size;
+                } else {
+                    skipped.add(new Skipped(ext.name(), child, "OTHER", "not a regular file"));
+                }
+            }
+            for (int i = subdirectories.size() - 1; i >= 0; i--) stack.push(subdirectories.get(i));
+        }
+        return new long[] {files, bytes};
+    }
+
+    /**
+     * Lower-case text after the last dot of the file name; "" when there is none or the only dot is the first character
+     * (".gitignore" -&gt; "", "items.xml" -&gt; "xml", "a.tar.gz" -&gt; "gz", "README" -&gt; "").
+     */
+    static String fileExtension(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        if (dot <= 0 || dot == fileName.length() - 1) return "";
+        return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private static String message(Exception e) {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+    }
+}
