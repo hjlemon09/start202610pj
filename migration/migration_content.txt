@@ -24,7 +24,7 @@ composable storefront를 이용하기위한 설정을 추가한다.(기본적으
 1-2-4-1.현행 프로그램에서 이행대상이 되는(즉 변경이 일어나는) 엑스텐션을 조사한다. 표준엑스텐션인 bin/modules, bin/platform내부의 엑스텐션은 이행대상에서 제외한다고 가정한다.(아마도 그럴것이라고 추정합니다.)
 1-2-4-1-1.현행 프로그램에서 이행대상예정인 엑스텐션은 bin/custom내부의 엑스텐션(start202610pj/migration/accelerator_extension_activated_list.txt참조) 중에서 선별함.선별대상은 상세항목에 기술한 엑스텐션의 합집합으로 도출함.(상세항목에 기술하지 않은것중에 대상이 될만한것이 있는가?)
 1-2-4-1-1-1.웹모듈임이명확한엑스텐션(프레젠테이션계층만변화할것으로예상? 이게맞는지확인이필요함):
-(1)mapatches, (2)morderexchange, (3)mstorefront
+(1)mpatches, (2)morderexchange, (3)mstorefront
 1-2-4-1-1-2.웹관련파일(확장자가js,jsp,html,tag,template인 파일)이 속한 엑스텐션(1)gmocommon(2)mb2baddon(3)mpatches(4)mscpiorderexchange(5)mstorefront(6)paidaddon
 1-2-4-1-1-3.파일명이 xxxController.java인 파일을 포함하는 엑스텐션 (1)gmocommon (2)mb2baddon (3)morderexchangemoldis (4)mpatches (5)mscpiorderexchange (6)mstorefront (7)paidaddon
 1-2-4-2.현행프로그램에 bin/custom에 추가해야할것으로 예상되는 엑스텐션이 있는지 조사한다.(아직조사부족)
