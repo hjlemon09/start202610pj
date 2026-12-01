@@ -33,6 +33,6 @@ composable storefront를 이용하기위한 설정을 추가한다.(기본적으
 1-2-5-1-1.조사방법:세션기반 코드의 사용처를 전수조사한다
 1-2-5-2.웹컨텍스계열 파일의이행(뭐를 어떻게 이행할지 조사부족)
 1-2-5-2-1.조사항목:Spring Security, Filter, 공통Controller, AOP, Interceptor, Controller Helper
-1-2-6-1.jsp전제의 페이지-슬롯-컴포넌트 구성을 어떻게 이행한다. (spartacus demo처럼 이행하면 된다고 생각했는데 뭔가 다른방법도 있다는뜻인가?)
+1-2-6.jsp전제의 페이지-슬롯-컴포넌트 구성을 이행한다. (spartacus demo처럼 이행하면 된다고 생각했는데 뭔가 다른방법도 있다는뜻인가?)
 
 
