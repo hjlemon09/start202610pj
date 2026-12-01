@@ -19,7 +19,6 @@ import java.util.TreeMap;
  * config/localextensions.xml by static rules, and writes CSV reports. The SAP Commerce directory is read only.
  */
 public final class ExtensionAnalyzer {
-    public static final String DEFAULT_HYBRIS_HOME = "C:\\hybris";
     private static final Set<String> EXCLUDED = Set.of("node_modules", ".git", "temp");
 
     /** A file that could not be scanned or parsed. kind: PARSE_FAILED, ACCESS_FAILED, INCOMPLETE_DIRECTORY. */
@@ -38,18 +37,21 @@ public final class ExtensionAnalyzer {
     private ExtensionAnalyzer() {
     }
 
-    public static int run(Path home) throws IOException {
-        return run(home, null);
-    }
-
-    public static int run(Path home, String extensionName) throws IOException {
+    /**
+     * Runs the analysis. The settings are decided by execute.Execute (EDIT HERE block, arguments, -D options).
+     *
+     * @param home            HYBRIS_HOME
+     * @param extensionName   extension whose requires-extension tree is also printed, or null
+     * @param localExtensions localextensions.xml to judge with, or null for {@code <HYBRIS_HOME>/config/localextensions.xml}
+     * @param outputRoot      parent folder of the per-run report folder
+     */
+    public static int run(Path home, String extensionName, Path localExtensions, Path outputRoot) throws IOException {
         Path hybrisHome = home.toAbsolutePath().normalize();
         if (!Files.isDirectory(hybrisHome)) {
             System.err.println("[ERROR] HYBRIS_HOME directory not found: " + hybrisHome);
             return 1;
         }
-        Path config = Path.of(System.getProperty("extractor.localextensions",
-                hybrisHome.resolve("config/localextensions.xml").toString()));
+        Path config = localExtensions != null ? localExtensions : hybrisHome.resolve("config/localextensions.xml");
         System.out.println("=== Extension Analyzer ===");
         System.out.println("HYBRIS_HOME : " + hybrisHome);
         System.out.println("Config      : " + config.toAbsolutePath().normalize());
@@ -109,7 +111,7 @@ public final class ExtensionAnalyzer {
         System.out.println("Order cycles    : " + extraction.order().cyclic().size());
         System.out.println("Pairs not listed in extension-load-order.csv have no guaranteed order.");
 
-        Path reports = ReportWriter.write(Path.of(System.getProperty("extractor.output", "reports")), extraction);
+        Path reports = ReportWriter.write(outputRoot, extraction);
         System.out.println();
         System.out.println("CSV reports: " + reports);
         if (!extraction.scanComplete()) {

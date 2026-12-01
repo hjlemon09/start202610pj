@@ -22,20 +22,42 @@ Java 표준 API만 쓰기 때문에 Maven, Gradle, 외부 jar가 필요 없습�
 
 ## 실행
 
-### 명령 프롬프트
+`run.cmd`가 빌드(`build.cmd`)와 실행을 함께 합니다. 설정 방법은 두 가지입니다.
 
-`run.cmd`가 빌드(`build.cmd`)와 실행을 함께 합니다.
+### 1. 소스 안의 설정값으로 실행 (인자 없음, 이클립스 기본)
+
+`src/execute/Execute.java` 앞부분의 `EDIT HERE` 블록을 고친 다음 인자 없이 실행합니다.
+
+```java
+static final String HYBRIS_HOME = "C:/hybris";      // 분석할 hybris 폴더 (bin, config 상위)
+static final String EXTENSION_NAME = null;          // requires-extension 트리를 출력할 extension 이름. null이면 출력하지 않음
+static final String LOCAL_EXTENSIONS = null;        // null이면 <HYBRIS_HOME>/config/localextensions.xml
+static final String OUT_DIR = "reports";            // 결과 상위 폴더
+```
+
+```powershell
+.\run.cmd
+```
+
+- 상대 경로는 작업 디렉터리 기준입니다(이클립스에서는 프로젝트 폴더).
+- 실행하면 EDIT HERE 설정을 쓴다는 `[info]` 로그가 출력됩니다.
+
+### 2. 명령행 인자로 실행
+
+인자를 하나라도 주면 `EDIT HERE` 설정은 **모두 무시**됩니다(`LOCAL_EXTENSIONS`, `OUT_DIR`도 기본값으로 돌아갑니다).
 
 ```powershell
 .\run.cmd C:\hybris
 ```
 
-- 인자를 생략하면 `C:\hybris`를 분석합니다.
+- 첫 번째 인자는 분석할 `HYBRIS_HOME`입니다.
 - 두 번째 인자로 extension 이름을 주면 그 extension의 `requires-extension` 트리를 콘솔에 추가로 출력합니다(예: `.\run.cmd C:\hybris mmmcore`). 그 이름이 없으면 종료 코드는 1입니다.
 - `--help`를 주면 사용법을 출력합니다.
 - 결과는 실행한 위치의 `reports\yyyyMMdd_HHmmss_고유값\` 폴더에 저장됩니다. 실행할 때마다 새 폴더를 만들기 때문에 이전 결과를 덮어쓰지 않습니다.
 
-JVM 옵션은 환경변수 `EXTENSION_ANALYZER_OPTS`로 넘깁니다.
+### JVM 옵션 (두 방법 공통)
+
+JVM 옵션은 환경변수 `EXTENSION_ANALYZER_OPTS`로 넘깁니다. 아래 `-D` 옵션은 인자 유무와 관계없이 EDIT HERE 값과 기본값보다 우선합니다.
 
 ```powershell
 $env:EXTENSION_ANALYZER_OPTS = '-Dextractor.output=C:\extension-results -Dextractor.localextensions=C:\config-copy\localextensions.xml'; .\run.cmd C:\hybris
@@ -43,8 +65,8 @@ $env:EXTENSION_ANALYZER_OPTS = '-Dextractor.output=C:\extension-results -Dextrac
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
-| 첫 번째 인자 | `C:\hybris` | 분석할 `HYBRIS_HOME` |
-| 두 번째 인자 | 없음 | 의존 트리를 출력할 extension 이름 |
+| 첫 번째 인자 | (인자 없음: EDIT HERE `HYBRIS_HOME`) | 분석할 `HYBRIS_HOME` |
+| 두 번째 인자 | (인자 없음: EDIT HERE `EXTENSION_NAME`) | 의존 트리를 출력할 extension 이름 |
 | `-Dextractor.localextensions=<파일>` | `<HYBRIS_HOME>/config/localextensions.xml` | 다른 설정 파일(복사본 등)로 판정할 때 |
 | `-Dextractor.output=<폴더>` | `reports` | 결과 폴더의 상위 폴더 |
 
@@ -55,7 +77,8 @@ $env:EXTENSION_ANALYZER_OPTS = '-Dextractor.output=C:\extension-results -Dextrac
 1. **File → Import → General → Existing Projects into Workspace**로 이 폴더를 가져옵니다.
 2. JavaSE-21 JRE가 연결되어 있는지 확인합니다.
 3. 실행 클래스 `src/execute/Execute.java`(`execute.Execute`)를 **Run As → Java Application**으로 실행합니다.
-   - 경로는 **Program arguments**에, `-D` 옵션은 **VM arguments**에 넣습니다.
+   - 보통은 `EDIT HERE` 블록만 고치고 인자 없이 실행합니다.
+   - 인자로 실행하려면 경로는 **Program arguments**에, `-D` 옵션은 **VM arguments**에 넣습니다.
 
 예전 이름으로 가져온 프로젝트가 Eclipse에 남아 있으면 지우고 다시 가져오세요.
 
@@ -241,7 +264,7 @@ spring-bean-analyzer-from-xml은 이 표를 그대로 읽어 같은 이름 빈�
 
 ```text
 src/execute/
-└── Execute.java                      실행 클래스: 인자 처리, 사용법 출력
+└── Execute.java                      실행 클래스: EDIT HERE 설정, 인자 처리, 사용법 출력
 src/com/sapcommerce/extension/
 ├── ExtensionAnalyzer.java            분석 실행: 스캔, 콘솔 요약, 종료 코드
 ├── ExtensionInfoParser.java          extensioninfo.xml 파서 (외부 엔티티/DTD 차단, load-prior-to 포함)

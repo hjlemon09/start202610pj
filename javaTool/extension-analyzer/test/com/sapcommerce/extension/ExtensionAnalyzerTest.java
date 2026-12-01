@@ -269,9 +269,7 @@ public final class ExtensionAnalyzerTest {
 
     private static Path runExtractor(Path home, int expectedExit) throws Exception {
         Path output = Files.createTempDirectory(home, "reports-");
-        System.setProperty("extractor.output", output.toString());
-        int exit = ExtensionAnalyzer.run(home);
-        System.clearProperty("extractor.output");
+        int exit = ExtensionAnalyzer.run(home, null, null, output);
         check(exit == expectedExit, "Exit code " + exit + ", expected " + expectedExit);
         try (var directories = Files.list(output)) {
             return directories.findFirst().orElseThrow();
