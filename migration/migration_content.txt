@@ -16,6 +16,7 @@
 즉, 배포시에는 manifest.json이 관련된다.
 1-2-1.localextensions.xml (배포시 사용할 파일은 manifest.json)에 composable storefront에서 사용하는 엑스텐션을 명시적으로 추가한다.
 (composable storefront사용을 위해 어떤 엑스텐션을 활성화할 필요가 있는지 아직 조사부족.공식문서 근거url필요)
+1-2-1.조사결과: 같은 폴더의 composable-storefront-extensions.md 참조. 현행 활성목록과의 차이, 명시등록/자동의존성 구분, 기능별 선택 엑스텐션, XML 예시 및 SAP 공식 근거 URL을 정리함.
 1-2-2.localextensions.xml이용기준으로, ant clean all로 빌드한 후 추가한 엑스텐션이 동작하도록 한다(ant clean all이 꼭 필요한가? ant server로는 부족한가? 빌드 후 무엇이 생겨나는가? 는 조사부족)
 1-2-3.db이행
 composable storefront를 이용하기위한 설정을 추가한다.(기본적으로는 기존db그대로 쓴다고 판단하였는데, 아닐수도 있는가? spartacussampledata는 반드시필요한가?)
