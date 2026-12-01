@@ -200,7 +200,7 @@ workflow
 2-37.web-services-commons/
 2-37-1.permissionsfacades
 2-37-2.permissionswebservices(web)
-2-37-3.webservicescomons
+2-37-3.webservicescommons
 
 3.(커스텀)bin/custom/m/
 3-1.gmocommon
