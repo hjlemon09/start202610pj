@@ -15,7 +15,10 @@ public final class ArchiveScanner {
     public record Issue(Path path, String operation, String detail) { }
     public record Result(Path root, Instant started, Instant finished, long visitedFiles,
                          List<Archive> archives, List<Issue> issues) {
-        public boolean complete() { return issues.stream().noneMatch(i -> !i.operation().equals("READ_ARCHIVE")); }
+        public boolean complete() {
+            return issues.stream().noneMatch(i -> !i.operation().equals("READ_ARCHIVE") && !i.operation().equals("LINK"));
+        }
+        public boolean metadataComplete() { return issues.stream().allMatch(i -> i.operation().equals("LINK")); }
     }
 
     private ArchiveScanner() { }
@@ -27,33 +30,43 @@ public final class ArchiveScanner {
         Instant started = Instant.now();
         List<Archive> archives = new ArrayList<>();
         List<Issue> issues = new ArrayList<>();
-        long[] visited = {0};
-        Files.walkFileTree(root, new SimpleFileVisitor<>() {
-            @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                if (attrs.isSymbolicLink() || attrs.isOther()) {
-                    issues.add(new Issue(file, "SKIP_LINK_OR_SPECIAL", "Not followed; target may contain archives"));
-                } else if (attrs.isRegularFile()) {
-                    visited[0]++;
-                    String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
-                    if (name.endsWith(".jar") || name.endsWith(".war")) {
-                        String type = name.endsWith(".jar") ? "JAR" : "WAR";
-                        archives.add(inspect(root, file, type, attrs, issues));
-                    }
+        long visited = 0;
+        Deque<Path> pending = new ArrayDeque<>();
+        pending.push(root);
+        while (!pending.isEmpty()) {
+            Path path = pending.pop();
+            BasicFileAttributes attrs;
+            try {
+                // Inspect the entry itself before opening directories. In particular, do not
+                // resolve broken junction targets while deciding whether to skip a path.
+                attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            } catch (IOException | SecurityException e) {
+                issues.add(new Issue(path, "VISIT", e.toString()));
+                continue;
+            }
+            // Windows junctions have both isOther and isDirectory set (same as resource-analyzer).
+            if (attrs.isSymbolicLink() || (attrs.isOther() && attrs.isDirectory())) {
+                issues.add(new Issue(path, "LINK", "Symbolic link or junction (not followed)"));
+            } else if (attrs.isOther()) {
+                issues.add(new Issue(path, "OTHER", "Not a regular file or directory"));
+            } else if (attrs.isDirectory()) {
+                try (DirectoryStream<Path> children = Files.newDirectoryStream(path)) {
+                    for (Path child : children) pending.push(child);
+                } catch (IOException | DirectoryIteratorException | SecurityException e) {
+                    issues.add(new Issue(path, "LIST_DIRECTORY", e.toString()));
                 }
-                return FileVisitResult.CONTINUE;
+            } else if (attrs.isRegularFile()) {
+                visited++;
+                String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+                if (name.endsWith(".jar") || name.endsWith(".war")) {
+                    String type = name.endsWith(".jar") ? "JAR" : "WAR";
+                    archives.add(inspect(root, path, type, attrs, issues));
+                }
             }
-            @Override public FileVisitResult visitFileFailed(Path file, IOException exc) {
-                issues.add(new Issue(file, "VISIT", exc.toString()));
-                return FileVisitResult.CONTINUE;
-            }
-            @Override public FileVisitResult postVisitDirectory(Path dir, IOException exc) {
-                if (exc != null) issues.add(new Issue(dir, "LIST_DIRECTORY", exc.toString()));
-                return FileVisitResult.CONTINUE;
-            }
-        });
+        }
         archives.sort(Comparator.comparing(a -> a.path().toString()));
         issues.sort(Comparator.comparing(i -> i.path().toString()));
-        return new Result(root, started, Instant.now(), visited[0], List.copyOf(archives), List.copyOf(issues));
+        return new Result(root, started, Instant.now(), visited, List.copyOf(archives), List.copyOf(issues));
     }
 
     private static Archive inspect(Path root, Path file, String type, BasicFileAttributes attrs, List<Issue> issues) {

@@ -37,7 +37,7 @@ public final class ReportWriter {
                 row(out, "started_utc", result.started());
                 row(out, "finished_utc", result.finished());
                 row(out, "scan_complete", result.complete());
-                row(out, "archive_metadata_complete", result.issues().isEmpty());
+                row(out, "archive_metadata_complete", result.metadataComplete());
                 row(out, "visited_files", result.visitedFiles());
                 row(out, "archives", result.archives().size());
                 for (String type : new String[]{"JAR", "WAR"}) {

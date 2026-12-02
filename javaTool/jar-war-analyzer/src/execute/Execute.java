@@ -49,7 +49,7 @@ public final class Execute {
         System.out.println("archives: " + result.archives().size() + ", issues: " + result.issues().size()
                 + ", scan_complete: " + result.complete());
         System.out.println("report: " + report);
-        return result.issues().isEmpty() ? 0 : 1;
+        return result.metadataComplete() ? 0 : 1;
     }
 
     private static String value(String[] args, int i, String option) {

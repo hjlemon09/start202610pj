@@ -66,12 +66,63 @@ public final class ArchiveScannerTest {
             Path escape = temp.resolve("escaping.csv");
             try (BufferedWriter writer = Files.newBufferedWriter(escape)) { ReportWriter.row(writer, "a\nb", "c\"d", null); }
             check(Files.readString(escape).equals("\"a\nb\",\"c\"\"d\",\"\"\r\n"), "newline quote null escaping");
+            testLinks(temp);
             System.out.println("All ArchiveScanner tests passed.");
         } finally {
             try (var paths = Files.walk(temp)) {
                 for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(p);
             }
         }
+    }
+
+    private static void testLinks(Path temp) throws Exception {
+        Path root = Files.createDirectory(temp.resolve("links"));
+        Path target = Files.createDirectory(temp.resolve("link-target"));
+        Files.writeString(target.resolve("must-not-be-scanned.jar"), "invalid archive");
+        Path live = root.resolve("live");
+        Path broken = root.resolve("broken");
+        Path cycle = root.resolve("cycle");
+        try {
+            if (System.getProperty("os.name").startsWith("Windows")) {
+                junction(live, target);
+                junction(broken, target.resolve("missing"));
+                junction(cycle, root);
+            } else {
+                Files.createSymbolicLink(live, target);
+                Files.createSymbolicLink(broken, target.resolve("missing"));
+                Files.createSymbolicLink(cycle, root);
+            }
+            ArchiveScanner.Result result = ArchiveScanner.scan(root);
+            check(result.archives().isEmpty(), "link targets must not be scanned");
+            check(result.issues().size() == 3 && result.issues().stream().allMatch(i -> i.operation().equals("LINK")),
+                    "live, broken and cyclic links classified as LINK");
+            check(result.complete() && result.metadataComplete(), "links do not affect completion");
+            Path report = ReportWriter.write(temp.resolve("link-reports"), result);
+            String summary = Files.readString(report.resolve("summary.csv"));
+            check(summary.contains("\"scan_complete\",\"true\"")
+                    && summary.contains("\"archive_metadata_complete\",\"true\""), "link summary flags");
+            Process cli = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                    "-cp", System.getProperty("java.class.path"), "execute.Execute", "--root", root.toString(),
+                    "--out", temp.resolve("cli-link-reports").toString()).redirectErrorStream(true).start();
+            String cliOutput = new String(cli.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            check(cli.waitFor() == 0, "link-only CLI exits successfully: " + cliOutput);
+            var failed = new ArchiveScanner.Result(root, result.started(), result.finished(), 0, java.util.List.of(),
+                    java.util.List.of(new ArchiveScanner.Issue(root.resolve("missing"), "VISIT", "missing path")));
+            check(!failed.complete() && !failed.metadataComplete(), "actual visit errors remain failures");
+            System.out.println("Live, broken and cyclic link/junction tests passed.");
+        } finally {
+            // Delete the entries themselves before the general temporary-directory cleanup.
+            Files.deleteIfExists(live);
+            Files.deleteIfExists(broken);
+            Files.deleteIfExists(cycle);
+        }
+    }
+
+    private static void junction(Path link, Path target) throws Exception {
+        Process process = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString())
+                .redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.Charset.defaultCharset());
+        check(process.waitFor() == 0, "create test junction: " + output);
     }
 
     private static void check(boolean condition, String message) {
