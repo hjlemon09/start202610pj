@@ -9,8 +9,8 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
   - `extensioninfo.xml`、隠しファイル、ビルド成果物(`classes` など)も含みます。除外したいフォルダは `Execute.java` の EDIT HERE の `EXCLUDED_DIRS` で指定します。
   - フォルダ自体は行になりません。
 - 調査対象:
-  - 既定(`ONLY_ACTIVE_EXTENSIONS = true`)では、extension-analyzer の最新結果で**有効化された extension だけ**です。
-  - `ONLY_ACTIVE_EXTENSIONS = false` の場合は、有効かどうかに関係なく、extension-analyzer が見つけたすべての extension です。
+  - 既定(`ONLY_ACTIVE_EXTENSIONS = true`)では、事前に解析した extension の有効化状況をもとに、**有効化された extension だけ**です。
+  - `ONLY_ACTIVE_EXTENSIONS = false` の場合は、有効かどうかに関係なく、インストール環境で見つかったすべての extension です。
 - 並び順: 対象 extension の順に出力します。各 extension 内では、フォルダごとに「ファイル → サブフォルダ」の順にたどり、ファイルとサブフォルダはそれぞれ名前順です。
 - 形式: UTF-8(BOM 付き)、改行 CRLF、すべての値をダブルクォートで囲みます。
 - SAP Commerce のフォルダは読み取るだけで、変更しません。
