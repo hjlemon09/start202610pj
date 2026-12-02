@@ -28,7 +28,7 @@ public final class ReportWriter {
     /** Opens resource-files.csv; rows are streamed into it while scanning. */
     static BufferedWriter openFiles(Path dir) throws IOException {
         BufferedWriter out = Csv.writer(dir.resolve(FILES.get(0)));
-        Csv.row(out, "extension", "file_path", "relative_path", "file_name", "file_extension", "top_dir", "size_bytes");
+        Csv.row(out, "extension", "extension_relative_dir", "file_path", "relative_path", "file_name", "file_extension", "top_dir", "size_bytes");
         return out;
     }
 

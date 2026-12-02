@@ -20,12 +20,13 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
 | # | 列名 | 内容 | 値の例 |
 |---|---|---|---|
 | 1 | `extension` | ファイルが属する extension 名 | `shop` |
-| 2 | `file_path` | ファイルの絶対パス(正規化済み) | `C:\hybris\bin\custom\shop\web\webroot\WEB-INF\views\page.jsp` |
-| 3 | `relative_path` | extension フォルダからの相対パス(区切りは `/`) | `web/webroot/WEB-INF/views/page.jsp` |
-| 4 | `file_name` | ファイル名(フォルダを除いた部分) | `page.jsp` |
-| 5 | `file_extension` | ファイル拡張子(下の「file_extension の規則」参照) | `jsp` |
-| 6 | `top_dir` | extension フォルダ直下のフォルダ名(`relative_path` の最初の要素)。extension フォルダ直下のファイルは空 | `web`、`resources`、`src` |
-| 7 | `size_bytes` | ファイルサイズ(バイト) | `1024` |
+| 2 | `extension_relative_dir` | ファイルが属する extension のフォルダの、hybris フォルダ(`HYBRIS_HOME`)からの相対パス(区切りは `/`)。hybris フォルダの外にある extension は空 | `bin/custom/shop` |
+| 3 | `file_path` | ファイルの絶対パス(正規化済み) | `C:\hybris\bin\custom\shop\web\webroot\WEB-INF\views\page.jsp` |
+| 4 | `relative_path` | extension フォルダからの相対パス(区切りは `/`) | `web/webroot/WEB-INF/views/page.jsp` |
+| 5 | `file_name` | ファイル名(フォルダを除いた部分) | `page.jsp` |
+| 6 | `file_extension` | ファイル拡張子(下の「file_extension の規則」参照) | `jsp` |
+| 7 | `top_dir` | extension フォルダ直下のフォルダ名(`relative_path` の最初の要素)。extension フォルダ直下のファイルは空 | `web`、`resources`、`src` |
+| 8 | `size_bytes` | ファイルサイズ(バイト) | `1024` |
 
 ## `file_extension` の規則
 

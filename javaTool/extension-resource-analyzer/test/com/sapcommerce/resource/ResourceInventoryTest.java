@@ -64,7 +64,7 @@ public final class ResourceInventoryTest {
         check("FOLDER_NOT_FOUND".equals(status.get("ghost")), "missing folder");
         check(!r.complete(), "not complete when a target is not scanned");
 
-        List<Map<String, String>> rows = Csv.read(r.reportDir().resolve("resource-files.csv"), "extension", "file_path",
+        List<Map<String, String>> rows = Csv.read(r.reportDir().resolve("resource-files.csv"), "extension", "extension_relative_dir", "file_path",
                 "relative_path", "file_name", "file_extension", "top_dir", "size_bytes");
         List<String> rels = rows.stream().map(m -> m.get("relative_path")).toList();
         check(rels.equals(List.of(".gitignore", "README", "Upper.PNG", "extensioninfo.xml",
@@ -76,6 +76,16 @@ public final class ResourceInventoryTest {
         check(ext.get("Upper.PNG").equals("png") && ext.get("web/webroot/static/app.tar.gz").equals("gz"), "extension rule");
         Map<String, String> first = rows.get(5);
         check(first.get("top_dir").equals("resources") && first.get("extension").equals("shop"), "top_dir/extension");
+        check(rows.stream().allMatch(m -> "bin/custom/shop".equals(m.get("extension_relative_dir"))),
+                "extension_relative_dir on every row");
+        check(Files.readString(r.reportDir().resolve("resource-files.csv"), StandardCharsets.UTF_8)
+                .startsWith("﻿\"extension\",\"extension_relative_dir\",\"file_path\""), "resource-files.csv header");
+        check(ResourceInventory.extensionRelativeDir(new ActiveExtensions.Active("x",
+                hybris.resolve("bin/custom/x").toAbsolutePath().normalize(), "", ""), hybris).equals("bin/custom/x"),
+                "extension_relative_dir from the xml_path folder");
+        check(ResourceInventory.extensionRelativeDir(new ActiveExtensions.Active("y",
+                root.resolve("elsewhere/y").toAbsolutePath().normalize(), "", ""), hybris).isEmpty(),
+                "extension outside HYBRIS_HOME: empty");
         check(Path.of(first.get("file_path")).equals(shop.resolve("resources/localization/shop-locales_en.properties")
                 .toAbsolutePath().normalize()), "absolute file_path");
         String skipped = Files.readString(r.reportDir().resolve("skipped-paths.csv"), StandardCharsets.UTF_8);

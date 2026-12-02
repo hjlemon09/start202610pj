@@ -121,7 +121,8 @@ public final class ResourceInventory {
                 }
                 Map<String, long[]> perExtension = counts.computeIfAbsent(name, k -> new TreeMap<>());
                 int skippedBefore = skipped.size(), failuresBefore = failures.size();
-                long[] total = scan(a, options.includeNested(), excluded, out, perExtension, skipped, failures);
+                long[] total = scan(a, extensionRelativeDir(a, active.hybrisHome()), options.includeNested(), excluded,
+                        out, perExtension, skipped, failures);
                 files += total[0];
                 bytes += total[1];
                 targets.add(new Target(name, "SCANNED", "", a.dir(), a.relativeDir(), a.selectionStatus(), total[0], total[1],
@@ -136,8 +137,19 @@ public final class ResourceInventory {
         return result;
     }
 
+    /**
+     * Extension folder relative to HYBRIS_HOME ('/' separated): relative_dir of the input CSV, else the folder relativized
+     * against HYBRIS_HOME when it lies inside it, else "".
+     */
+    static String extensionRelativeDir(ActiveExtensions.Active ext, Path hybrisHome) {
+        if (!ext.relativeDir().isEmpty()) return ext.relativeDir();
+        if (hybrisHome == null) return "";
+        Path home = hybrisHome.toAbsolutePath().normalize();
+        return ext.dir().startsWith(home) ? home.relativize(ext.dir()).toString().replace('\\', '/') : "";
+    }
+
     /** Walks one extension folder in name order (depth first). Returns {files, bytes}. */
-    private static long[] scan(ActiveExtensions.Active ext, boolean includeNested, Set<String> excluded, BufferedWriter out,
+    private static long[] scan(ActiveExtensions.Active ext, String extensionRelativeDir, boolean includeNested, Set<String> excluded, BufferedWriter out,
             Map<String, long[]> counts, List<Skipped> skipped, List<Failure> failures) throws IOException {
         Path root = ext.dir();
         long files = 0, bytes = 0;
@@ -185,7 +197,7 @@ public final class ResourceInventory {
                     int slash = relative.indexOf('/');
                     String topDir = slash < 0 ? "" : relative.substring(0, slash);
                     long size = attrs.size();
-                    Csv.row(out, ext.name(), child.toAbsolutePath().normalize(), relative, fileName, fileExtension, topDir,
+                    Csv.row(out, ext.name(), extensionRelativeDir, child.toAbsolutePath().normalize(), relative, fileName, fileExtension, topDir,
                             size);
                     long[] c = counts.computeIfAbsent(fileExtension, k -> new long[2]);
                     c[0]++;
