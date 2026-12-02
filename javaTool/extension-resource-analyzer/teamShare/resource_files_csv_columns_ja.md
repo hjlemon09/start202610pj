@@ -42,28 +42,16 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
 
 ## 一覧に出ないもの
 
-次のものは `resource-files.csv` には出ません。理由は同じフォルダの `skipped-paths.csv` に記録されます。
+次のものは `resource-files.csv` には出ません。
 
-| `skipped-paths.csv` の `kind` | 内容 |
+| 種類 | 内容 |
 |---|---|
-| `NESTED_EXTENSION` | 対象フォルダの中にある、自分の `extensioninfo.xml` を持つ別の extension のフォルダ(例: `bin/platform` の中の `bin/platform/ext/*`)。既定では中に入りません。その extension が対象ならその extension 自身として一覧に出ます。`INCLUDE_NESTED_EXTENSIONS = true` にすると外側の extension のファイルとしても出ます(同じファイルが 2 回出ることがあります)。 |
-| `EXCLUDED_DIR` | `EXCLUDED_DIRS` に指定した名前のフォルダ(大文字小文字は区別しません) |
-| `LINK` | シンボリックリンクやジャンクション(たどりません) |
-| `OTHER` | 通常ファイルでもフォルダでもないもの |
-
-読み取りに失敗したパスは `scan-failures.csv` に記録され、一覧には出ません。
-
-## 関連ファイル(同じ結果フォルダ)
-
-| ファイル | 内容 |
-|---|---|
-| `target-extensions.csv` | 対象 extension ごとの調査結果(`status`: `SCANNED` 以外の extension はファイルが一覧に出ていません)、`selection_status`(有効かどうか)、ファイル数、バイト数 |
-| `file-extension-counts.csv` | extension × ファイル拡張子ごとのファイル数とバイト数 |
-| `file-extension-totals.csv` | ファイル拡張子ごとの合計(ファイル数、その拡張子が出た extension 数、バイト数) |
-| `summary.csv` | 使用した extension-analyzer の結果、`hybris_home`、対象の範囲(`target_mode`、`only_active_extensions`)、合計ファイル数などの設定と集計 |
+| 別の extension のフォルダ | 対象フォルダの中にある、自分の `extensioninfo.xml` を持つ別の extension のフォルダ(例: `bin/platform` の中の `bin/platform/ext/*`)。既定では中に入りません。その extension が対象ならその extension 自身として一覧に出ます。`INCLUDE_NESTED_EXTENSIONS = true` にすると外側の extension のファイルとしても出ます(同じファイルが 2 回出ることがあります)。 |
+| 除外フォルダ | `EXCLUDED_DIRS` に指定した名前のフォルダ(大文字小文字は区別しません) |
+| リンク | シンボリックリンクやジャンクション(たどりません) |
+| その他 | 通常ファイルでもフォルダでもないもの |
+| 読み取り失敗 | 一覧や属性を読み取れなかったパス |
 
 ## 読むときの注意
 
 - 実行時点のファイルの状態です。ビルド(`ant`)の前後で `classes` などの成果物の有無が変わります。
-- `target-extensions.csv` で `status` が `SCANNED` 以外(`NOT_ACTIVE`、`UNKNOWN_EXTENSION`、`FOLDER_NOT_FOUND` など)の extension は、ファイルが一覧に出ていません。
-- `scan-failures.csv` に行がある場合、一覧は不完全です。
