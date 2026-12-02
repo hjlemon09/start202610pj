@@ -143,7 +143,7 @@ $env:EXTENSION_ANALYZER_OPTS = '-Dextractor.output=C:\extension-results -Dextrac
 
 | 파일 | 내용 |
 |---|---|
-| `dependencies.csv` | 출발 extension(과 그 선택 상태) → 직접 의존 extension, 대상 발견 여부(`FOUND`/`NOT_FOUND`), 순환 그룹 |
+| `dependencies.csv` | 출발 extension(과 그 폴더 `source_relative_dir`, 선택 상태) → 직접 의존 extension(과 그 폴더 `dependency_relative_dir`), 대상 발견 여부(`FOUND`/`NOT_FOUND`), 순환 그룹. 폴더는 `extensions.csv`의 `relative_dir`과 같은 형식이고, 찾지 못한 대상(`NOT_FOUND`)은 빈 값 |
 | `reverse-dependencies.csv` | 의존 대상 → 이를 요구하는 extension. 누락 대상도 포함 |
 | `missing-dependencies.csv` | 찾지 못한 대상과 이를 요구한 extension·선택 상태·XML 경로. 선택된 extension의 행은 빌드 실패 원인 후보입니다. |
 | `cycles.csv` | 순환 그룹 번호별 소속 extension. 순환 그룹은 강하게 연결된 컴포넌트(SCC)이고, 이름순 나열은 순환 경로의 순서가 아닙니다. 실제 간선은 `dependencies.csv`에서 확인합니다. |

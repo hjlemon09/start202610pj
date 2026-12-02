@@ -42,6 +42,7 @@ spring-bean-analyzer-from-xml에 있던 extension CSV 설명을 이 도구로 �
 | | `NOT_FOUND` | 대상을 찾지 못함(`missing-dependencies.csv`에도 기록) |
 | `source_selection_status`, `dependent_selection_status` | `extension-activation.csv`와 같음 | 의존을 선언한 쪽의 선택 상태 |
 | `cycle_group` | `0` / `1` 이상 | 같은 순환 그룹 안의 간선이면 그 번호 |
+| `source_relative_dir`, `dependency_relative_dir` (`dependencies.csv`만) | `extensions.csv`의 `relative_dir`과 같은 형식 | 출발 extension / 의존 대상 extension의 폴더. 대상을 찾지 못한 경우(`NOT_FOUND`) `dependency_relative_dir`은 빈 값 |
 
 ### `missing-dependencies.csv`, `cycles.csv`
 

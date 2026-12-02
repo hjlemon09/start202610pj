@@ -109,10 +109,17 @@ public final class ReportWriter {
         }
         // requires-extension edges over every effective definition (selected or not).
         try (BufferedWriter out = csv(directory.resolve("dependencies.csv"))) {
-            row(out, "source_extension", "source_selection_status", "dependency_extension", "status", "cycle_group");
+            row(out, "source_extension", "source_relative_dir", "source_selection_status", "dependency_extension",
+                    "dependency_relative_dir", "status", "cycle_group");
+            // relative_dir as in extensions.csv; empty for a dependency that was not found (NOT_FOUND).
+            java.util.function.Function<String, String> relativeDirOf = name -> {
+                ExtensionInfo info = all.get(name);
+                return info == null ? "" : relative(home, info.getDirectory());
+            };
             for (ExtensionDependencyAnalyzer.Dependency edge : dependencies.dependencies()) {
-                row(out, edge.source(), activation.selections().get(edge.source()).status(), edge.target(),
-                        edge.found() ? "FOUND" : "NOT_FOUND", edge.cycleGroup());
+                row(out, edge.source(), relativeDirOf.apply(edge.source()),
+                        activation.selections().get(edge.source()).status(), edge.target(),
+                        relativeDirOf.apply(edge.target()), edge.found() ? "FOUND" : "NOT_FOUND", edge.cycleGroup());
             }
         }
         List<ExtensionDependencyAnalyzer.Dependency> reverse = new ArrayList<>(dependencies.dependencies());

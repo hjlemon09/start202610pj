@@ -240,9 +240,11 @@ public final class ExtensionAnalyzerTest {
         check(activation.lines().filter(line -> line.startsWith("\"idle\"")).findFirst().orElseThrow()
                 .contains("\"bin/custom/idle\""), "relative_dir for unselected extensions");
         String dependencyCsv = Files.readString(report.resolve("dependencies.csv"));
-        check(dependencyCsv.contains("\"shop\",\"EXPLICIT\",\"core\",\"FOUND\",\"0\"")
-                && dependencyCsv.contains("\"idle\",\"NOT_SELECTED\",\"shop\",\"FOUND\""),
-                "Dependencies of selected and unselected definitions");
+        check(dependencyCsv.startsWith("﻿\"source_extension\",\"source_relative_dir\",\"source_selection_status\","
+                + "\"dependency_extension\",\"dependency_relative_dir\",\"status\",\"cycle_group\""), "dependencies.csv header");
+        check(dependencyCsv.contains("\"shop\",\"bin/custom/shop\",\"EXPLICIT\",\"core\",\"bin/platform/ext/core\",\"FOUND\",\"0\"")
+                && dependencyCsv.contains("\"idle\",\"bin/custom/idle\",\"NOT_SELECTED\",\"shop\",\"bin/custom/shop\",\"FOUND\""),
+                "Dependencies of selected and unselected definitions, with relative dirs: " + dependencyCsv);
         check(Files.readString(report.resolve("reverse-dependencies.csv")).contains("\"shop\",\"idle\",\"NOT_SELECTED\""),
                 "Reverse dependencies");
         String loadOrder = Files.readString(report.resolve("extension-load-order.csv"));
@@ -272,6 +274,9 @@ public final class ExtensionAnalyzerTest {
         check(failures.contains("\"PARSE_FAILED\"") && failures.contains("broken"), "Parse failure recorded");
         String missing = Files.readString(report.resolve("missing-dependencies.csv"));
         check(missing.contains("\"shop\",\"EXPLICIT\",\"absentext\""), "Missing dependency recorded");
+        check(Files.readString(report.resolve("dependencies.csv")).contains(
+                "\"shop\",\"bin/custom/shop\",\"EXPLICIT\",\"absentext\",\"\",\"NOT_FOUND\""),
+                "NOT_FOUND dependency has an empty dependency_relative_dir");
         check(Files.readString(report.resolve("summary.csv")).contains("\"scan_complete\",\"false\""),
                 "Incomplete scan in summary");
     }
