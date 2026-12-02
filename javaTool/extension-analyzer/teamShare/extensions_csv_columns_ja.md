@@ -47,14 +47,6 @@ extension-analyzer の結果ファイル `extensions.csv` に出力される各�
 - 複数の経路で選択される場合は、最初に決まった根拠を 1 つだけ記録します。直接指定(`EXPLICIT`)が自動ロードより優先されます。
 - 参考: `extension-activation.csv` だけに出る値として `NOT_SELECTED`(どの規則にも該当しない)と `UNKNOWN`(設定やスキャンに問題があり判定できない。`activation-issues.csv` 参照)があります。
 
-## 読むときの注意
-
-- **スキャンが不完全な場合**: `summary.csv` の `scan_complete` が `false` のときは、読み取れなかった `extensioninfo.xml` があります(`scan-failures.csv` 参照)。その extension は一覧に出ません。
-- **選択判定が不完全な場合**: `summary.csv` の `selection_complete` が `false` のときは、`localextensions.xml` の解釈に問題があります(`activation-issues.csv` 参照)。
-- **ロード順**: 本ファイルにはロード順の列はありません。順序が保証されるペアは `extension-load-order.csv` を参照してください。そこにないペアは順序未確定です。
-- **同名 extension**: 同じ名前の `extensioninfo.xml` が複数ある場合、本ファイルには実際に使われる定義 1 つだけが出ます。使われなかった定義は `extension-duplicates.csv` を参照してください。
-- 実行時点のインストール状態です。`extensioninfo.xml` や `localextensions.xml` を変更したら再実行してください。
-
 ## 根拠ドキュメント(SAP Help)
 
 - [Configuration Options in localextensions.xml](https://help.sap.com/docs/SAP_COMMERCE/b490bb4e85bc42a7aa09d513d0bcb18e/cce26d8ef435425fb9e054d91794148c.html)
