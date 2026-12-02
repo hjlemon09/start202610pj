@@ -83,22 +83,28 @@ public final class ReportWriter {
         }
         java.util.Set<String> orderCycle = new java.util.HashSet<>(order.cyclic());
 
+        // Columns shared by extensions.csv and extension-activation.csv (same names, same order).
+        String[] extensionHeader = {"extension", "selection_status", "reason", "selected_by", "relative_dir",
+                "xml_path", "core_module", "web_module", "webroot", "direct_dependency_count", "dependencies",
+                "selected_dependent_count", "missing_dependency_count", "load_prior_to", "platform_extension",
+                "dependency_cycle_group", "load_order_cycle"};
+        java.util.function.Function<ExtensionInfo, List<Object>> extensionColumns = info -> {
+            Selection selection = activation.selections().get(info.getName());
+            long missing = info.getDependencies().stream().filter(name -> !all.containsKey(name)).count();
+            return java.util.Arrays.asList(info.getName(), selection.status(), selection.reason(), selection.selectedBy(),
+                    relative(home, info.getDirectory()), info.getXmlPath(), info.hasCoreModule(),
+                    info.hasWebModule(), info.getWebRoot(), info.getDependencies().size(),
+                    String.join(";", info.getDependencies()),
+                    selectedDependents.getOrDefault(info.getName(), 0), missing,
+                    String.join(";", info.getLoadPriorTo()), order.isPlatform(info.getName()),
+                    cycleIds.getOrDefault(info.getName(), 0), orderCycle.contains(info.getName()));
+        };
+
         // 1) Selected (activated) extensions only.
         try (BufferedWriter out = csv(directory.resolve("extensions.csv"))) {
-            row(out, "extension", "selection_status", "reason", "selected_by", "relative_dir", "xml_path",
-                    "core_module", "web_module", "webroot", "direct_dependency_count", "dependencies",
-                    "selected_dependent_count", "missing_dependency_count", "load_prior_to", "platform_extension",
-                    "dependency_cycle_group", "load_order_cycle");
+            row(out, (Object[]) extensionHeader);
             for (ExtensionInfo info : selected.values()) {
-                Selection selection = activation.selections().get(info.getName());
-                long missing = info.getDependencies().stream().filter(name -> !all.containsKey(name)).count();
-                row(out, info.getName(), selection.status(), selection.reason(), selection.selectedBy(),
-                        relative(home, info.getDirectory()), info.getXmlPath(), info.hasCoreModule(),
-                        info.hasWebModule(), info.getWebRoot(), info.getDependencies().size(),
-                        String.join(";", info.getDependencies()),
-                        selectedDependents.getOrDefault(info.getName(), 0), missing,
-                        String.join(";", info.getLoadPriorTo()), order.isPlatform(info.getName()),
-                        cycleIds.getOrDefault(info.getName(), 0), orderCycle.contains(info.getName()));
+                row(out, extensionColumns.apply(info).toArray());
             }
         }
         // requires-extension edges over every effective definition (selected or not).
@@ -137,11 +143,13 @@ public final class ReportWriter {
         }
         // 2) Every discovered extension (one definition per name) with its selection status.
         try (BufferedWriter out = csv(directory.resolve("extension-activation.csv"))) {
-            row(out, "extension", "selection_status", "reason", "selected_by", "xml_path", "basis");
+            List<Object> header = new ArrayList<>(List.of((Object[]) extensionHeader));
+            header.add("basis");
+            row(out, header.toArray());
             for (ExtensionInfo info : all.values()) {
-                Selection selection = activation.selections().get(info.getName());
-                row(out, info.getName(), selection.status(), selection.reason(), selection.selectedBy(),
-                        info.getXmlPath(), "STATIC_CONFIG_INFERENCE");
+                List<Object> values = new ArrayList<>(extensionColumns.apply(info));
+                values.add("STATIC_CONFIG_INFERENCE");
+                row(out, values.toArray());
             }
         }
         try (BufferedWriter out = csv(directory.resolve("activation-issues.csv"))) {

@@ -74,6 +74,8 @@ spring-bean-analyzer-from-xml에 있던 extension CSV 설명을 이 도구로 �
 
 자세한 흐름은 README의 「판정 방법」을 참고하세요.
 
+열은 `extensions.csv`의 열 전부(같은 순서, 값의 뜻도 같음)와 마지막 `basis`입니다. 선택되지 않은 행의 `load_order_cycle`은 항상 `false`입니다.
+
 | 열 | 값 | 뜻 |
 | --- | --- | --- |
 | `selection_status` | `EXPLICIT` | `<extension name="…">` 또는 `<extension dir="…">`로 지정됨 → **로드됨** |

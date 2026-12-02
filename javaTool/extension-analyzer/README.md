@@ -132,6 +132,11 @@ $env:EXTENSION_ANALYZER_OPTS = '-Dextractor.output=C:\extension-results -Dextrac
 
 새 열은 끝에 붙였기 때문에, 열 이름으로 읽는 staticAnalyzer는 그대로 동작합니다.
 
+`extension-activation.csv`의 열은 위 `extensions.csv`의 열 전부(같은 순서)에 마지막 `basis` 열(`STATIC_CONFIG_INFERENCE`)을 더한 것입니다. 선택된 extension의 행은 두 파일에서 값이 같습니다. 선택되지 않은 extension의 행은 다음과 같습니다.
+- `selection_status`는 `NOT_SELECTED`/`UNKNOWN`입니다.
+- `selected_dependent_count`는 그 extension을 요구하는 **선택된** extension 수입니다.
+- `load_order_cycle`은 선택된 extension 사이에서만 계산하므로 항상 `false`입니다.
+
 ### 의존관계 (spring-bean-analyzer-from-xml에서 옮김)
 
 발견한 **모든 정의**(선택 여부와 무관, 같은 이름이면 사용하는 정의 하나)를 대상으로 합니다. 직접 관계만 저장하고 간접 경로를 펼치지 않습니다.

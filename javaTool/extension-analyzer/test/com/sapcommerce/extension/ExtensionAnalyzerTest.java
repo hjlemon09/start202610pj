@@ -230,6 +230,15 @@ public final class ExtensionAnalyzerTest {
         check(extensions.contains("\"other\",\"false\",\"0\",\"false\""), "load_prior_to column");
         String activation = Files.readString(report.resolve("extension-activation.csv"));
         check(activation.contains("\"idle\",\"NOT_SELECTED\""), "Not selected extensions stay in activation csv");
+        String extensionsHeader = extensions.lines().findFirst().orElseThrow();
+        String activationHeader = activation.lines().findFirst().orElseThrow();
+        check(activationHeader.equals(extensionsHeader + ",\"basis\""),
+                "activation csv has every extensions.csv column, then basis: " + activationHeader);
+        String extensionsCore = extensions.lines().filter(line -> line.startsWith("\"core\"")).findFirst().orElseThrow();
+        check(activation.contains(extensionsCore + ",\"STATIC_CONFIG_INFERENCE\""),
+                "Selected rows have the same values in both files");
+        check(activation.lines().filter(line -> line.startsWith("\"idle\"")).findFirst().orElseThrow()
+                .contains("\"bin/custom/idle\""), "relative_dir for unselected extensions");
         String dependencyCsv = Files.readString(report.resolve("dependencies.csv"));
         check(dependencyCsv.contains("\"shop\",\"EXPLICIT\",\"core\",\"FOUND\",\"0\"")
                 && dependencyCsv.contains("\"idle\",\"NOT_SELECTED\",\"shop\",\"FOUND\""),
