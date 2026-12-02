@@ -16,6 +16,9 @@
 즉, 배포시에는 manifest.json이 관련된다.
 1-2-1.localextensions.xml (배포시 사용할 파일은 manifest.json)에 composable storefront에서 사용하는 엑스텐션을 명시적으로 추가한다.
 (composable storefront사용을 위해 어떤 엑스텐션을 활성화할 필요가 있는지 아직 조사부족.공식문서 근거url필요)
+1-2-1-1.sap문서조사(start202610pj/migration/의 파일 1-2-1_composable-storefront-required-extensions.md, composable-storefront-extensions.md파일 참조)
+1-2-1-2.sap commerce 2211-jdk21리소스조사
+1-2-1-2-1.sap가 제공하는 controller의 특징과 분류기준을 조사(occ api에 해당하는 특징을 지닌 컨트롤러를 모두 찾고 이 컨트롤러가 어떤 extension에 속하는지 파악하기 위함)
 1-2-2.localextensions.xml이용기준으로, ant clean all로 빌드한 후 추가한 엑스텐션이 동작하도록 한다(ant clean all이 꼭 필요한가? ant server로는 부족한가? 빌드 후 무엇이 생겨나는가? 는 조사부족)
 1-2-3.db이행
 composable storefront를 이용하기위한 설정을 추가한다.(기본적으로는 기존db그대로 쓴다고 판단하였는데, 아닐수도 있는가? spartacussampledata는 반드시필요한가?)
