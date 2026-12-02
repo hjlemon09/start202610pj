@@ -2,7 +2,8 @@
 
 SAP Commerce의 **조사대상 extension 안에 있는 모든 파일**의 파일 경로와 파일 확장자를 CSV로 일람하는 도구입니다(리소스 전수조사).
 
-- **활성 extension만** 조사합니다. 활성 여부는 extension-analyzer의 **최신 결과**(`extensions.csv`)로 판단합니다.
+- 기본은 **활성 extension만** 조사합니다. 활성 여부는 extension-analyzer의 **최신 결과**(`extensions.csv`)로 판단합니다.
+- `ONLY_ACTIVE_EXTENSIONS = false`(인자 `--all-extensions`)로 바꾸면 활성 여부와 관계없이 extension-analyzer가 **발견한 모든 extension**(`extension-activation.csv`)을 조사합니다.
 - SAP Commerce 폴더는 읽기만 합니다. 심볼릭 링크와 정션은 따라가지 않습니다.
 - Java 21, 표준 라이브러리만 씁니다. 실행 클래스는 이 저장소의 규칙대로 `execute.Execute`입니다.
 
@@ -16,7 +17,7 @@ extension-analyzer ──(reports/<최신>/extensions.csv: 활성 extension)─�
 |---|---|
 | `extensions.csv` | 활성 extension 이름과 폴더(`relative_dir`, 없으면 `xml_path`의 상위 폴더) |
 | `summary.csv` | `hybris_home`(`relative_dir`의 기준), `scan_complete`(`false`면 오류로 멈춤), `selection_complete`(`false`면 경고) |
-| `extension-activation.csv` | 지정한 이름이 활성이 아닐 때, 정의는 있지만 선택되지 않은 것(`NOT_ACTIVE`)인지 정의 자체가 없는 것(`UNKNOWN_EXTENSION`)인지 구분 |
+| `extension-activation.csv` | 지정한 이름이 활성이 아닐 때, 정의는 있지만 선택되지 않은 것(`NOT_ACTIVE`)인지 정의 자체가 없는 것(`UNKNOWN_EXTENSION`)인지 구분. `ONLY_ACTIVE_EXTENSIONS = false`일 때는 조사대상 목록과 폴더(`relative_dir`, 없으면 `xml_path`의 상위 폴더)로 쓰며, 이때는 이 파일이 반드시 있어야 함 |
 
 ## 실행
 
@@ -28,8 +29,9 @@ extension-analyzer ──(reports/<최신>/extensions.csv: 활성 extension)─�
 `src/execute/Execute.java` 앞부분의 `EDIT HERE` 블록을 고친 다음 인자 없이 실행합니다. 이클립스에서는 이 폴더를 프로젝트로 가져와(`.project` 포함) `execute.Execute`를 Java Application으로 실행하면 됩니다. JRE System Library는 JavaSE-21이어야 합니다.
 
 ```java
-static final String[] TARGET_EXTENSIONS = {                       // 조사대상 extension 이름. 활성화된 것만 조사함.
-        // "mmmcore", "mmmstorefront",                            //   비워 두면({}) 활성 extension 전체를 조사
+static final boolean ONLY_ACTIVE_EXTENSIONS = true;               // true: 활성 extension만, false: 발견된 모든 extension
+static final String[] TARGET_EXTENSIONS = {                       // 조사대상 extension 이름
+        // "mmmcore", "mmmstorefront",                            //   비워 두면({}) 위 범위의 extension 전체를 조사
 };
 static final String EXTENSIONS_CSV = "../extension-analyzer/reports"; // extensions.csv, 결과 폴더, 또는 reports 폴더(최신 결과 자동 선택)
 static final String HYBRIS_HOME = null;                           // null이면 extension-analyzer summary.csv의 hybris_home
@@ -63,6 +65,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 | `--base <HYBRIS_HOME>` | `relative_dir`의 기준. 생략하면 `summary.csv`의 `hybris_home` |
 | `--exclude-dir <이름>` | 들어가지 않을 폴더 이름. 여러 번 줄 수 있음 |
 | `--include-nested` | 대상 폴더 안의 다른 extension 폴더도 일람에 넣음 |
+| `--all-extensions` | 활성 여부와 관계없이 발견된 모든 extension을 조사(`ONLY_ACTIVE_EXTENSIONS = false`와 같음) |
 | `--out <폴더>` | 결과 상위 폴더. 생략하면 `reports` |
 
 메모리 등 JVM 옵션은 `EXTENSION_RESOURCE_ANALYZER_OPTS`로 넘깁니다. 예: `$env:EXTENSION_RESOURCE_ANALYZER_OPTS='-Xmx2g'`
@@ -78,11 +81,13 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 다음 경우에는 CSV를 만들지 않고 오류로 끝납니다.
 - extension-analyzer 결과(`extensions.csv`)를 찾지 못함
 - `summary.csv`가 `scan_complete=false`임(활성 목록을 믿을 수 없음)
-- 활성 extension이 0개임
+- 활성 extension이 0개임(`ONLY_ACTIVE_EXTENSIONS = true`일 때만)
+- `ONLY_ACTIVE_EXTENSIONS = false`인데 `extension-activation.csv`가 없음
 
 ## 조사 규칙
 
 - **대상**: `TARGET_EXTENSIONS`에서 활성인 것만 조사합니다. 중복과 빈 이름은 무시합니다. 비워 두면 `extensions.csv`에 있는 활성 extension 전체를 `extensions.csv` 순서대로 조사합니다.
+- **모든 extension**(`ONLY_ACTIVE_EXTENSIONS = false`): `extension-activation.csv`에 있는 extension이면 활성 여부와 관계없이 조사합니다. 비워 두면 그 파일의 전체를 그 파일 순서(이름순)대로 조사합니다. 그 파일에 없는 이름은 `UNKNOWN_EXTENSION`입니다. `target-extensions.csv`의 `selection_status`(`NOT_SELECTED` 등)로 활성 여부를 볼 수 있습니다. 활성 extension이 0개여도 오류가 아닙니다.
 - **전수**: extension 폴더 아래의 모든 일반 파일을 일람합니다(`extensioninfo.xml`, 숨김 파일, 빌드 산출물 포함). 빼고 싶은 폴더는 `EXCLUDED_DIRS`에 이름으로 지정합니다.
 - **안쪽 extension**: 대상 폴더 안에 자기 `extensioninfo.xml`을 가진 하위 폴더가 있으면(예: `bin/platform` 안의 `bin/platform/ext/*`), 기본값으로는 그 폴더를 건너뛰고 `skipped-paths.csv`에 `NESTED_EXTENSION`으로 남깁니다. 그 extension이 활성이면 그 extension 자체로 조사됩니다. `INCLUDE_NESTED_EXTENSIONS = true`면 바깥 extension의 파일로도 일람합니다(같은 파일이 두 번 나올 수 있음).
 - **링크**: 심볼릭 링크와 정션은 따라가지 않고 `skipped-paths.csv`에 `LINK`로 남깁니다.
@@ -101,7 +106,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 | `file-extension-totals.csv` | 파일 확장자별 합계(파일 수, 그 확장자가 나온 extension 수, 바이트 수) |
 | `skipped-paths.csv` | 일람하지 않은 경로와 이유(`NESTED_EXTENSION`, `EXCLUDED_DIR`, `LINK`, `OTHER`) |
 | `scan-failures.csv` | 목록이나 속성을 읽지 못한 경로와 메시지 |
-| `summary.csv` | 사용한 `extensions.csv`, `hybris_home`, 대상 수, 파일 수, `scan_complete`, 설정값 등 |
+| `summary.csv` | 사용한 `extensions.csv`, `hybris_home`, `target_mode`(`SPECIFIED`/`ALL_ACTIVE`/`ALL_EXTENSIONS`), `only_active_extensions`, 대상 수, 파일 수, `scan_complete`, 설정값 등 |
 
 `NOT_ACTIVE_OR_UNKNOWN`은 `extension-activation.csv`가 없어 둘을 구분할 수 없을 때 씁니다.
 
@@ -114,6 +119,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 임시 폴더에 가짜 `HYBRIS_HOME`과 extension-analyzer 결과 폴더 두 개(이전/최신)를 만들어 확인합니다.
 - 최신 결과 선택
 - 활성 필터(`NOT_ACTIVE`, `UNKNOWN_EXTENSION`, `FOLDER_NOT_FOUND`)
+- 모든 extension 모드(비활성도 조사, 활성 0개여도 실행, `extension-activation.csv`가 없으면 오류)
 - 전수 일람과 순서, 파일 확장자 규칙
 - 제외 폴더, 안쪽 extension
 - 집계 CSV와 summary

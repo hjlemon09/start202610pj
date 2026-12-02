@@ -20,7 +20,8 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * Lists every file inside the target extensions (activated ones only) with its path and file extension.
+ * Lists every file inside the target extensions (activated ones only, or every defined one) with its path and file
+ * extension.
  * The SAP Commerce directory is read only; links and junctions are not followed.
  */
 public final class ResourceInventory {
@@ -32,9 +33,16 @@ public final class ResourceInventory {
      * @param includeNested  true: also list files of another extension folder inside a target folder
      * @param excludedDirs   directory names (case-insensitive) not to descend into
      * @param outRoot        parent folder of the per-run result folder
+     * @param activeOnly     true: only activated extensions (extensions.csv); false: every extension of
+     *                       extension-activation.csv, selected or not
      */
     public record Options(Path extensionsCsv, Path base, List<String> targets, boolean includeNested,
-            Set<String> excludedDirs, Path outRoot) {
+            Set<String> excludedDirs, Path outRoot, boolean activeOnly) {
+        /** Activated extensions only. */
+        public Options(Path extensionsCsv, Path base, List<String> targets, boolean includeNested, Set<String> excludedDirs,
+                Path outRoot) {
+            this(extensionsCsv, base, targets, includeNested, excludedDirs, outRoot, true);
+        }
     }
 
     /** One requested (or activated) extension and what happened to it. */
@@ -71,15 +79,17 @@ public final class ResourceInventory {
     }
 
     public static Result run(Options options) throws IOException {
-        ActiveExtensions active = ActiveExtensions.load(options.extensionsCsv(), options.base());
+        ActiveExtensions active = ActiveExtensions.load(options.extensionsCsv(), options.base(), options.activeOnly());
         List<String> warnings = new ArrayList<>(active.warnings());
         Set<String> excluded = new TreeSet<>();
         for (String d : options.excludedDirs()) if (d != null && !d.isBlank()) excluded.add(d.trim().toLowerCase(Locale.ROOT));
+        // Extensions that may be scanned: activated ones, or every defined one when activeOnly=false.
+        Map<String, ActiveExtensions.Active> scannable = options.activeOnly() ? active.active() : active.all();
 
         Set<String> names = new LinkedHashSet<>();
         for (String t : options.targets()) if (t != null && !t.isBlank()) names.add(t.trim());
         boolean allActive = names.isEmpty();
-        if (allActive) names.addAll(active.active().keySet());
+        if (allActive) names.addAll(scannable.keySet());
 
         Path dir = ReportWriter.createDirectory(options.outRoot());
         List<Target> targets = new ArrayList<>();
@@ -89,7 +99,12 @@ public final class ResourceInventory {
         long files = 0, bytes = 0;
         try (BufferedWriter out = ReportWriter.openFiles(dir)) {
             for (String name : names) {
-                ActiveExtensions.Active a = active.active().get(name);
+                ActiveExtensions.Active a = scannable.get(name);
+                if (a == null && !options.activeOnly()) {
+                    targets.add(new Target(name, "UNKNOWN_EXTENSION", "not defined in extension-activation.csv", null, "",
+                            "", 0, 0, 0, 0));
+                    continue;
+                }
                 if (a == null) {
                     String status = active.inactiveStatus(name);
                     String detail = "NOT_ACTIVE".equals(status)

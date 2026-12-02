@@ -119,7 +119,48 @@ public final class ResourceInventoryTest {
         } catch (IOException expected) {
             check(expected.getMessage().contains("extensions.csv not found"), "missing report message");
         }
+        // 6) All extensions (ONLY_ACTIVE_EXTENSIONS=false): inactive ones are scanned too, in extension-activation.csv order.
+        r = ResourceInventory.run(new ResourceInventory.Options(reports, null, List.of(), false, Set.of(), out, false));
+        status = r.targets().stream().collect(Collectors.toMap(ResourceInventory.Target::name, ResourceInventory.Target::status));
+        check(r.targets().stream().map(ResourceInventory.Target::name).toList()
+                .equals(List.of("platform", "core", "shop", "ghost", "old", "subext")), "all extensions in activation order");
+        check("SCANNED".equals(status.get("old")) && "SCANNED".equals(status.get("subext")), "inactive scanned: " + status);
+        check("FOLDER_NOT_FOUND".equals(status.get("ghost")), "missing folder in all mode");
+        ResourceInventory.Target oldTarget = r.targets().stream().filter(t -> t.name().equals("old")).findFirst().orElseThrow();
+        check(oldTarget.files() == 2 && "NOT_SELECTED".equals(oldTarget.selectionStatus()), "old files and selection status");
+        summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
+        check(summary.contains("\"target_mode\",\"ALL_EXTENSIONS\"") && summary.contains("\"only_active_extensions\",\"false\""),
+                "all mode summary: " + summary);
+
+        // 7) All extensions with names: an inactive name is scanned, an undefined one is UNKNOWN_EXTENSION.
+        r = ResourceInventory.run(new ResourceInventory.Options(reports, null, List.of("old", "nothere"), false, Set.of(), out,
+                false));
+        check("SCANNED".equals(r.targets().get(0).status()) && "UNKNOWN_EXTENSION".equals(r.targets().get(1).status()),
+                "named targets in all mode");
+
+        // 8) No activated extension: an error when active only, scanned when all extensions.
+        Path none = root.resolve("noactive");
+        report(none, hybris, "true", List.of(), List.of("old"));
+        try {
+            ResourceInventory.run(new ResourceInventory.Options(none, null, List.of(), false, Set.of(), out));
+            check(false, "zero activated must fail when active only");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("No activated extension"), "zero activated message");
+        }
+        r = ResourceInventory.run(new ResourceInventory.Options(none, null, List.of(), false, Set.of(), out, false));
+        check(r.complete() && r.files() == 2, "zero activated but all mode scans old");
+
+        // 9) All extensions without extension-activation.csv is an error.
+        Files.delete(none.resolve("extension-activation.csv"));
+        try {
+            ResourceInventory.run(new ResourceInventory.Options(none, null, List.of(), false, Set.of(), out, false));
+            check(false, "all mode needs extension-activation.csv");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("extension-activation.csv not found"), "missing activation message");
+        }
+
         System.out.println("PASS: latest report selection, active filter (NOT_ACTIVE/UNKNOWN_EXTENSION/FOLDER_NOT_FOUND),"
+                + " all-extensions mode,"
                 + " name-ordered full listing, file extension rule, excluded dirs, nested extensions, counts, summary,"
                 + " scan_complete=false stop. Fixtures: " + root);
     }
@@ -142,9 +183,15 @@ public final class ResourceInventoryTest {
             ext.append(q(s.get(0))).append(',').append(q(s.get(1))).append(',').append(q(s.get(2))).append(',')
                     .append(q(home.resolve(s.get(2)).resolve("extensioninfo.xml").toString())).append("\r\n");
         Files.writeString(dir.resolve("extensions.csv"), "﻿" + ext, StandardCharsets.UTF_8);
-        StringBuilder act = new StringBuilder("\"extension\",\"selection_status\"\r\n");
+        StringBuilder act = new StringBuilder("\"extension\",\"selection_status\",\"relative_dir\",\"xml_path\",\"basis\"\r\n");
         Set<String> selectedNames = selected.stream().map(s -> s.get(0)).collect(Collectors.toSet());
-        for (String a : all) act.append(q(a)).append(',').append(q(selectedNames.contains(a) ? "EXPLICIT" : "NOT_SELECTED")).append("\r\n");
+        for (String a : all) {
+            String rel = selected.stream().filter(s -> s.get(0).equals(a)).map(s -> s.get(2)).findFirst()
+                    .orElse("subext".equals(a) ? "bin/custom/shop/subext" : "bin/custom/" + a);
+            act.append(q(a)).append(',').append(q(selectedNames.contains(a) ? "EXPLICIT" : "NOT_SELECTED")).append(',')
+                    .append(q(rel)).append(',').append(q(home.resolve(rel).resolve("extensioninfo.xml").toString()))
+                    .append(",\"STATIC_CONFIG_INFERENCE\"\r\n");
+        }
         Files.writeString(dir.resolve("extension-activation.csv"), "﻿" + act, StandardCharsets.UTF_8);
         Files.writeString(dir.resolve("summary.csv"), "﻿\"metric\",\"value\"\r\n\"hybris_home\"," + q(home.toString())
                 + "\r\n\"scan_complete\"," + q(scanComplete) + "\r\n\"selection_complete\",\"true\"\r\n", StandardCharsets.UTF_8);

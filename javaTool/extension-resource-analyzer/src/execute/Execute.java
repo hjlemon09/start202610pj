@@ -14,14 +14,17 @@ import java.util.Set;
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument they are all ignored:
  * <pre>Execute [--extensions-csv &lt;csv|dir&gt;] [--base &lt;HYBRIS_HOME&gt;] [--exclude-dir &lt;name&gt; ...]
- *         [--include-nested] [--out &lt;reports dir&gt;] [extension-name ...]</pre>
+ *         [--include-nested] [--all-extensions] [--out &lt;reports dir&gt;] [extension-name ...]</pre>
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
 public final class Execute {
     // ===================== EDIT HERE: settings used when no program arguments are given =====================
-    static final String[] TARGET_EXTENSIONS = {                       // 조사대상 extension 이름. 활성화된 것만 조사함.
-            // "mmmcore", "mmmstorefront",                            //   비워 두면({}) 활성 extension 전체를 조사
-    };
+    static final boolean ONLY_ACTIVE_EXTENSIONS = true;               // true: 활성화된 extension만 조사(extensions.csv)
+                                                                      // false: 활성 여부와 관계없이 발견된 모든 extension을
+                                                                      //   조사(extension-activation.csv)
+    static final String[] TARGET_EXTENSIONS = {                       // 조사대상 extension 이름. ONLY_ACTIVE_EXTENSIONS가
+            // "mmmcore", "mmmstorefront",                            //   true면 활성화된 것만 조사함.
+    };                                                                //   비워 두면({}) 위 범위의 extension 전체를 조사
     static final String EXTENSIONS_CSV = "../extension-analyzer/reports"; // extension-analyzer의 extensions.csv, 결과 폴더,
                                                                       //   또는 reports 폴더(최신 결과 폴더 자동 선택)
     static final String HYBRIS_HOME = null;                           // relative_dir의 기준 hybris 폴더.
@@ -55,13 +58,14 @@ public final class Execute {
         if (args.length == 0) {
             options = new ResourceInventory.Options(Path.of(EXTENSIONS_CSV), HYBRIS_HOME == null ? null : Path.of(HYBRIS_HOME),
                     List.of(TARGET_EXTENSIONS), INCLUDE_NESTED_EXTENSIONS, new LinkedHashSet<>(List.of(EXCLUDED_DIRS)),
-                    Path.of(OUT_DIR));
+                    Path.of(OUT_DIR), ONLY_ACTIVE_EXTENSIONS);
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path extensions = Path.of("../extension-analyzer/reports");
             Path base = null;
             Path out = Path.of("reports");
             boolean nested = false;
+            boolean activeOnly = true;
             Set<String> excluded = new LinkedHashSet<>();
             List<String> targets = new ArrayList<>();
             for (int i = 0; i < args.length; i++) {
@@ -71,6 +75,7 @@ public final class Execute {
                     case "--out" -> out = Path.of(value(args, ++i, "--out"));
                     case "--exclude-dir" -> excluded.add(value(args, ++i, "--exclude-dir"));
                     case "--include-nested" -> nested = true;
+                    case "--all-extensions" -> activeOnly = false;
                     case "-h", "--help" -> {
                         usage();
                         return 0;
@@ -81,10 +86,12 @@ public final class Execute {
                     }
                 }
             }
-            options = new ResourceInventory.Options(extensions, base, targets, nested, excluded, out);
+            options = new ResourceInventory.Options(extensions, base, targets, nested, excluded, out, activeOnly);
         }
         System.err.println("[info]   extensions-csv=" + abs(options.extensionsCsv()) + ", base=" + abs(options.base())
-                + ", targets=" + (options.targets().isEmpty() ? "(all activated)" : options.targets())
+                + ", only-active=" + options.activeOnly()
+                + ", targets=" + (!options.targets().isEmpty() ? options.targets()
+                        : options.activeOnly() ? "(all activated)" : "(all extensions)")
                 + ", excluded-dirs=" + options.excludedDirs() + ", include-nested=" + options.includeNested()
                 + ", out=" + abs(options.outRoot()));
 
@@ -123,7 +130,9 @@ public final class Execute {
     private static void usage() {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd [--extensions-csv <extensions.csv|dir>] [--base <HYBRIS_HOME>]"
-                + " [--exclude-dir <name>]... [--include-nested] [--out <reports dir>] [extension-name ...]");
+                + " [--exclude-dir <name>]... [--include-nested] [--all-extensions] [--out <reports dir>]"
+                + " [extension-name ...]");
         System.err.println("       no extension-name: every activated extension of extensions.csv");
+        System.err.println("       --all-extensions: every extension of extension-activation.csv, activated or not");
     }
 }

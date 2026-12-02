@@ -101,7 +101,9 @@ public final class ReportWriter {
             Csv.row(out, "extensions_csv", result.extensionsCsv());
             Csv.row(out, "hybris_home", result.hybrisHome() == null ? "" : result.hybrisHome());
             Csv.row(out, "extension_analyzer_selection_complete", result.selectionComplete());
-            Csv.row(out, "target_mode", result.allActive() ? "ALL_ACTIVE" : "SPECIFIED");
+            Csv.row(out, "target_mode", !result.allActive() ? "SPECIFIED"
+                    : o.activeOnly() ? "ALL_ACTIVE" : "ALL_EXTENSIONS");
+            Csv.row(out, "only_active_extensions", o.activeOnly());
             Csv.row(out, "target_count", result.targets().size());
             Csv.row(out, "scanned_extensions", result.scanned());
             Csv.row(out, "not_scanned_targets", result.notScanned());
