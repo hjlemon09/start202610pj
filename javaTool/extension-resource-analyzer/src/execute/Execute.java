@@ -33,7 +33,7 @@ public final class Execute {
             // "node_modules", ".git", "classes", "testclasses", "eclipsebin",
     };
     static final boolean INCLUDE_NESTED_EXTENSIONS = false;           // false: 대상 폴더 안의 다른 extension 폴더(자체
-                                                                      //   extensioninfo.xml 보유, 예: bin/platform/ext/*)는 건너뜀
+                                                                      //   extensioninfo.xml 보유, 예: bin/custom/aaa 안의 bin/custom/aaa/bbb)는 건너뜀
     static final String OUT_DIR = "reports";                          // 결과 상위 폴더. 실행마다 yyyyMMdd_HHmmss_고유값 폴더를 만듦
     // ===================== end of EDIT HERE =====================
 

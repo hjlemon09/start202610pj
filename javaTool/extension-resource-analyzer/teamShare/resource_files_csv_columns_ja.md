@@ -42,11 +42,11 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
 
 ## 一覧に出ないもの
 
-次のものは `resource-files.csv` には出ません。
+次のものは `resource-files.csv` には出ません(`INCLUDE_NESTED_EXTENSIONS = false` で出力した場合)。
 
 | 種類 | 内容 |
 |---|---|
-| 別の extension のフォルダ | 対象フォルダの中にある、自分の `extensioninfo.xml` を持つ別の extension のフォルダ(例: `bin/platform` の中の `bin/platform/ext/*`)。既定では中に入りません。その extension が対象ならその extension 自身として一覧に出ます。`INCLUDE_NESTED_EXTENSIONS = true` にすると外側の extension のファイルとしても出ます(同じファイルが 2 回出ることがあります)。 |
+| 別の extension のフォルダ | 対象フォルダの中にある、自分の `extensioninfo.xml` を持つ別の extension のフォルダ(例: extension `aaa` のフォルダ `bin/custom/aaa` の中に、別の extension `bbb` のフォルダ `bin/custom/aaa/bbb` がある場合)。このフォルダの中のファイルは、外側の extension(`aaa`)のファイルとしては出ません。中の extension(`bbb`)も調査対象であれば、`bbb` のファイルとして出ます。 |
 | 除外フォルダ | `EXCLUDED_DIRS` に指定した名前のフォルダ(大文字小文字は区別しません) |
 | リンク | シンボリックリンクやジャンクション(たどりません) |
 | その他 | 通常ファイルでもフォルダでもないもの |

@@ -89,7 +89,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 - **대상**: `TARGET_EXTENSIONS`에서 활성인 것만 조사합니다. 중복과 빈 이름은 무시합니다. 비워 두면 `extensions.csv`에 있는 활성 extension 전체를 `extensions.csv` 순서대로 조사합니다.
 - **모든 extension**(`ONLY_ACTIVE_EXTENSIONS = false`): `extension-activation.csv`에 있는 extension이면 활성 여부와 관계없이 조사합니다. 비워 두면 그 파일의 전체를 그 파일 순서(이름순)대로 조사합니다. 그 파일에 없는 이름은 `UNKNOWN_EXTENSION`입니다. `target-extensions.csv`의 `selection_status`(`NOT_SELECTED` 등)로 활성 여부를 볼 수 있습니다. 활성 extension이 0개여도 오류가 아닙니다.
 - **전수**: extension 폴더 아래의 모든 일반 파일을 일람합니다(`extensioninfo.xml`, 숨김 파일, 빌드 산출물 포함). 빼고 싶은 폴더는 `EXCLUDED_DIRS`에 이름으로 지정합니다.
-- **안쪽 extension**: 대상 폴더 안에 자기 `extensioninfo.xml`을 가진 하위 폴더가 있으면(예: `bin/platform` 안의 `bin/platform/ext/*`), 기본값으로는 그 폴더를 건너뛰고 `skipped-paths.csv`에 `NESTED_EXTENSION`으로 남깁니다. 그 extension이 활성이면 그 extension 자체로 조사됩니다. `INCLUDE_NESTED_EXTENSIONS = true`면 바깥 extension의 파일로도 일람합니다(같은 파일이 두 번 나올 수 있음).
+- **안쪽 extension**: 대상 폴더 안에 자기 `extensioninfo.xml`을 가진 하위 폴더가 있으면(예: extension `aaa`의 폴더 `bin/custom/aaa` 안에 다른 extension `bbb`의 폴더 `bin/custom/aaa/bbb`가 있는 경우), 기본값으로는 그 폴더를 건너뛰고 `skipped-paths.csv`에 `NESTED_EXTENSION`으로 남깁니다. 그 extension이 활성이면 그 extension 자체로 조사됩니다. `INCLUDE_NESTED_EXTENSIONS = true`면 바깥 extension의 파일로도 일람합니다(같은 파일이 두 번 나올 수 있음).
 - **링크**: 심볼릭 링크와 정션은 따라가지 않고 `skipped-paths.csv`에 `LINK`로 남깁니다.
 - **순서**: 폴더마다 파일을 먼저, 그다음 하위 폴더를 내려갑니다. 파일과 하위 폴더는 각각 이름순입니다.
 - **파일 확장자**(`file_extension`): 파일 이름의 마지막 `.` 뒤를 소문자로 바꾼 값입니다. `.`이 없거나, 맨 앞에만 있거나(`.gitignore`), 맨 끝에 있으면 빈 값입니다. `a.tar.gz`는 `gz`입니다.
