@@ -197,7 +197,8 @@ public final class ResourceInventory {
                     int slash = relative.indexOf('/');
                     String topDir = slash < 0 ? "" : relative.substring(0, slash);
                     long size = attrs.size();
-                    Csv.row(out, ext.name(), extensionRelativeDir, child.toAbsolutePath().normalize(), relative, fileName, fileExtension, topDir,
+                    Csv.row(out, ext.name(), extensionRelativeDir, ext.selectionStatus(), ext.reason(), ext.selectedBy(),
+                            ext.coreModule(), ext.webModule(), ext.platformExtension(), child.toAbsolutePath().normalize(), relative, fileName, fileExtension, topDir,
                             size);
                     long[] c = counts.computeIfAbsent(fileExtension, k -> new long[2]);
                     c[0]++;

@@ -19,8 +19,15 @@ import java.util.regex.Pattern;
 final class ActiveExtensions {
     private static final Pattern REPORT_DIR = Pattern.compile("^\\d{8}_\\d{6}_.*");
 
-    /** One activated extension. {@code dir} is absolute and normalized. */
-    record Active(String name, Path dir, String relativeDir, String selectionStatus) {
+    /**
+     * One extension row of extensions.csv / extension-activation.csv. {@code dir} is absolute and normalized; the other
+     * values are copied as they are ("" when the column is missing).
+     */
+    record Active(String name, Path dir, String relativeDir, String selectionStatus, String reason, String selectedBy,
+            String coreModule, String webModule, String platformExtension) {
+        Active(String name, Path dir, String relativeDir, String selectionStatus) {
+            this(name, dir, relativeDir, selectionStatus, "", "", "", "", "");
+        }
     }
 
     private final Path csv;
@@ -117,7 +124,9 @@ final class ActiveExtensions {
                 continue;
             }
             into.put(name, new Active(name, dir.toAbsolutePath().normalize(), rel.replace('\\', '/'),
-                    r.getOrDefault("selection_status", "")));
+                    r.getOrDefault("selection_status", ""), r.getOrDefault("reason", ""),
+                    r.getOrDefault("selected_by", ""), r.getOrDefault("core_module", ""),
+                    r.getOrDefault("web_module", ""), r.getOrDefault("platform_extension", "")));
         }
     }
 

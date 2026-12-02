@@ -78,8 +78,13 @@ public final class ResourceInventoryTest {
         check(first.get("top_dir").equals("resources") && first.get("extension").equals("shop"), "top_dir/extension");
         check(rows.stream().allMatch(m -> "bin/custom/shop".equals(m.get("extension_relative_dir"))),
                 "extension_relative_dir on every row");
+        check(rows.stream().allMatch(m -> "EXPLICIT".equals(m.get("selection_status"))
+                && "Declared in localextensions.xml".equals(m.get("reason")) && "shop".equals(m.get("selected_by"))
+                && "true".equals(m.get("core_module")) && "false".equals(m.get("web_module"))
+                && "false".equals(m.get("platform_extension"))), "extension attributes on every row: " + rows.get(0));
         check(Files.readString(r.reportDir().resolve("resource-files.csv"), StandardCharsets.UTF_8)
-                .startsWith("﻿\"extension\",\"extension_relative_dir\",\"file_path\""), "resource-files.csv header");
+                .startsWith("﻿\"extension\",\"extension_relative_dir\",\"selection_status\",\"reason\",\"selected_by\","
+                        + "\"core_module\",\"web_module\",\"platform_extension\",\"file_path\""), "resource-files.csv header");
         check(ResourceInventory.extensionRelativeDir(new ActiveExtensions.Active("x",
                 hybris.resolve("bin/custom/x").toAbsolutePath().normalize(), "", ""), hybris).equals("bin/custom/x"),
                 "extension_relative_dir from the xml_path folder");
@@ -138,6 +143,10 @@ public final class ResourceInventoryTest {
         check("FOLDER_NOT_FOUND".equals(status.get("ghost")), "missing folder in all mode");
         ResourceInventory.Target oldTarget = r.targets().stream().filter(t -> t.name().equals("old")).findFirst().orElseThrow();
         check(oldTarget.files() == 2 && "NOT_SELECTED".equals(oldTarget.selectionStatus()), "old files and selection status");
+        rows = Csv.read(r.reportDir().resolve("resource-files.csv"), "extension", "selection_status", "reason");
+        check(rows.stream().filter(m -> "old".equals(m.get("extension")))
+                .allMatch(m -> "NOT_SELECTED".equals(m.get("selection_status")) && m.get("reason").isEmpty()),
+                "inactive rows: selection_status from extension-activation.csv, missing columns empty");
         summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
         check(summary.contains("\"target_mode\",\"ALL_EXTENSIONS\"") && summary.contains("\"only_active_extensions\",\"false\""),
                 "all mode summary: " + summary);
@@ -188,10 +197,13 @@ public final class ResourceInventoryTest {
     private static void report(Path dir, Path home, String scanComplete, List<List<String>> selected, List<String> all)
             throws IOException {
         Files.createDirectories(dir);
-        StringBuilder ext = new StringBuilder("\"extension\",\"selection_status\",\"relative_dir\",\"xml_path\"\r\n");
+        StringBuilder ext = new StringBuilder("\"extension\",\"selection_status\",\"reason\",\"selected_by\",\"relative_dir\","
+                + "\"xml_path\",\"core_module\",\"web_module\",\"platform_extension\"\r\n");
         for (List<String> s : selected)
-            ext.append(q(s.get(0))).append(',').append(q(s.get(1))).append(',').append(q(s.get(2))).append(',')
-                    .append(q(home.resolve(s.get(2)).resolve("extensioninfo.xml").toString())).append("\r\n");
+            ext.append(q(s.get(0))).append(',').append(q(s.get(1))).append(",\"Declared in localextensions.xml\",")
+                    .append(q(s.get(0))).append(',').append(q(s.get(2))).append(',')
+                    .append(q(home.resolve(s.get(2)).resolve("extensioninfo.xml").toString()))
+                    .append(",\"true\",\"false\",\"false\"\r\n");
         Files.writeString(dir.resolve("extensions.csv"), "﻿" + ext, StandardCharsets.UTF_8);
         StringBuilder act = new StringBuilder("\"extension\",\"selection_status\",\"relative_dir\",\"xml_path\",\"basis\"\r\n");
         Set<String> selectedNames = selected.stream().map(s -> s.get(0)).collect(Collectors.toSet());

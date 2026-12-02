@@ -15,9 +15,9 @@ extension-analyzer ──(reports/<최신>/extensions.csv: 활성 extension)─�
 
 | 앞 단계 결과 | 쓰는 곳 |
 |---|---|
-| `extensions.csv` | 활성 extension 이름과 폴더(`relative_dir`, 없으면 `xml_path`의 상위 폴더) |
+| `extensions.csv` | 활성 extension 이름과 폴더(`relative_dir`, 없으면 `xml_path`의 상위 폴더). `selection_status`, `reason`, `selected_by`, `core_module`, `web_module`, `platform_extension`은 `resource-files.csv`에 그대로 옮겨 적음 |
 | `summary.csv` | `hybris_home`(`relative_dir`의 기준), `scan_complete`(`false`면 오류로 멈춤), `selection_complete`(`false`면 경고) |
-| `extension-activation.csv` | 지정한 이름이 활성이 아닐 때, 정의는 있지만 선택되지 않은 것(`NOT_ACTIVE`)인지 정의 자체가 없는 것(`UNKNOWN_EXTENSION`)인지 구분. `ONLY_ACTIVE_EXTENSIONS = false`일 때는 조사대상 목록과 폴더(`relative_dir`, 없으면 `xml_path`의 상위 폴더)로 쓰며, 이때는 이 파일이 반드시 있어야 함 |
+| `extension-activation.csv` | 지정한 이름이 활성이 아닐 때, 정의는 있지만 선택되지 않은 것(`NOT_ACTIVE`)인지 정의 자체가 없는 것(`UNKNOWN_EXTENSION`)인지 구분. `ONLY_ACTIVE_EXTENSIONS = false`일 때는 조사대상 목록과 폴더(`relative_dir`, 없으면 `xml_path`의 상위 폴더), 그리고 `resource-files.csv`에 옮겨 적을 extension 속성(`selection_status` 등)으로 쓰며, 이때는 이 파일이 반드시 있어야 함 |
 
 ## 실행
 
@@ -100,7 +100,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 
 | 파일 | 내용 |
 |---|---|
-| `resource-files.csv` | **파일 일람(본 결과).** `extension`, `extension_relative_dir`(extension 폴더의 HYBRIS_HOME 기준 상대 경로, `/` 구분. 입력 CSV의 `relative_dir`, 없으면 폴더 위치로 계산. HYBRIS_HOME 밖이면 빈 값), `file_path`(절대 경로), `relative_path`(extension 폴더 기준, `/` 구분), `file_name`, `file_extension`, `top_dir`(extension 바로 아래 폴더 이름. 루트의 파일이면 빈 값), `size_bytes` |
+| `resource-files.csv` | **파일 일람(본 결과).** `extension`, `extension_relative_dir`(extension 폴더의 HYBRIS_HOME 기준 상대 경로, `/` 구분. 입력 CSV의 `relative_dir`, 없으면 폴더 위치로 계산. HYBRIS_HOME 밖이면 빈 값), `selection_status`, `reason`, `selected_by`, `core_module`, `web_module`, `platform_extension`(extension-analyzer 결과의 같은 이름 칼럼을 그대로 옮김. 입력 CSV에 그 칼럼이 없으면 빈 값), `file_path`(절대 경로), `relative_path`(extension 폴더 기준, `/` 구분), `file_name`, `file_extension`, `top_dir`(extension 바로 아래 폴더 이름. 루트의 파일이면 빈 값), `size_bytes` |
 | `target-extensions.csv` | 대상마다 `status`(`SCANNED`, `NOT_ACTIVE`, `UNKNOWN_EXTENSION`, `NOT_ACTIVE_OR_UNKNOWN`, `FOLDER_NOT_FOUND`), 폴더, 파일 수, 바이트 수, 건너뛴 경로 수, 실패 수 |
 | `file-extension-counts.csv` | extension × 파일 확장자별 파일 수와 바이트 수 |
 | `file-extension-totals.csv` | 파일 확장자별 합계(파일 수, 그 확장자가 나온 extension 수, 바이트 수) |

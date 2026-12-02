@@ -21,12 +21,31 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
 |---|---|---|---|
 | 1 | `extension` | ファイルが属する extension 名 | `shop` |
 | 2 | `extension_relative_dir` | ファイルが属する extension のフォルダの、hybris フォルダ(`HYBRIS_HOME`)からの相対パス(区切りは `/`)。hybris フォルダの外にある extension は空 | `bin/custom/shop` |
-| 3 | `file_path` | ファイルの絶対パス(正規化済み) | `C:\hybris\bin\custom\shop\web\webroot\WEB-INF\views\page.jsp` |
-| 4 | `relative_path` | extension フォルダからの相対パス(区切りは `/`) | `web/webroot/WEB-INF/views/page.jsp` |
-| 5 | `file_name` | ファイル名(フォルダを除いた部分) | `page.jsp` |
-| 6 | `file_extension` | ファイル拡張子(下の「file_extension の規則」参照) | `jsp` |
-| 7 | `top_dir` | extension フォルダ直下のフォルダ名(`relative_path` の最初の要素)。extension フォルダ直下のファイルは空 | `web`、`resources`、`src` |
-| 8 | `size_bytes` | ファイルサイズ(バイト) | `1024` |
+| 3 | `selection_status` | extension がどのように選択されたか(下の「selection_status の値」参照) | `EXPLICIT` |
+| 4 | `reason` | 選択された理由の説明(`selection_status` ごとに固定の文言) | `Declared in localextensions.xml` |
+| 5 | `selected_by` | 選択の根拠となった対象(下の「selection_status の値」参照) | `shop`、`platform/ext` |
+| 6 | `core_module` | extension の `extensioninfo.xml` に `<coremodule>` が宣言されているか | `true` / `false` |
+| 7 | `web_module` | extension の `extensioninfo.xml` に `<webmodule>` が宣言されているか | `true` / `false` |
+| 8 | `platform_extension` | extension が `bin/platform/ext` 配下にあるか(他の extension より先にロードされる) | `true` / `false` |
+| 9 | `file_path` | ファイルの絶対パス(正規化済み) | `C:\hybris\bin\custom\shop\web\webroot\WEB-INF\views\page.jsp` |
+| 10 | `relative_path` | extension フォルダからの相対パス(区切りは `/`) | `web/webroot/WEB-INF/views/page.jsp` |
+| 11 | `file_name` | ファイル名(フォルダを除いた部分) | `page.jsp` |
+| 12 | `file_extension` | ファイル拡張子(下の「file_extension の規則」参照) | `jsp` |
+| 13 | `top_dir` | extension フォルダ直下のフォルダ名(`relative_path` の最初の要素)。extension フォルダ直下のファイルは空 | `web`、`resources`、`src` |
+| 14 | `size_bytes` | ファイルサイズ(バイト) | `1024` |
+
+- 3〜8 列目は extension 単位の値です。同じ extension のファイルにはすべて同じ値が入ります。値は事前に行った extension の有効化状況の解析結果をそのまま写したもので、解析結果にその項目がない場合は空です。
+
+## `selection_status` の値
+
+| 値 | 意味 | `reason` の文言 | `selected_by` の内容 |
+|---|---|---|---|
+| `EXPLICIT` | `localextensions.xml` の `<extension name="…">` または `<extension dir="…">` で指定された | `Declared in localextensions.xml` | `dir` 指定ならその `dir` の値、`name` 指定ならその名前 |
+| `AUTOLOAD` | `<path autoload="true">` の検索範囲内で見つかった | `path autoload=true` | その `<path>` のフォルダ |
+| `PLATFORM` | `<extensions autoload>` が `true`(省略時の既定値)で、`bin/platform/ext` 配下にある | `Default platform/ext autoload` | `platform/ext` |
+| `DEPENDENCY` | 選択済み extension の `requires-extension` をたどって含まれた | `Required by selected extension` | その extension を要求した extension 名 |
+| `NOT_SELECTED` | 定義はあるが選択されていない(`ONLY_ACTIVE_EXTENSIONS = false` のときだけ出ます) | `Not selected by modeled configuration rules` | (空) |
+| `UNKNOWN` | 設定を完全には解析できず、選択されたかどうか判断できない(`ONLY_ACTIVE_EXTENSIONS = false` のときだけ出ます) | `Selection is incomplete; see activation-issues.csv` | (空) |
 
 ## `file_extension` の規則
 
