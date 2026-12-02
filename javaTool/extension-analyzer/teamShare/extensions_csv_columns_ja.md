@@ -6,7 +6,6 @@ extension-analyzer の結果ファイル `extensions.csv` に出力される各�
 
 - 出力先: `reports/yyyyMMdd_HHmmss_<一意な値>/extensions.csv`(実行ごとにフォルダを作成)
 - 行の単位: **有効化(選択)された extension だけ**を 1 extension につき 1 行。並びは extension 名の順です。
-  - 選択されなかった extension(`NOT_SELECTED`)や判定できなかった extension(`UNKNOWN`)は含みません。これらも含む全件は `extension-activation.csv` を参照してください(列は本ファイルの全列 + 末尾の `basis`)。
 - 形式: UTF-8(BOM 付き)、改行 CRLF、すべての値をダブルクォートで囲みます。
 - 判定方法: `HYBRIS_HOME` 配下のすべての `extensioninfo.xml` を探し、`localextensions.xml` の規則で選択されるかを**静的に推定**したものです。稼働中のサーバーやビルド結果は確認していません。
 - 複数の値を持つ列は `;` 区切りです。
@@ -27,10 +26,10 @@ extension-analyzer の結果ファイル `extensions.csv` に出力される各�
 | 10 | `direct_dependency_count` | `<requires-extension>` の数(直接の依存のみ) | `2` |
 | 11 | `dependencies` | `<requires-extension>` の名前一覧(宣言順、`;` 区切り) | `core;commerceservices` |
 | 12 | `selected_dependent_count` | この extension を直接 `requires-extension` している**選択済み** extension の数 | `1` |
-| 13 | `missing_dependency_count` | 依存しているが、スキャンで `extensioninfo.xml` が見つからなかった extension の数。`0` 以外なら `missing-dependencies.csv` を確認 | `0` |
+| 13 | `missing_dependency_count` | 依存しているが、スキャンで `extensioninfo.xml` が見つからなかった extension の数 | `0` |
 | 14 | `load_prior_to` | `<meta key="load-prior-to" value="…"/>` に書かれた名前(`;` 区切り)。なければ空 | `other` |
 | 15 | `platform_extension` | `bin/platform/ext` 配下にあるか(他の extension より先にロードされる) | `true` / `false` |
-| 16 | `dependency_cycle_group` | `requires-extension` の循環グループ番号(`cycles.csv` の番号)。`0` は循環なし | `0` |
+| 16 | `dependency_cycle_group` | `requires-extension` の循環グループ番号(1 から)。`0` は循環なし | `0` |
 | 17 | `load_order_cycle` | 選択済み extension 間の requires / load-prior-to 関係が循環しているか。`true` の場合、循環内の extension 同士のロード順は未確定 | `false` |
 
 ## `selection_status` の値
@@ -45,8 +44,6 @@ extension-analyzer の結果ファイル `extensions.csv` に出力される各�
 | `DEPENDENCY` | 選択済み extension の `requires-extension` をたどって含まれた | `Required by selected extension` | その extension を要求した extension 名 |
 
 - 複数の経路で選択される場合は、最初に決まった根拠を 1 つだけ記録します。直接指定(`EXPLICIT`)が自動ロードより優先されます。
-- 参考: `extension-activation.csv` だけに出る値として `NOT_SELECTED`(どの規則にも該当しない)と `UNKNOWN`(設定やスキャンに問題があり判定できない。`activation-issues.csv` 参照)があります。
-
 ## 根拠ドキュメント(SAP Help)
 
 - [Configuration Options in localextensions.xml](https://help.sap.com/docs/SAP_COMMERCE/b490bb4e85bc42a7aa09d513d0bcb18e/cce26d8ef435425fb9e054d91794148c.html)
