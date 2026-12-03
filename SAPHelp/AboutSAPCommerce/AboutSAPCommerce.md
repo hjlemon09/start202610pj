@@ -29,61 +29,61 @@ SAP Commerce는 상품 정보 같은 데이터를 한곳에서 체계적으로 �
 
 ```
 About SAP Commerce
-├─ SAP Commerce Architecture
-│  ├─ Extension Concept
-│  │  ├─ About Extensions
-│  │  │  ├─ Extension Components
-│  │  │  │  ├─ External Libraries
-│  │  │  │  ├─ External Dependencies
-│  │  │  │  └─ JUnit Tests
-│  │  │  ├─ Extension Configurations
-│  │  │  ├─ Extension Dependencies
-│  │  │  └─ Jalo-Logic-Free Extension
-│  │  │     └─ Migrating to Jalo-Logic-Free Extension
-│  │  ├─ Installation Based on Specified Extensions
-│  │  │  ├─ Configuration Options in localextensions.xml
-│  │  │  │  └─ Specifying Required Extensions One by One
-│  │  │  ├─ Ant Command Line Options
-│  │  │  ├─ Lazy Loading
-│  │  │  ├─ Build Console Output
-│  │  │  └─ localextensions.xml Modifications if Build Fails
-│  │  └─ Creating a New Extension
-│  │     ├─ Available Extension Templates
-│  │     ├─ Modulegen
-│  │     ├─ Creating Web Applications
-│  │     ├─ Building Extensible Web Applications
-│  │     ├─ Modifying Lists and Maps in Spring Context
-│  │     │  ├─ ListMergeDirective
-│  │     │  ├─ MapMergeDirective
-│  │     │  ├─ ModifableConfigurablePopulator
-│  │     │  └─ ModifyPopulatorList
-│  │     └─ Setting the Web Application of an Extension
-│  └─ AddOn Concept
-│     ├─ Creating AddOns
-│     ├─ Copying Files Between an AddOn and a Target Storefront
-│     ├─ Installing an AddOn for a Specific Storefront
-│     ├─ Uninstalling an AddOn for a Specific Storefront
-│     └─ Customizing the Storefront Using an AddOn
-│        ├─ Customizing the Home Page
-│        ├─ Customizing the Header and Footer
-│        ├─ Adding a New Page to the My Account Area
-│        ├─ Customizing the Category Page
-│        ├─ Customizing the Product Details Pages
-│        ├─ Customizing the Order Details Page
-│        ├─ Customizing the Mini Cart
-│        ├─ Customizing the Cart Page
-│        ├─ Customizing the Checkout Registration/Login Process
-│        ├─ Customizing the Account - Payment Page
-│        ├─ Overwriting an Existing Email Template
-│        ├─ Customizing the Bundle Guided Selling Pages
-│        └─ Customizing the Product Results Page
-└─ Configuring SAP Commerce
-   ├─ Configuring the Behavior of SAP Commerce
-   ├─ Configuration Templates
-   ├─ Configuration Properties
-   ├─ SAP Commerce Runtime and Optional Configuration
-   ├─ Updating Configuration Settings at Runtime
-   └─ Character Encoding of Property Files
+├─ 1. SAP Commerce Architecture
+│  ├─ 1.1 Extension Concept
+│  │  ├─ 1.1.1 About Extensions
+│  │  │  ├─ 1.1.1.1 Extension Components
+│  │  │  │  ├─ 1.1.1.1.1 External Libraries
+│  │  │  │  ├─ 1.1.1.1.2 External Dependencies
+│  │  │  │  └─ 1.1.1.1.3 JUnit Tests
+│  │  │  ├─ 1.1.1.2 Extension Configurations
+│  │  │  ├─ 1.1.1.3 Extension Dependencies
+│  │  │  └─ 1.1.1.4 Jalo-Logic-Free Extension
+│  │  │     └─ 1.1.1.4.1 Migrating to Jalo-Logic-Free Extension
+│  │  ├─ 1.1.2 Installation Based on Specified Extensions
+│  │  │  ├─ 1.1.2.1 Configuration Options in localextensions.xml
+│  │  │  │  └─ 1.1.2.1.1 Specifying Required Extensions One by One
+│  │  │  ├─ 1.1.2.2 Ant Command Line Options
+│  │  │  ├─ 1.1.2.3 Lazy Loading
+│  │  │  ├─ 1.1.2.4 Build Console Output
+│  │  │  └─ 1.1.2.5 localextensions.xml Modifications if Build Fails
+│  │  └─ 1.1.3 Creating a New Extension
+│  │     ├─ 1.1.3.1 Available Extension Templates
+│  │     ├─ 1.1.3.2 Modulegen
+│  │     ├─ 1.1.3.3 Creating Web Applications
+│  │     ├─ 1.1.3.4 Building Extensible Web Applications
+│  │     ├─ 1.1.3.5 Modifying Lists and Maps in Spring Context
+│  │     │  ├─ 1.1.3.5.1 ListMergeDirective
+│  │     │  ├─ 1.1.3.5.2 MapMergeDirective
+│  │     │  ├─ 1.1.3.5.3 ModifableConfigurablePopulator
+│  │     │  └─ 1.1.3.5.4 ModifyPopulatorList
+│  │     └─ 1.1.3.6 Setting the Web Application of an Extension
+│  └─ 1.2 AddOn Concept
+│     ├─ 1.2.1 Creating AddOns
+│     ├─ 1.2.2 Copying Files Between an AddOn and a Target Storefront
+│     ├─ 1.2.3 Installing an AddOn for a Specific Storefront
+│     ├─ 1.2.4 Uninstalling an AddOn for a Specific Storefront
+│     └─ 1.2.5 Customizing the Storefront Using an AddOn
+│        ├─ 1.2.5.1 Customizing the Home Page
+│        ├─ 1.2.5.2 Customizing the Header and Footer
+│        ├─ 1.2.5.3 Adding a New Page to the My Account Area
+│        ├─ 1.2.5.4 Customizing the Category Page
+│        ├─ 1.2.5.5 Customizing the Product Details Pages
+│        ├─ 1.2.5.6 Customizing the Order Details Page
+│        ├─ 1.2.5.7 Customizing the Mini Cart
+│        ├─ 1.2.5.8 Customizing the Cart Page
+│        ├─ 1.2.5.9 Customizing the Checkout Registration/Login Process
+│        ├─ 1.2.5.10 Customizing the Account - Payment Page
+│        ├─ 1.2.5.11 Overwriting an Existing Email Template
+│        ├─ 1.2.5.12 Customizing the Bundle Guided Selling Pages
+│        └─ 1.2.5.13 Customizing the Product Results Page
+└─ 2. Configuring SAP Commerce
+   ├─ 2.1 Configuring the Behavior of SAP Commerce
+   ├─ 2.2 Configuration Templates
+   ├─ 2.3 Configuration Properties
+   ├─ 2.4 SAP Commerce Runtime and Optional Configuration
+   ├─ 2.5 Updating Configuration Settings at Runtime
+   └─ 2.6 Character Encoding of Property Files
 ```
 
 ---
