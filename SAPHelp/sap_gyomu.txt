@@ -1,0 +1,1 @@
+sap명령어가 집약되어있는곳:{root}/bin/platform/build.xml
