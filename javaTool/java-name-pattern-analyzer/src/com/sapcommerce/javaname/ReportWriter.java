@@ -12,7 +12,7 @@ import java.util.Map;
 
 /** Writes one timestamped report folder per run (UTF-8 BOM, CRLF, every value quoted). */
 public final class ReportWriter {
-    public static final List<String> FILES = List.of("name-groups.csv", "java-files.csv", "targets.csv", "summary.csv");
+    public static final List<String> FILES = List.of("name-groups.csv", "extension-groups.csv", "java-files.csv", "targets.csv", "summary.csv");
     /** Class names listed in the examples column of name-groups.csv. */
     static final int MAX_EXAMPLES = 5;
 
@@ -28,6 +28,7 @@ public final class ReportWriter {
     static void write(Path dir, NamePatternAnalyzer.Result r) throws IOException {
         try {
             groups(dir.resolve("name-groups.csv"), r);
+            extensionGroups(dir.resolve("extension-groups.csv"), r);
             files(dir.resolve("java-files.csv"), r);
             targets(dir.resolve("targets.csv"), r);
             summary(dir.resolve("summary.csv"), r);
@@ -47,6 +48,34 @@ public final class ReportWriter {
                         "    ".repeat(g.level() - 1) + g.suffix(), g.suffix(), String.join(" ", g.words()), g.addedWord(),
                         g.fileCount(), g.classNames().size(), g.exactCount(), g.subgroups().size(), g.extensions().size(),
                         String.join(";", g.extensions()), String.join(";", examples));
+            }
+        }
+    }
+
+    /**
+     * One row per (extension, group) where the extension has files in the group: the groups of name-groups.csv, counted
+     * and listed per extension. Extensions in targets order, groups in tree order.
+     */
+    private static void extensionGroups(Path file, NamePatternAnalyzer.Result r) throws IOException {
+        List<NamePatternAnalyzer.Group> groups = r.groupsInOrder();
+        try (BufferedWriter out = Csv.writer(file)) {
+            Csv.row(out, "extension", "extension_relative_dir", "group_id", "parent_group_id", "level", "tree", "suffix",
+                    "file_count", "class_name_count", "group_file_count", "extension_share_percent", "class_names",
+                    "relative_paths");
+            for (NamePatternAnalyzer.Target t : r.targets()) {
+                if (!"FOUND".equals(t.status())) continue;
+                for (NamePatternAnalyzer.Group g : groups) {
+                    List<NamePatternAnalyzer.JavaFile> mine = g.files().stream()
+                            .filter(f -> f.extension().equals(t.name())).toList();
+                    if (mine.isEmpty()) continue;
+                    java.util.Set<String> names = new java.util.TreeSet<>();
+                    for (NamePatternAnalyzer.JavaFile f : mine) names.add(f.className());
+                    Csv.row(out, t.name(), mine.get(0).extensionRelativeDir(), g.id(),
+                            g.parent() == null ? "" : g.parent().id(), g.level(), "    ".repeat(g.level() - 1) + g.suffix(),
+                            g.suffix(), mine.size(), names.size(), g.fileCount(),
+                            Math.round(mine.size() * 1000.0 / g.fileCount()) / 10.0, String.join(";", names),
+                            String.join(";", mine.stream().map(NamePatternAnalyzer.JavaFile::relativePath).sorted().toList()));
+                }
             }
         }
     }
