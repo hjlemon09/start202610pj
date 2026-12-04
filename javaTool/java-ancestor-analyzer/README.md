@@ -115,7 +115,7 @@ static final String OUT_DIR = "reports";
 | `direct_parent`, `direct_parent_status` | `extends`한 타입의 완전한 이름과 상태(인터페이스는 여러 개, `;` 구분) |
 | `direct_interfaces` | `implements`한 타입(`;` 구분) |
 | `root_ancestor`, `root_ancestor_status` | **최종 부모**와 그 상태. `extends`가 없으면 자기 자신과 `SELF` |
-| `root_ancestor_kind`, `root_ancestor_extension`, `root_ancestor_relative_path` | 최종 부모가 소스(`SOURCE`/`SELF`)일 때 그 종류, extension, 파일 경로 |
+| `root_ancestor_kind`, `root_ancestor_extension`, `root_ancestor_relative_path`, `root_ancestor_file_path` | 최종 부모가 소스(`SOURCE`/`SELF`)일 때 그 종류, extension, extension 기준 경로, 파일 경로(resource-files.csv의 `file_path`). `JDK`·`EXTERNAL`·`UNRESOLVED`·`CYCLE`이면 비어 있음 |
 | `depth` | 최종 부모까지의 `extends` 단계 수(직접 부모 = 1) |
 | `chain` | 자신부터 최종 부모까지의 경로(` > ` 구분) |
 | `unresolved_candidates` | `UNRESOLVED`일 때 가능한 완전한 이름 후보(`;` 구분) |
@@ -124,7 +124,7 @@ static final String OUT_DIR = "reports";
 
 | 파일 | 내용 |
 |---|---|
-| `root-ancestors.csv` | 최종 부모마다 한 행: 상태, (소스이면) 종류·extension·경로, 자손 파일 수, 자손이 있는 extension 수와 목록, 최대 `depth`, 타입 이름 예(최대 5개). 자손이 많은 순. `SELF`(자손 없음)는 나오지 않음 |
+| `root-ancestors.csv` | 최종 부모마다 한 행: 상태, (소스이면) 종류·extension·경로·파일 경로, 자손 파일 수, 자손이 있는 extension 수와 목록, 최대 `depth`, 타입 이름 예(최대 5개). 자손이 많은 순. `SELF`(자손 없음)는 나오지 않음 |
 | `duplicate-types.csv` | 같은 완전한 이름이 여러 파일에 선언된 경우 그 파일들. `used=true`인 것(resource-files.csv에서 먼저 나온 것)으로 추적 |
 | `targets.csv` | extension마다 `status`(`FOUND`, `NO_JAVA_FILES`, `NOT_IN_REPORT`), resource-files.csv 행 수, `.java` 수, 제외 폴더로 뺀 `.java` 수 |
 | `summary.csv` | 사용한 resource-files.csv, 원본의 `scan_complete`, 색인한 `.java`·타입 수, 읽기 오류 수, 중복 이름 수, 상태별 수, `root_ancestor_status`별 수, 최대 `depth`, `complete`, 경고 |

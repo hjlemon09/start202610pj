@@ -85,7 +85,9 @@ public final class AncestorAnalyzerTest {
                 "com.acme.core.ProductService", "com.acme.core.BaseService", "SOURCE", 2);
         check(dps.get("chain").equals("com.acme.facades.DefaultProductService > com.acme.core.ProductService > com.acme.core.BaseService")
                 && dps.get("root_ancestor_extension").equals("core") && dps.get("root_ancestor_kind").equals("class")
-                && dps.get("root_ancestor_relative_path").equals("src/com/acme/core/BaseService.java"), "cross-extension chain: " + dps);
+                && dps.get("root_ancestor_relative_path").equals("src/com/acme/core/BaseService.java")
+                && !dps.get("root_ancestor_file_path").isEmpty() && dps.get("root_ancestor_file_path")
+                        .equals(rowsOut.get("src/com/acme/core/BaseService.java").get("file_path")), "cross-extension chain: " + dps);
         expect(rowsOut, "src/com/acme/facades/MyController.java", "class",
                 "de.hybris.platform.addonsupport.controllers.AbstractAddOnPageController",
                 "de.hybris.platform.addonsupport.controllers.AbstractAddOnPageController", "EXTERNAL", 1);
@@ -94,6 +96,7 @@ public final class AncestorAnalyzerTest {
         check(ex.get("direct_parent_status").equals("JDK") && ex.get("chain").equals(
                 "com.acme.facades.MyException > java.lang.RuntimeException > java.lang.Exception > java.lang.Throwable"),
                 "JDK parents followed to the top: " + ex);
+        check(ex.get("root_ancestor_file_path").isEmpty(), "no file path for a JDK root");
         Map<String, String> wild = expect(rowsOut, "src/com/acme/facades/Wild.java", "class", "Unknown", "Unknown", "UNRESOLVED", 1);
         check(wild.get("unresolved_candidates").equals("com.acme.facades.Unknown;de.hybris.foo.Unknown"), "candidates: " + wild);
         expect(rowsOut, "src/com/acme/facades/SamePkgExternal.java", "class", "com.acme.facades.MissingInSources",
@@ -118,7 +121,8 @@ public final class AncestorAnalyzerTest {
         List<Map<String, String>> roots = Csv.read(r.reportDir().resolve("root-ancestors.csv"), "root_ancestor", "descendant_files");
         check(roots.get(0).get("root_ancestor").equals("com.acme.core.BaseService") && roots.get(0).get("descendant_files").equals("2")
                 && roots.get(0).get("descendant_extensions").equals("core;facades") && roots.get(0).get("max_depth").equals("2")
-                && roots.get(0).get("examples").equals("DefaultProductService;ProductService"), "root aggregate: " + roots.get(0));
+                && roots.get(0).get("examples").equals("DefaultProductService;ProductService")
+                && roots.get(0).get("root_ancestor_file_path").equals(dps.get("root_ancestor_file_path")), "root aggregate: " + roots.get(0));
         check(roots.stream().noneMatch(m -> m.get("root_ancestor").equals("com.acme.core.Color")), "SELF-only roots not listed");
         String dup = Files.readString(r.reportDir().resolve("duplicate-types.csv"), StandardCharsets.UTF_8);
         check(dup.contains("\"com.acme.core.BaseService\",\"true\",\"core\"") && dup.contains("\"com.acme.core.BaseService\",\"false\",\"copy\""),

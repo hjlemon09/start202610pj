@@ -66,22 +66,23 @@ public final class ReportWriter {
             Csv.row(out, "extension", "extension_relative_dir", "relative_path", "file_path", "status", "detail", "package",
                     "type_name", "fqn", "kind", "direct_parent", "direct_parent_status", "direct_interfaces",
                     "root_ancestor", "root_ancestor_status", "root_ancestor_kind", "root_ancestor_extension",
-                    "root_ancestor_relative_path", "depth", "chain", "unresolved_candidates");
+                    "root_ancestor_relative_path", "root_ancestor_file_path", "depth", "chain", "unresolved_candidates");
             for (AncestorAnalyzer.FileResult f : r.files()) {
                 AncestorAnalyzer.JavaFile jf = f.file();
                 if (!"OK".equals(f.status())) {
                     Csv.row(out, jf.extension(), jf.extensionRelativeDir(), jf.relativePath(), jf.filePath(), f.status(),
-                            f.detail(), f.packageName(), "", "", "", "", "", "", "", "", "", "", "", "", "", "");
+                            f.detail(), f.packageName(), "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
                     continue;
                 }
                 JavaSourceParser.TypeDecl t = f.type();
                 List<TypeResolver.Ref> roots = f.ancestry().roots();
-                List<String> kinds = new ArrayList<>(), exts = new ArrayList<>(), paths = new ArrayList<>();
+                List<String> kinds = new ArrayList<>(), exts = new ArrayList<>(), paths = new ArrayList<>(), filePaths = new ArrayList<>();
                 for (TypeResolver.Ref root : roots) {
                     AncestorAnalyzer.JavaFile rf = root.status() == TypeResolver.Status.SOURCE ? fileOf(root) : null;
                     kinds.add(rf == null ? "" : root.decl().kind());
                     exts.add(rf == null ? "" : rf.extension());
                     paths.add(rf == null ? "" : rf.relativePath());
+                    filePaths.add(rf == null ? "" : rf.filePath());
                 }
                 Set<String> candidates = new TreeSet<>();
                 for (TypeResolver.Ref x : f.parents()) candidates.addAll(x.candidates());
@@ -89,7 +90,7 @@ public final class ReportWriter {
                 Csv.row(out, jf.extension(), jf.extensionRelativeDir(), jf.relativePath(), jf.filePath(), f.status(),
                         f.detail(), f.packageName(), t.name(), t.fqn(), t.kind(), names(f.parents()), statuses(f.parents()),
                         names(f.interfaces()), names(roots), rootStatus(f), String.join(";", kinds), String.join(";", exts),
-                        String.join(";", paths), f.ancestry().depth(), String.join(" > ", f.ancestry().chain()),
+                        String.join(";", paths), String.join(";", filePaths), f.ancestry().depth(), String.join(" > ", f.ancestry().chain()),
                         String.join(";", candidates));
             }
         }
@@ -109,7 +110,7 @@ public final class ReportWriter {
         sorted.sort(Comparator.comparingInt((Agg a) -> -a.files().size()).thenComparing(a -> a.root().name()));
         try (BufferedWriter out = Csv.writer(file)) {
             Csv.row(out, "root_ancestor", "root_ancestor_status", "root_ancestor_kind", "root_ancestor_extension",
-                    "root_ancestor_relative_path", "descendant_files", "descendant_extension_count", "descendant_extensions",
+                    "root_ancestor_relative_path", "root_ancestor_file_path", "descendant_files", "descendant_extension_count", "descendant_extensions",
                     "max_depth", "examples");
             for (Agg a : sorted) {
                 AncestorAnalyzer.JavaFile rf = a.root().status() == TypeResolver.Status.SOURCE ? fileOf(a.root()) : null;
@@ -119,7 +120,8 @@ public final class ReportWriter {
                     names.add(f.type().name());
                 }
                 Csv.row(out, a.root().name(), a.root().status(), rf == null ? "" : a.root().decl().kind(),
-                        rf == null ? "" : rf.extension(), rf == null ? "" : rf.relativePath(), a.files().size(), exts.size(),
+                        rf == null ? "" : rf.extension(), rf == null ? "" : rf.relativePath(), rf == null ? "" : rf.filePath(),
+                        a.files().size(), exts.size(),
                         String.join(";", exts), a.files().stream().mapToInt(f -> f.ancestry().depth()).max().orElse(0),
                         names.stream().limit(MAX_EXAMPLES).collect(Collectors.joining(";")));
             }
