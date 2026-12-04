@@ -150,6 +150,21 @@ public final class AncestorAnalyzerTest {
         String summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
         check(summary.contains("\"root_ancestor_status.SELF\",\"5\"") && summary.contains("\"status.READ_ERROR\",\"1\""),
                 "summary: " + summary);
+        String tree = Files.readString(r.reportDir().resolve("ancestor_tree.txt"), StandardCharsets.UTF_8);
+        String coreDir = root.resolve("hybris/bin/custom/core/src/com/acme/core/").toString() + java.io.File.separator;
+        check(tree.startsWith("﻿java-ancestor-analyzer ancestor tree\r\n") && tree.contains("root_ancestors: 11\r\n")
+                && tree.contains("[1/11] com.acme.core.BaseService  descendant_files=2  max_depth=2\r\n")
+                && tree.contains("\r\n* com.acme.core.BaseService  [SOURCE | class | core]  " + coreDir + "BaseService.java\r\n"
+                        + "└── * com.acme.core.ProductService  [SOURCE | class | core]  " + coreDir + "ProductService.java\r\n"
+                        + "    └── * com.acme.facades.DefaultProductService  [SOURCE | class | facades]  ")
+                && tree.contains("\r\njava.util.function.Supplier  [JDK]\r\n└── * com.acme.core.Service  [SOURCE | interface | core]")
+                && tree.contains("\r\n* com.acme.core.Marker  [SOURCE | interface | core]  " + coreDir + "Marker.java\r\n"
+                        + "└── * com.acme.core.Service  [SOURCE | interface | core]")
+                && tree.contains("\r\njava.lang.Throwable  [JDK]\r\n└── java.lang.Exception  [JDK]\r\n"
+                        + "    └── java.lang.RuntimeException  [JDK]\r\n        └── * com.acme.facades.MyException  ")
+                && tree.contains("\r\n* com.acme.core.CycA  [CYCLE | class | core]  " + coreDir + "CycA.java\r\n"
+                        + "└── com.acme.core.CycB  [SOURCE | class | core]  " + coreDir + "CycB.java\r\n    └── * com.acme.core.CycA  ")
+                && !tree.contains("Color"), "ancestor tree:\n" + tree);
 
         // All extensions in the report: the second BaseService (copy) is reported, its own parent is resolved anyway.
         r = AncestorAnalyzer.run(new AncestorAnalyzer.Options(report, List.of(), Set.of(), root.resolve("out")), s -> { });
@@ -270,6 +285,20 @@ public final class AncestorAnalyzerTest {
         check(summary.contains("\"jars_indexed\",\"3\"") && summary.contains("\"jars_skipped\",\"1\"")
                 && summary.contains("\"jar_duplicate_classes\",\"1\"") && summary.contains("\"root_ancestor_status.JAR\",\"1\""),
                 "summary: " + summary);
+        String tree = Files.readString(r.reportDir().resolve("ancestor_tree.txt"), StandardCharsets.UTF_8);
+        String addonJar = "bin/ext/addonsupport/lib/addonsupport.jar";
+        check(tree.contains("\r\n" + CTRL + "AbstractController  [JAR | class | bin/platform/commons.jar]  "
+                        + commons.resolve(ctrlDir + "AbstractController.class") + "\r\n"
+                        + "└── " + CTRL + "AbstractPageController  [JAR | class | bin/platform/commons.jar]  "
+                        + commons.resolve(ctrlDir + "AbstractPageController.java") + "\r\n"
+                        + "    └── de.hybris.platform.addonsupport.controllers.AbstractAddOnPageController  [JAR | class | "
+                        + addonJar + "]  ")
+                && tree.contains("        └── * com.acme.facades.MyController  [SOURCE | class | facades]  ")
+                && tree.contains("├── * com.acme.core.ProductService  [SOURCE | class | core]  ")
+                && tree.contains("└── com.acme.facades.MissingInSources  [JAR | class | " + addonJar + "]  "
+                        + addon.resolve("com/acme/facades/MissingInSources.class") + "\r\n"
+                        + "    └── * com.acme.facades.SamePkgExternal  [SOURCE | class | facades]  "),
+                "ancestor tree through jars:\n" + tree);
     }
 
     private static void copy(Path from, Path toDir, String rel) throws Exception {

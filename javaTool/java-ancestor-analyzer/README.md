@@ -149,6 +149,7 @@ static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-dec
 |---|---|
 | `root-ancestors.csv` | 최종 부모마다 한 행: 상태, (소스·`JAR`이면) 종류·extension 또는 jar·경로·파일 경로, 자손 파일 수, 자손이 있는 extension 수와 목록, 최대 `depth`, 타입 이름 예(최대 5개). 자손이 많은 순. `SELF`(자손 없음)는 나오지 않음 |
 | `extension-root-ancestors.csv` | `root-ancestors.csv`를 **extension별로** 나눈 것. 아래 참고 |
+| `ancestor_tree.txt` | 최종 부모마다 자손들을 트리로 그린 텍스트. 아래 참고 |
 | `duplicate-types.csv` | 같은 완전한 이름이 여러 파일에 선언된 경우 그 파일들. `used=true`인 것(resource-files.csv에서 먼저 나온 것)으로 추적 |
 | `jar-duplicate-classes.csv` | (jar-decompiler 결과를 줬을 때) 여러 jar에 있는 클래스와 그 jar들. `used=true`인 것으로 추적. 부모 추적 중에 찾아본 클래스만 나옴 |
 | `targets.csv` | extension마다 `status`(`FOUND`, `NO_JAVA_FILES`, `NOT_IN_REPORT`), resource-files.csv 행 수, `.java` 수, 제외 폴더로 뺀 `.java` 수 |
@@ -169,6 +170,27 @@ static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-dec
 | `share_percent` | `descendant_files` / `extension_files_with_parent` × 100(소수 첫째 자리). 인터페이스는 최종 부모가 여러 개일 수 있어서 합이 100을 넘을 수 있음 |
 | `max_depth`, `examples` | 이 extension 안에서의 최대 `depth`, 타입 이름 예(최대 5개) |
 
+### `ancestor_tree.txt` (최종 부모별 자손 트리)
+
+`root-ancestors.csv`의 최종 부모마다(같은 순서), 대상 extension의 파일 중 그 최종 부모를 가진 자손들을 트리로 그립니다. CSV와 같은 폴더에 UTF-8(BOM), CRLF로 씁니다.
+
+```text
+====================================================================================================
+[1/11] com.acme.core.BaseService  descendant_files=2  max_depth=2
+====================================================================================================
+* com.acme.core.BaseService  [SOURCE | class | core]  C:\...\core\src\com\acme\core\BaseService.java
+├── * com.acme.core.ProductService  [SOURCE | class | core]  C:\...\ProductService.java
+│   └── * com.acme.facades.DefaultProductService  [SOURCE | class | facades]  C:\...\DefaultProductService.java
+└── com.acme.facades.MissingInSources  [JAR | class | bin/ext/addonsupport/lib/addonsupport.jar]  C:\...\MissingInSources.class
+    └── * com.acme.facades.SamePkgExternal  [SOURCE | class | facades]  C:\...\SamePkgExternal.java
+```
+
+- 한 줄이 타입 하나입니다: 완전한 이름, `[상태 | 종류 | extension 또는 jar]`, 파일 경로(`root_ancestor_file_path`와 같은 규칙. `JDK`·`EXTERNAL`·`UNRESOLVED`이면 없음).
+- `*`: 결과를 낸 파일(대상 extension)의 대표 타입. `*`가 없는 줄은 자손까지 가는 길에 있는 중간 타입입니다(jar 안의 클래스, 대상이 아닌 extension의 소스, JDK 클래스).
+- 각 자손은 자신부터 그 최종 부모까지의 경로로 매답니다. 같은 부모 아래의 자식은 이름순입니다.
+- 인터페이스처럼 부모가 여러 개라 같은 최종 부모까지 길이 여럿이면, 선언 순서로 먼저 찾은 길 하나만 씁니다.
+- 순환(`CYCLE`)이면 최종 부모 줄에 순환이 시작되는 소스 파일 경로를 보여 줍니다.
+
 ## 한계
 
 - 컴파일러가 아니라 선언부만 읽는 간이 파서입니다. 문법 오류가 있는 파일은 잘못 읽을 수 있습니다.
@@ -188,7 +210,7 @@ static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-dec
 - 이름 찾기: import, 같은 패키지, `.*`, JDK, `java.lang`, 멤버 타입
 - extension을 넘는 체인, 인터페이스(부모 여러 개), JDK 부모를 끝까지 추적, jar 부모(`EXTERNAL`), `UNRESOLVED` 후보, 순환, 중복, `package-info`, 읽기 오류, 제외 폴더
 - jar-decompiler 결과: `javac`로 만든 클래스를 jar-decompiler와 같은 폴더 구조로 놓고, jar 두 개를 넘는 체인, jar → JDK, jar → 소스로 돌아오는 체인, `.*` import와 같은 패키지의 jar 클래스, 멤버 타입(`$`), 인터페이스 헤더, 여러 jar에 있는 클래스, `META-INF/versions` 제외, `DONE`이 아닌 jar 제외
-- CSV
+- CSV, `ancestor_tree.txt`(중간 타입이 소스·JDK·jar인 트리, 부모가 여러 개인 인터페이스, 순환)
 
 추가로 JDK 21의 `java.util`, `java.util.concurrent`, `java.io` 소스 290개로 돌려서, 결과를 리플렉션(`getSuperclass()` 등)과 비교해 287개 타입의 직접 부모와 최종 부모가 모두 일치하는 것을 확인했습니다. `.class` 헤더 읽기는 JDK 21의 `java.base`, `java.desktop`, `java.sql`, `java.net.http` 모듈 클래스 12,930개로 리플렉션과 비교해 종류와 부모가 모두 일치했습니다.
 
@@ -202,7 +224,7 @@ src/com/sapcommerce/ancestor/
 ├── JavaSourceParser.java        선언부 파서(package, import, 타입, extends/implements)
 ├── TypeResolver.java            이름 → 완전한 이름, 최종 부모 추적(JDK는 리플렉션, jar는 .class 헤더)
 ├── JarClassIndex.java           jar-decompiler 결과(jars.csv, 압축해제 폴더) 색인과 .class 헤더 읽기
-├── ReportWriter.java            결과 CSV 출력
+├── ReportWriter.java            결과 CSV와 ancestor_tree.txt 출력
 └── Csv.java                     CSV 읽기(행 단위 스트리밍)/쓰기
 test/com/sapcommerce/ancestor/
 └── AncestorAnalyzerTest.java    JUnit 없이 실행하는 테스트

@@ -39,8 +39,14 @@ public final class TypeResolver {
     public record Ref(String name, Status status, JavaSourceParser.TypeDecl decl, List<String> candidates) {
     }
 
-    /** Ancestry of one type: its topmost ancestors, the longest extends path length, and the chain along first parents. */
-    public record Ancestry(List<Ref> roots, int depth, List<String> chain) {
+    /**
+     * Ancestry of one type: its topmost ancestors, for each of them the path from this type up to it (the first one
+     * found along the parents in declaration order), the longest extends path length, and the chain along first parents.
+     */
+    public record Ancestry(List<Ref> roots, List<List<Ref>> paths, int depth, List<String> chain) {
+        static Ancestry leaf(Ref r) {
+            return new Ancestry(List.of(r), List.of(List.of(r)), 0, List.of(r.name()));
+        }
     }
 
     /** Context of a declaration: its file's package and imports. */
@@ -108,60 +114,63 @@ public final class TypeResolver {
         if (known != null) return known;
         List<Ref> parents = parents(d);
         if (parents.isEmpty()) {
-            Ancestry self = new Ancestry(List.of(new Ref(d.fqn, Status.SOURCE, d, List.of())), 0, List.of(d.fqn));
+            Ancestry self = Ancestry.leaf(new Ref(d.fqn, Status.SOURCE, d, List.of()));
             memo.put(d, self);
             return self;
         }
         Set<JavaSourceParser.TypeDecl> onPath = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         onPath.addAll(path);
         onPath.add(d);
-        List<Ref> roots = new ArrayList<>();
-        int depth = 0;
-        List<String> chain = null;
-        boolean cycle = false;
+        Merge m = new Merge(new Ref(d.fqn, Status.SOURCE, d, List.of()));
         for (Ref p : parents) {
-            List<String> sub;
-            if (p.status() == Status.SOURCE && onPath.contains(p.decl())) {
-                addRoot(roots, new Ref(p.name(), Status.CYCLE, p.decl(), List.of()));
-                depth = Math.max(depth, 1);
-                sub = List.of(p.name());
-                cycle = true;
-            } else if (p.status() == Status.SOURCE) {
-                Ancestry a = ancestry(p.decl(), onPath);
-                for (Ref r : a.roots()) addRoot(roots, r);
-                depth = Math.max(depth, 1 + a.depth());
-                sub = a.chain();
-                cycle |= a.roots().stream().anyMatch(r -> r.status() == Status.CYCLE);
-            } else if (p.status() == Status.JDK) {
-                Ancestry a = jdkAncestry(jdkClass(p.name()));
-                for (Ref r : a.roots()) addRoot(roots, r);
-                depth = Math.max(depth, 1 + a.depth());
-                sub = a.chain();
-            } else if (p.status() == Status.JAR) {
-                Ancestry a = jarAncestry(p.name(), List.of());
-                for (Ref r : a.roots()) addRoot(roots, r);
-                depth = Math.max(depth, 1 + a.depth());
-                sub = a.chain();
-                cycle |= a.roots().stream().anyMatch(r -> r.status() == Status.CYCLE);
-            } else {
-                addRoot(roots, p);
-                depth = Math.max(depth, 1);
-                sub = List.of(p.name());
-            }
-            if (chain == null) {
-                chain = new ArrayList<>();
-                chain.add(d.fqn);
-                chain.addAll(sub);
-            }
+            if (p.status() == Status.SOURCE && onPath.contains(p.decl()))
+                m.add(Ancestry.leaf(new Ref(p.name(), Status.CYCLE, p.decl(), List.of())));
+            else if (p.status() == Status.SOURCE) m.add(ancestry(p.decl(), onPath));
+            else if (p.status() == Status.JDK) m.add(jdkAncestry(jdkClass(p.name())));
+            else if (p.status() == Status.JAR) m.add(jarAncestry(p.name(), List.of()));
+            else m.add(Ancestry.leaf(p));
         }
-        Ancestry result = new Ancestry(List.copyOf(roots), depth, List.copyOf(chain));
-        if (!cycle) memo.put(d, result); // results inside a cycle depend on where the walk entered it
+        Ancestry result = m.build();
+        if (!m.cycle) memo.put(d, result); // results inside a cycle depend on where the walk entered it
         return result;
     }
 
-    private static void addRoot(List<Ref> roots, Ref r) {
-        for (Ref x : roots) if (x.name().equals(r.name())) return;
-        roots.add(r);
+    /** Ancestry of a type from the ancestries of its direct parents, in declaration order. */
+    private static final class Merge {
+        final Ref self;
+        final List<Ref> roots = new ArrayList<>();
+        final List<List<Ref>> paths = new ArrayList<>();
+        int depth;
+        List<String> chain;
+        boolean cycle;
+
+        Merge(Ref self) {
+            this.self = self;
+        }
+
+        void add(Ancestry a) {
+            for (int i = 0; i < a.roots().size(); i++) {
+                Ref r = a.roots().get(i);
+                if (roots.stream().anyMatch(x -> x.name().equals(r.name()))) continue; // first path found is kept
+                roots.add(r);
+                List<Ref> p = new ArrayList<>();
+                p.add(self);
+                p.addAll(a.paths().get(i));
+                paths.add(List.copyOf(p));
+                cycle |= r.status() == Status.CYCLE;
+            }
+            depth = Math.max(depth, 1 + a.depth());
+            if (chain == null) {
+                List<String> c = new ArrayList<>();
+                c.add(self.name());
+                c.addAll(a.chain());
+                chain = List.copyOf(c);
+            }
+        }
+
+        Ancestry build() {
+            return new Ancestry(List.copyOf(roots), List.copyOf(paths), depth, chain);
+        }
     }
 
     /**
@@ -173,21 +182,10 @@ public final class TypeResolver {
         List<Class<?>> parents = new ArrayList<>();
         if (c.isInterface()) parents.addAll(List.of(c.getInterfaces()));
         else if (c.getSuperclass() != null && c.getSuperclass() != Object.class) parents.add(c.getSuperclass());
-        if (parents.isEmpty()) return new Ancestry(List.of(new Ref(name, Status.JDK, null, List.of())), 0, List.of(name));
-        List<Ref> roots = new ArrayList<>();
-        int depth = 0;
-        List<String> chain = null;
-        for (Class<?> p : parents) {
-            Ancestry a = jdkAncestry(p);
-            for (Ref r : a.roots()) addRoot(roots, r);
-            depth = Math.max(depth, 1 + a.depth());
-            if (chain == null) {
-                chain = new ArrayList<>();
-                chain.add(name);
-                chain.addAll(a.chain());
-            }
-        }
-        return new Ancestry(List.copyOf(roots), depth, List.copyOf(chain));
+        if (parents.isEmpty()) return Ancestry.leaf(new Ref(name, Status.JDK, null, List.of()));
+        Merge m = new Merge(new Ref(name, Status.JDK, null, List.of()));
+        for (Class<?> p : parents) m.add(jdkAncestry(p));
+        return m.build();
     }
 
     /**
@@ -200,36 +198,24 @@ public final class TypeResolver {
         JarClassIndex.Header h = jars.header(name);
         List<String> parents = h == null ? List.of() : h.parents();
         if (parents.isEmpty()) {
-            Ancestry self = new Ancestry(List.of(new Ref(name, Status.JAR, null, List.of())), 0, List.of(name));
+            Ancestry self = Ancestry.leaf(new Ref(name, Status.JAR, null, List.of()));
             jarMemo.put(name, self);
             return self;
         }
         List<String> onPath = new ArrayList<>(path);
         onPath.add(name);
-        List<Ref> roots = new ArrayList<>();
-        int depth = 0;
-        List<String> chain = null;
-        boolean cycle = false;
+        Merge m = new Merge(new Ref(name, Status.JAR, null, List.of()));
         for (String p : parents) {
             Ref ref = resolveQualified(p);
-            Ancestry a;
-            if (ref.status() == Status.SOURCE) a = ancestry(ref.decl());
-            else if (ref.status() == Status.JDK) a = jdkAncestry(jdkClass(ref.name()));
+            if (ref.status() == Status.SOURCE) m.add(ancestry(ref.decl()));
+            else if (ref.status() == Status.JDK) m.add(jdkAncestry(jdkClass(ref.name())));
             else if (ref.status() == Status.JAR && onPath.contains(ref.name()))
-                a = new Ancestry(List.of(new Ref(ref.name(), Status.CYCLE, null, List.of())), 0, List.of(ref.name()));
-            else if (ref.status() == Status.JAR) a = jarAncestry(ref.name(), onPath);
-            else a = new Ancestry(List.of(ref), 0, List.of(ref.name()));
-            for (Ref r : a.roots()) addRoot(roots, r);
-            cycle |= a.roots().stream().anyMatch(r -> r.status() == Status.CYCLE);
-            depth = Math.max(depth, 1 + a.depth());
-            if (chain == null) {
-                chain = new ArrayList<>();
-                chain.add(name);
-                chain.addAll(a.chain());
-            }
+                m.add(Ancestry.leaf(new Ref(ref.name(), Status.CYCLE, null, List.of())));
+            else if (ref.status() == Status.JAR) m.add(jarAncestry(ref.name(), onPath));
+            else m.add(Ancestry.leaf(ref));
         }
-        Ancestry result = new Ancestry(List.copyOf(roots), depth, List.copyOf(chain));
-        if (!cycle) jarMemo.put(name, result);
+        Ancestry result = m.build();
+        if (!m.cycle) jarMemo.put(name, result);
         return result;
     }
 

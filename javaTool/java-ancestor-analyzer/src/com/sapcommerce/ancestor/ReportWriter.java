@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 /** Writes one timestamped report folder per run (UTF-8 BOM, CRLF, every value quoted). */
 public final class ReportWriter {
     public static final List<String> FILES = List.of("java-ancestors.csv", "root-ancestors.csv", "extension-root-ancestors.csv",
-            "duplicate-types.csv", "jar-duplicate-classes.csv",
+            "ancestor_tree.txt", "duplicate-types.csv", "jar-duplicate-classes.csv",
             "targets.csv", "summary.csv");
     /** Type names listed in the examples column of root-ancestors.csv. */
     static final int MAX_EXAMPLES = 5;
@@ -37,6 +37,7 @@ public final class ReportWriter {
             ancestors(dir.resolve("java-ancestors.csv"), r);
             roots(dir.resolve("root-ancestors.csv"), r);
             extensionRoots(dir.resolve("extension-root-ancestors.csv"), r);
+            tree(dir.resolve("ancestor_tree.txt"), r);
             duplicates(dir.resolve("duplicate-types.csv"), r);
             jarDuplicates(dir.resolve("jar-duplicate-classes.csv"), r);
             targets(dir.resolve("targets.csv"), r);
@@ -117,10 +118,12 @@ public final class ReportWriter {
         }
     }
 
-    /** One row per topmost ancestor that has at least one descendant among the reported files. */
-    private static void roots(Path file, AncestorAnalyzer.Result r) throws IOException {
-        record Agg(TypeResolver.Ref root, List<AncestorAnalyzer.FileResult> files) {
-        }
+    /** A topmost ancestor with its descendants among the reported files. */
+    private record Agg(TypeResolver.Ref root, List<AncestorAnalyzer.FileResult> files) {
+    }
+
+    /** Topmost ancestors of the reported files that have a parent: most descendants first, then by name. */
+    private static List<Agg> byRoot(AncestorAnalyzer.Result r) {
         Map<String, Agg> byRoot = new LinkedHashMap<>();
         for (AncestorAnalyzer.FileResult f : r.files()) {
             if (!"OK".equals(f.status()) || f.parents().isEmpty()) continue;
@@ -129,6 +132,12 @@ public final class ReportWriter {
         }
         List<Agg> sorted = new ArrayList<>(byRoot.values());
         sorted.sort(Comparator.comparingInt((Agg a) -> -a.files().size()).thenComparing(a -> a.root().name()));
+        return sorted;
+    }
+
+    /** One row per topmost ancestor that has at least one descendant among the reported files. */
+    private static void roots(Path file, AncestorAnalyzer.Result r) throws IOException {
+        List<Agg> sorted = byRoot(r);
         try (BufferedWriter out = Csv.writer(file)) {
             Csv.row(out, "root_ancestor", "root_ancestor_status", "root_ancestor_kind", "root_ancestor_extension",
                     "root_ancestor_jar", "root_ancestor_relative_path", "root_ancestor_file_path", "descendant_files",
@@ -153,8 +162,6 @@ public final class ReportWriter {
      * extension's files. {@code share_percent} is relative to the extension's files that have a parent.
      */
     private static void extensionRoots(Path file, AncestorAnalyzer.Result r) throws IOException {
-        record Agg(TypeResolver.Ref root, List<AncestorAnalyzer.FileResult> files) {
-        }
         Map<String, List<AncestorAnalyzer.FileResult>> byExtension = new java.util.TreeMap<>();
         for (AncestorAnalyzer.FileResult f : r.files())
             if ("OK".equals(f.status())) byExtension.computeIfAbsent(f.file().extension(), k -> new ArrayList<>()).add(f);
@@ -189,6 +196,91 @@ public final class ReportWriter {
                 }
             }
         }
+    }
+
+    /** A type in ancestor_tree.txt; {@code reported}: it is the main type of a reported file. */
+    private static final class Node {
+        final TypeResolver.Ref ref;
+        boolean reported;
+        final Map<String, Node> children = new java.util.TreeMap<>();
+
+        Node(TypeResolver.Ref ref) {
+            this.ref = ref;
+        }
+    }
+
+    /**
+     * ancestor_tree.txt: for each topmost ancestor of root-ancestors.csv (same order), the tree of its descendants among
+     * the reported files, built from each file's path up to that ancestor. Types on the way that are not reported
+     * files (jar classes, other extensions, JDK) are shown as intermediate nodes. A type reachable along several paths
+     * (interfaces with several parents) is shown under the first parent that leads to the ancestor.
+     */
+    private static void tree(Path file, AncestorAnalyzer.Result r) throws IOException {
+        List<Agg> sorted = byRoot(r);
+        Set<String> reported = new java.util.HashSet<>();
+        for (AncestorAnalyzer.FileResult f : r.files()) if ("OK".equals(f.status())) reported.add(f.type().fqn());
+        String rule = "=".repeat(100);
+        try (BufferedWriter out = Csv.writer(file)) {
+            line(out, "java-ancestor-analyzer ancestor tree");
+            line(out, "report_dir: " + file.getParent());
+            line(out, "targets: " + (r.options().targets().isEmpty() ? "ALL_IN_REPORT" : String.join(";", r.options().targets())));
+            line(out, "root_ancestors: " + sorted.size());
+            line(out, "legend: '*' = main type of a reported file (target extension); no mark = intermediate type (not reported)");
+            line(out, "        [status | kind | extension or jar] file path");
+            for (int i = 0; i < sorted.size(); i++) {
+                Agg a = sorted.get(i);
+                Node top = new Node(a.root());
+                for (AncestorAnalyzer.FileResult f : a.files()) {
+                    int k = indexOf(f.ancestry().roots(), a.root().name());
+                    List<TypeResolver.Ref> path = f.ancestry().paths().get(k);
+                    Node n = top;
+                    for (int j = path.size() - 2; j >= 0; j--) { // path: the file's type ... the root
+                        TypeResolver.Ref x = path.get(j);
+                        n = n.children.computeIfAbsent(x.name(), key -> new Node(x));
+                    }
+                    n.reported = true;
+                }
+                top.reported = reported.contains(a.root().name());
+                line(out, "");
+                line(out, rule);
+                line(out, "[" + (i + 1) + "/" + sorted.size() + "] " + a.root().name() + "  descendant_files=" + a.files().size()
+                        + "  max_depth=" + a.files().stream().mapToInt(f -> f.ancestry().depth()).max().orElse(0));
+                line(out, rule);
+                line(out, label(top, r.jars()));
+                children(out, top, "", r.jars());
+            }
+        }
+    }
+
+    private static int indexOf(List<TypeResolver.Ref> roots, String name) {
+        for (int i = 0; i < roots.size(); i++) if (roots.get(i).name().equals(name)) return i;
+        throw new IllegalStateException("root not found: " + name);
+    }
+
+    private static void children(BufferedWriter out, Node n, String indent, JarClassIndex jars) throws IOException {
+        int i = 0;
+        for (Node c : n.children.values()) {
+            boolean last = ++i == n.children.size();
+            line(out, indent + (last ? "└── " : "├── ") + label(c, jars));
+            children(out, c, indent + (last ? "    " : "│   "), jars);
+        }
+    }
+
+    private static String label(Node n, JarClassIndex jars) {
+        TypeResolver.Ref at = n.ref.status() == TypeResolver.Status.CYCLE && n.ref.decl() != null // where the cycle is
+                ? new TypeResolver.Ref(n.ref.name(), TypeResolver.Status.SOURCE, n.ref.decl(), List.of()) : n.ref;
+        Location l = Location.of(at, jars);
+        List<String> info = new ArrayList<>(List.of(n.ref.status().name()));
+        if (!l.kind().isEmpty()) info.add(l.kind());
+        if (!l.extension().isEmpty()) info.add(l.extension());
+        if (!l.jar().isEmpty()) info.add(l.jar());
+        return (n.reported ? "* " : "") + n.ref.name() + "  [" + String.join(" | ", info) + "]"
+                + (l.filePath().isEmpty() ? "" : "  " + l.filePath());
+    }
+
+    private static void line(BufferedWriter out, String s) throws IOException {
+        out.write(s);
+        out.write("\r\n");
     }
 
     /** Classes found in more than one jar (only the ones looked up while following parents). */
