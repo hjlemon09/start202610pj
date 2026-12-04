@@ -54,14 +54,27 @@ public final class Execute {
         ArchiveScanner.Result result = ArchiveScanner.scan(root);
         NestedArchiveScanner.Result nested = nestedScan ? NestedArchiveScanner.scan(result) : null;
         Path report = ReportWriter.write(out, result, nested);
-        System.out.println("archives: " + result.archives().size() + ", issues: " + result.issues().size()
+        System.out.println("archives: " + result.archives().size()
+                + "(jar:" + result.archives().stream().filter(a -> a.type().equals("JAR")).count()
+                + ", war:" + result.archives().stream().filter(a -> a.type().equals("WAR")).count() + ")"
+                + ", issues: " + issueCounts(result.issues())
                 + ", scan_complete: " + result.complete());
         if (nested != null)
             System.out.println("archives with nested jar/war: " + nested.withNested().size() + ", nested archives: "
                     + nested.nestedTotal() + ", max depth: " + nested.maxDepth() + ", nested issues: "
-                    + nested.issues().size());
+                    + issueCounts(nested.issues()));
         System.out.println("report: " + report);
         return result.metadataComplete() && (nested == null || nested.issues().isEmpty()) ? 0 : 1;
+    }
+
+    /** "387(LINK:380, READ_ARCHIVE:7)": total, then the count per operation (as in issues.csv) in name order. */
+    public static String issueCounts(java.util.List<ArchiveScanner.Issue> issues) {
+        if (issues.isEmpty()) return "0";
+        java.util.Map<String, Long> counts = new java.util.TreeMap<>();
+        for (ArchiveScanner.Issue i : issues) counts.merge(i.operation(), 1L, Long::sum);
+        StringBuilder s = new StringBuilder().append(issues.size()).append('(');
+        counts.forEach((op, n) -> s.append(s.charAt(s.length() - 1) == '(' ? "" : ", ").append(op).append(':').append(n));
+        return s.append(')').toString();
     }
 
     private static String value(String[] args, int i, String option) {

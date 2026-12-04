@@ -107,6 +107,11 @@ public final class ArchiveScannerTest {
                     "--out", temp.resolve("cli-link-reports").toString()).redirectErrorStream(true).start();
             String cliOutput = new String(cli.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             check(cli.waitFor() == 0, "link-only CLI exits successfully: " + cliOutput);
+            check(cliOutput.contains("archives: 0(jar:0, war:0), issues: 3(LINK:3)"), "console counts by type: " + cliOutput);
+            check(execute.Execute.issueCounts(java.util.List.of()).equals("0")
+                    && execute.Execute.issueCounts(java.util.List.of(new ArchiveScanner.Issue(root, "VISIT", ""),
+                            new ArchiveScanner.Issue(root, "LINK", ""), new ArchiveScanner.Issue(root, "LINK", "")))
+                            .equals("3(LINK:2, VISIT:1)"), "issue counts per operation");
             var failed = new ArchiveScanner.Result(root, result.started(), result.finished(), 0, java.util.List.of(),
                     java.util.List.of(new ArchiveScanner.Issue(root.resolve("missing"), "VISIT", "missing path")));
             check(!failed.complete() && !failed.metadataComplete(), "actual visit errors remain failures");
