@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 
 /** Writes one timestamped report folder per run (UTF-8 BOM, CRLF, every value quoted). */
 public final class ReportWriter {
-    public static final List<String> FILES = List.of("java-ancestors.csv", "root-ancestors.csv", "duplicate-types.csv",
+    public static final List<String> FILES = List.of("java-ancestors.csv", "root-ancestors.csv", "duplicate-types.csv", "jar-duplicate-classes.csv",
             "targets.csv", "summary.csv");
     /** Type names listed in the examples column of root-ancestors.csv. */
     static final int MAX_EXAMPLES = 5;
@@ -36,6 +36,7 @@ public final class ReportWriter {
             ancestors(dir.resolve("java-ancestors.csv"), r);
             roots(dir.resolve("root-ancestors.csv"), r);
             duplicates(dir.resolve("duplicate-types.csv"), r);
+            jarDuplicates(dir.resolve("jar-duplicate-classes.csv"), r);
             targets(dir.resolve("targets.csv"), r);
             summary(dir.resolve("summary.csv"), r);
         } catch (IOException e) {
@@ -44,7 +45,7 @@ public final class ReportWriter {
     }
 
     /** SELF when the type has no extends; otherwise the statuses of its topmost ancestors. */
-    static String rootStatus(AncestorAnalyzer.FileResult f) {
+    public static String rootStatus(AncestorAnalyzer.FileResult f) {
         if (f.parents().isEmpty()) return "SELF";
         return f.ancestry().roots().stream().map(x -> x.status().name()).distinct().collect(Collectors.joining(";"));
     }
@@ -57,41 +58,59 @@ public final class ReportWriter {
         return refs.stream().map(x -> x.status().name()).collect(Collectors.joining(";"));
     }
 
-    private static AncestorAnalyzer.JavaFile fileOf(TypeResolver.Ref ref) {
-        return ref.decl() != null && ref.decl().owner instanceof AncestorAnalyzer.JavaFile f ? f : null;
+    /**
+     * Where a type is: for SOURCE (analyzed .java) its extension and paths, for JAR the jar (jar_relative_path of
+     * jars.csv), the path in the jar's output folder and the decompiled .java (the .class when there is none).
+     */
+    record Location(String kind, String extension, String jar, String relativePath, String filePath) {
+        static final Location NONE = new Location("", "", "", "", "");
+
+        static Location of(TypeResolver.Ref ref, JarClassIndex jars) {
+            if (ref.status() == TypeResolver.Status.SOURCE && ref.decl() != null
+                    && ref.decl().owner instanceof AncestorAnalyzer.JavaFile f)
+                return new Location(ref.decl().kind(), f.extension(), "", f.relativePath(), f.filePath());
+            if (ref.status() == TypeResolver.Status.JAR && jars != null) {
+                JarClassIndex.Entry e = jars.find(ref.name());
+                JarClassIndex.Header h = jars.header(ref.name());
+                if (e != null)
+                    return new Location(h == null ? "" : h.kind(), "", e.jar().relativePath(), e.relativePath(), e.file().toString());
+            }
+            return NONE;
+        }
+    }
+
+    private static String join(List<TypeResolver.Ref> refs, JarClassIndex jars, java.util.function.Function<Location, String> part) {
+        return refs.stream().map(x -> part.apply(Location.of(x, jars))).collect(Collectors.joining(";"));
     }
 
     private static void ancestors(Path file, AncestorAnalyzer.Result r) throws IOException {
+        JarClassIndex jars = r.jars();
         try (BufferedWriter out = Csv.writer(file)) {
             Csv.row(out, "extension", "extension_relative_dir", "relative_path", "file_path", "status", "detail", "package",
-                    "type_name", "fqn", "kind", "direct_parent", "direct_parent_status", "direct_interfaces",
-                    "root_ancestor", "root_ancestor_status", "root_ancestor_kind", "root_ancestor_extension",
-                    "root_ancestor_relative_path", "root_ancestor_file_path", "depth", "chain", "unresolved_candidates");
+                    "type_name", "fqn", "kind", "direct_parent", "direct_parent_status", "direct_parent_file_path",
+                    "direct_interfaces", "root_ancestor", "root_ancestor_status", "root_ancestor_kind", "root_ancestor_extension",
+                    "root_ancestor_jar", "root_ancestor_relative_path", "root_ancestor_file_path", "depth", "chain",
+                    "unresolved_candidates");
             for (AncestorAnalyzer.FileResult f : r.files()) {
                 AncestorAnalyzer.JavaFile jf = f.file();
                 if (!"OK".equals(f.status())) {
-                    Csv.row(out, jf.extension(), jf.extensionRelativeDir(), jf.relativePath(), jf.filePath(), f.status(),
-                            f.detail(), f.packageName(), "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
+                    List<Object> row = new ArrayList<>(List.of(jf.extension(), jf.extensionRelativeDir(), jf.relativePath(),
+                            jf.filePath(), f.status(), f.detail(), f.packageName()));
+                    while (row.size() < 24) row.add("");
+                    Csv.row(out, row);
                     continue;
                 }
                 JavaSourceParser.TypeDecl t = f.type();
                 List<TypeResolver.Ref> roots = f.ancestry().roots();
-                List<String> kinds = new ArrayList<>(), exts = new ArrayList<>(), paths = new ArrayList<>(), filePaths = new ArrayList<>();
-                for (TypeResolver.Ref root : roots) {
-                    AncestorAnalyzer.JavaFile rf = root.status() == TypeResolver.Status.SOURCE ? fileOf(root) : null;
-                    kinds.add(rf == null ? "" : root.decl().kind());
-                    exts.add(rf == null ? "" : rf.extension());
-                    paths.add(rf == null ? "" : rf.relativePath());
-                    filePaths.add(rf == null ? "" : rf.filePath());
-                }
                 Set<String> candidates = new TreeSet<>();
                 for (TypeResolver.Ref x : f.parents()) candidates.addAll(x.candidates());
                 for (TypeResolver.Ref x : roots) candidates.addAll(x.candidates());
                 Csv.row(out, jf.extension(), jf.extensionRelativeDir(), jf.relativePath(), jf.filePath(), f.status(),
                         f.detail(), f.packageName(), t.name(), t.fqn(), t.kind(), names(f.parents()), statuses(f.parents()),
-                        names(f.interfaces()), names(roots), rootStatus(f), String.join(";", kinds), String.join(";", exts),
-                        String.join(";", paths), String.join(";", filePaths), f.ancestry().depth(), String.join(" > ", f.ancestry().chain()),
-                        String.join(";", candidates));
+                        join(f.parents(), jars, Location::filePath), names(f.interfaces()), names(roots), rootStatus(f),
+                        join(roots, jars, Location::kind), join(roots, jars, Location::extension), join(roots, jars, Location::jar),
+                        join(roots, jars, Location::relativePath), join(roots, jars, Location::filePath), f.ancestry().depth(),
+                        String.join(" > ", f.ancestry().chain()), String.join(";", candidates));
             }
         }
     }
@@ -110,20 +129,34 @@ public final class ReportWriter {
         sorted.sort(Comparator.comparingInt((Agg a) -> -a.files().size()).thenComparing(a -> a.root().name()));
         try (BufferedWriter out = Csv.writer(file)) {
             Csv.row(out, "root_ancestor", "root_ancestor_status", "root_ancestor_kind", "root_ancestor_extension",
-                    "root_ancestor_relative_path", "root_ancestor_file_path", "descendant_files", "descendant_extension_count", "descendant_extensions",
-                    "max_depth", "examples");
+                    "root_ancestor_jar", "root_ancestor_relative_path", "root_ancestor_file_path", "descendant_files",
+                    "descendant_extension_count", "descendant_extensions", "max_depth", "examples");
             for (Agg a : sorted) {
-                AncestorAnalyzer.JavaFile rf = a.root().status() == TypeResolver.Status.SOURCE ? fileOf(a.root()) : null;
+                Location l = Location.of(a.root(), r.jars());
                 Set<String> exts = new TreeSet<>(), names = new TreeSet<>();
                 for (AncestorAnalyzer.FileResult f : a.files()) {
                     exts.add(f.file().extension());
                     names.add(f.type().name());
                 }
-                Csv.row(out, a.root().name(), a.root().status(), rf == null ? "" : a.root().decl().kind(),
-                        rf == null ? "" : rf.extension(), rf == null ? "" : rf.relativePath(), rf == null ? "" : rf.filePath(),
-                        a.files().size(), exts.size(),
-                        String.join(";", exts), a.files().stream().mapToInt(f -> f.ancestry().depth()).max().orElse(0),
+                Csv.row(out, a.root().name(), a.root().status(), l.kind(), l.extension(), l.jar(), l.relativePath(),
+                        l.filePath(), a.files().size(), exts.size(), String.join(";", exts),
+                        a.files().stream().mapToInt(f -> f.ancestry().depth()).max().orElse(0),
                         names.stream().limit(MAX_EXAMPLES).collect(Collectors.joining(";")));
+            }
+        }
+    }
+
+    /** Classes found in more than one jar (only the ones looked up while following parents). */
+    private static void jarDuplicates(Path file, AncestorAnalyzer.Result r) throws IOException {
+        try (BufferedWriter out = Csv.writer(file)) {
+            Csv.row(out, "class_name", "used", "jar_relative_path", "relative_path", "file_path");
+            if (r.jars() == null) return;
+            for (Map.Entry<String, List<JarClassIndex.Entry>> e : r.jars().duplicates().entrySet()) {
+                boolean first = true;
+                for (JarClassIndex.Entry x : e.getValue()) {
+                    Csv.row(out, e.getKey(), first, x.jar().relativePath(), x.relativePath(), x.file());
+                    first = false;
+                }
             }
         }
     }
@@ -166,6 +199,15 @@ public final class ReportWriter {
             Csv.row(out, "read_errors", r.readErrors());
             Csv.row(out, "duplicate_type_names", r.duplicates().size());
             Csv.row(out, "reported_java_files", r.files().size());
+            JarClassIndex j = r.jars();
+            Csv.row(out, "jar_decompiler_jars_csv", j == null ? "" : j.jarsCsv());
+            Csv.row(out, "jar_decompiler_complete", j == null ? "" : j.sourceSummary().getOrDefault("complete", ""));
+            Csv.row(out, "jars_indexed", j == null ? 0 : j.jars().size());
+            Csv.row(out, "jars_skipped", j == null ? 0 : j.skippedJars());
+            Csv.row(out, "jar_package_folders", j == null ? 0 : j.packageCount());
+            Csv.row(out, "jar_classes_found", j == null ? 0 : j.foundCount());
+            Csv.row(out, "jar_duplicate_classes", j == null ? 0 : j.duplicates().size());
+            Csv.row(out, "jar_class_read_errors", j == null ? 0 : j.headerErrors().size());
             Csv.row(out, "status.OK", r.count("OK"));
             Csv.row(out, "status.NO_TYPE", r.count("NO_TYPE"));
             Csv.row(out, "status.READ_ERROR", r.count("READ_ERROR"));

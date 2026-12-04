@@ -13,7 +13,7 @@ import java.util.Set;
  * <p>
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument they are all ignored:
- * <pre>Execute [--resource-report &lt;csv|dir&gt;] [--exclude-dir &lt;name&gt; ...] [--out &lt;reports dir&gt;] [extension-name ...]</pre>
+ * <pre>Execute [--resource-report &lt;csv|dir&gt;] [--jar-report &lt;csv|dir&gt;] [--exclude-dir &lt;name&gt; ...] [--out &lt;reports dir&gt;] [extension-name ...]</pre>
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
 public final class Execute {
@@ -27,6 +27,9 @@ public final class Execute {
     static final String[] EXCLUDED_DIRS = {                           // relative_path 안에 이 이름의 폴더(대소문자 무시)가
             // "gensrc", "testsrc",                                   //   있는 .java는 결과에서 제외(부모 추적에는 사용)
     };
+    static final String JAR_DECOMPILER_REPORT = null;                 // (선택) jar-decompiler의 jars.csv, 결과 폴더, 또는 reports
+                                                                      //   폴더. 예: "../jar-decompiler/reports". null이면 쓰지 않음
+                                                                      //   (소스·JDK에 없는 부모는 EXTERNAL로 남음)
     static final String OUT_DIR = "reports";                          // 결과 상위 폴더. 실행마다 yyyyMMdd_HHmmss_고유값 폴더를 만듦
     // ===================== end of EDIT HERE =====================
 
@@ -50,11 +53,13 @@ public final class Execute {
         AncestorAnalyzer.Options options;
         if (args.length == 0) {
             options = new AncestorAnalyzer.Options(Path.of(RESOURCE_REPORT), List.of(TARGET_EXTENSIONS),
-                    new LinkedHashSet<>(List.of(EXCLUDED_DIRS)), Path.of(OUT_DIR));
+                    new LinkedHashSet<>(List.of(EXCLUDED_DIRS)), Path.of(OUT_DIR),
+                    JAR_DECOMPILER_REPORT == null ? null : Path.of(JAR_DECOMPILER_REPORT));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path report = Path.of("../extension-resource-analyzer/reports");
             Path out = Path.of("reports");
+            Path jarReport = null;
             Set<String> excluded = new LinkedHashSet<>();
             List<String> targets = new ArrayList<>();
             for (int i = 0; i < args.length; i++) {
@@ -62,6 +67,7 @@ public final class Execute {
                     case "--resource-report" -> report = Path.of(value(args, ++i, "--resource-report"));
                     case "--exclude-dir" -> excluded.add(value(args, ++i, "--exclude-dir"));
                     case "--out" -> out = Path.of(value(args, ++i, "--out"));
+                    case "--jar-report" -> jarReport = Path.of(value(args, ++i, "--jar-report"));
                     case "-h", "--help" -> {
                         usage();
                         return 0;
@@ -72,11 +78,11 @@ public final class Execute {
                     }
                 }
             }
-            options = new AncestorAnalyzer.Options(report, targets, excluded, out);
+            options = new AncestorAnalyzer.Options(report, targets, excluded, out, jarReport);
         }
         System.err.println("[info]   resource-report=" + abs(options.resourceReport()) + ", targets="
                 + (options.targets().isEmpty() ? "(all in report)" : options.targets()) + ", excluded-dirs="
-                + options.excludedDirs() + ", out=" + abs(options.outRoot()));
+                + options.excludedDirs() + ", jar-report=" + abs(options.jarReport()) + ", out=" + abs(options.outRoot()));
 
         AncestorAnalyzer.Result r = AncestorAnalyzer.run(options, System.err::println);
         for (String w : r.warnings()) System.err.println("[warn] " + w);
@@ -88,6 +94,12 @@ public final class Execute {
                     + (t.excludedJavaFiles() > 0 ? " (excluded " + t.excludedJavaFiles() + ")" : ""));
         System.out.println("reported: " + r.files().size() + " (OK " + r.count("OK") + ", NO_TYPE " + r.count("NO_TYPE")
                 + ", READ_ERROR " + r.count("READ_ERROR") + ")");
+        if (r.jars() != null)
+            System.out.println("jars.csv : " + r.jars().jarsCsv() + " (" + r.jars().jars().size() + " jars, classes found "
+                    + r.jars().foundCount() + ", in several jars " + r.jars().duplicates().size() + ")");
+        System.out.println("root_ancestor_status: " + r.files().stream().filter(f -> "OK".equals(f.status()))
+                .collect(java.util.stream.Collectors.groupingBy(com.sapcommerce.ancestor.ReportWriter::rootStatus,
+                        java.util.TreeMap::new, java.util.stream.Collectors.counting())));
         System.out.println("report: " + r.reportDir());
         if (!r.complete()) System.out.println("[WARN] Some targets are not in the report, some files could not be read, or"
                 + " the source report is incomplete; see targets.csv and summary.csv.");
@@ -106,7 +118,7 @@ public final class Execute {
     private static void usage() {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd [--resource-report <resource-files.csv|dir>] [--exclude-dir <name>]..."
-                + " [--out <reports dir>] [extension-name ...]");
+                + " [--out <reports dir>] [--jar-report <jars.csv|dir>] [extension-name ...]");
         System.err.println("       no extension-name: every extension in resource-files.csv");
     }
 }

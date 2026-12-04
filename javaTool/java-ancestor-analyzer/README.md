@@ -4,6 +4,7 @@ extension-resource-analyzer의 결과(`resource-files.csv`)를 입력으로, 지
 
 ```text
 extension-analyzer ──▶ extension-resource-analyzer ──(resource-files.csv)──▶ java-ancestor-analyzer
+jar-decompiler ──(jars.csv + 압축해제 폴더, 선택)──────────────────────────────▶
 ```
 
 ```text
@@ -13,6 +14,7 @@ com.acme.facades.DefaultProductFacade > com.acme.core.AbstractProductFacade > co
 
 - Java 21 표준 라이브러리만 씁니다. 실행 클래스는 이 저장소의 규칙대로 `execute.Execute`입니다.
 - 소스 파일은 읽기만 합니다. 컴파일하거나 클래스를 로드하지 않습니다(JDK 클래스 확인만 예외. 아래 참고).
+- (선택) jar-decompiler의 결과를 주면, 소스에 없는 부모를 jar 압축해제 폴더에서 찾아 그 위까지 따라갑니다. 아래 [jar-decompiler 결과로 jar 안까지 추적](#jar-decompiler-결과로-jar-안까지-추적) 참고.
 
 ## 동작
 
@@ -32,7 +34,8 @@ Java 언어 규칙과 같은 순서입니다.
 5. `java.lang`
 
 분석 대상 소스에 없으면, 실행 중인 JDK에 그 클래스가 있는지만 확인합니다(플랫폼 클래스로더에만 묻기 때문에 분석 대상 애플리케이션의 클래스는 로드하지 않습니다).
-- JDK에도 없고 `.*` import가 없으면, 남는 가능성은 "같은 패키지의, 소스 밖(jar) 클래스"뿐이므로 `패키지.이름`으로 정합니다.
+- jar-decompiler 결과를 줬으면 jar 클래스도 찾습니다(같은 패키지는 3번, `.*` import는 4번 단계에서. 아래 참고).
+- JDK에도 jar에도 없고 `.*` import가 없으면, 남는 가능성은 "같은 패키지의, 소스 밖(jar) 클래스"뿐이므로 `패키지.이름`으로 정합니다.
 - `.*` import가 있으면 어느 쪽인지 정할 수 없으므로 `UNRESOLVED`로 두고 후보를 `unresolved_candidates`에 적습니다.
 
 ### 상태 값
@@ -42,14 +45,28 @@ Java 언어 규칙과 같은 순서입니다.
 | `SELF` | (`root_ancestor_status`만) `extends`가 없음. 자기 자신이 최종 부모(암묵적인 `java.lang.Object` / `Enum` / `Record`는 세지 않음) |
 | `SOURCE` | 분석 대상 소스(리포트의 `.java`)에 있는 타입. 최종 부모가 `SOURCE`이면 그 타입은 `extends`가 없는 소스 타입 |
 | `JDK` | JDK 클래스(`java.*`, `javax.*` 등). 그 부모도 실행 중인 JDK로 끝까지 따라감(`RuntimeException` → `Exception` → `Throwable`) |
-| `EXTERNAL` | 소스에도 JDK에도 없는 타입(주로 SAP Commerce 플랫폼 jar). 이름은 확실하지만 그 위는 따라갈 수 없어서 여기서 멈춤 |
+| `JAR` | jar-decompiler가 압축해제한 jar의 클래스. 그 부모도 `.class` 파일에서 읽어 끝까지 따라감(소스·JDK·다른 jar로 이어질 수 있음) |
+| `EXTERNAL` | 소스에도 JDK에도(jar-decompiler 결과를 줬으면 jar에도) 없는 타입. 이름은 확실하지만 그 위는 따라갈 수 없어서 여기서 멈춤 |
 | `UNRESOLVED` | 완전한 이름을 정할 수 없음(`.*` import가 여러 개 등). 쓰인 이름 그대로 |
 | `CYCLE` | `extends`가 순환함(컴파일되지 않는 코드) |
 
 - 클래스의 `extends`는 하나라서 최종 부모도 하나입니다.
 - 인터페이스는 `extends`가 여러 개일 수 있으므로 최종 부모가 여러 개일 수 있습니다(`;`로 구분). `depth`는 가장 긴 경로이고, `chain`은 각 단계에서 첫 번째 부모를 따라간 경로입니다.
 - `implements`는 부모 추적에 쓰지 않고 `direct_interfaces`에만 적습니다.
-- SAP Commerce에서는 플랫폼 클래스 대부분이 jar로만 제공되므로, 커스텀 extension의 최종 부모는 보통 `EXTERNAL`(예: `de.hybris.platform.addonsupport.controllers.page.AbstractAddOnPageController`)이 됩니다. extension-resource-analyzer를 플랫폼 extension까지 포함해서 돌렸고 소스가 있으면 그 위까지 따라갑니다.
+- SAP Commerce에서는 플랫폼 클래스 대부분이 jar로만 제공되므로, jar-decompiler 결과 없이 돌리면 커스텀 extension의 최종 부모는 보통 `EXTERNAL`(예: `de.hybris.platform.addonsupport.controllers.page.AbstractAddOnPageController`)이 됩니다. extension-resource-analyzer를 플랫폼 extension까지 포함해서 돌렸고 소스가 있으면 그 위까지 따라갑니다.
+
+### jar-decompiler 결과로 jar 안까지 추적
+
+`JAR_DECOMPILER_REPORT`(또는 `--jar-report`)에 jar-decompiler의 `jars.csv`, 결과 폴더, 또는 reports 폴더(최신 결과 폴더 자동 선택)를 주면 씁니다.
+
+1. `jars.csv`에서 `status=DONE`인 jar의 `output_dir`(압축해제 폴더)를 모두 훑어 `.class`가 있는 패키지 폴더를 색인합니다. jar 안의 폴더 구조가 그대로이므로 `a.b.Foo`는 `<output_dir>/a/b/Foo.class`, 멤버 타입 `a.b.Foo.Inner`는 `a/b/Foo$Inner.class`로 찾습니다. `META-INF/` 아래(멀티릴리스 jar의 `META-INF/versions/…`)는 보지 않습니다.
+2. 찾은 클래스의 부모는 디컴파일한 `.java`가 아니라 **`.class` 파일 헤더**(상위 클래스, 인터페이스)에서 읽습니다. 디컴파일 결과보다 정확하고, jar-decompiler를 `DECOMPILE=false`(압축해제만)로 돌린 결과로도 됩니다.
+3. 부모 이름은 소스 → JDK → jar 순으로 찾고, 위로 끝까지 따라갑니다. jar 클래스가 다시 소스의 클래스를 상속하면 소스로 돌아옵니다.
+4. 결과 파일의 경로는 디컴파일한 `.java`(바깥 클래스의 것. 멤버 타입은 그 안에 있음)이고, 없으면 `.class`입니다.
+
+- 같은 클래스가 여러 jar에 있으면(버전 다른 라이브러리 등) `jars.csv` 순서로 먼저 나온 jar의 것을 쓰고 `jar-duplicate-classes.csv`에 적습니다. 실제 실행 시 클래스로더가 고르는 jar와 다를 수 있습니다.
+- 우선순위는 소스 > JDK > jar입니다. 같은 이름이 jar와 JDK에 다 있으면(`xml-apis.jar`의 `javax.xml.*` 등) JDK로 봅니다.
+- `jars.csv`의 `DONE` 이외 행(`BROKEN_JAR` 등)과 output 폴더가 없는 행은 쓰지 않고 경고에 개수를 적습니다.
 
 ## 실행
 
@@ -64,6 +81,7 @@ static final String[] TARGET_EXTENSIONS = {          // 결과를 낼 extension.
 static final String RESOURCE_REPORT = "../extension-resource-analyzer/reports"; // resource-files.csv, 결과 폴더, 또는 reports 폴더
 static final String[] EXCLUDED_DIRS = {};            // 예: "gensrc", "testsrc". 이 이름의 폴더 아래 .java는 결과에서 제외
 static final String OUT_DIR = "reports";
+static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-decompiler/reports". null이면 jar를 찾지 않음
 ```
 
 - `RESOURCE_REPORT`에 reports 폴더를 주면 그 안의 `yyyyMMdd_HHmmss_…` 결과 폴더 중 가장 최신 것을 씁니다.
@@ -86,17 +104,18 @@ static final String OUT_DIR = "reports";
 | `--resource-report <csv\|폴더>` | 생략하면 `../extension-resource-analyzer/reports` |
 | `--exclude-dir <이름>` | 여러 번 줄 수 있음 |
 | `--out <폴더>` | 생략하면 `reports` |
+| `--jar-report <jars.csv\|폴더>` | jar-decompiler 결과. 생략하면 쓰지 않음 |
 | `extension-name ...` | 결과를 낼 extension. 생략하면 resource-files.csv의 extension 전체 |
 
 메모리 등 JVM 옵션은 `JAVA_ANCESTOR_ANALYZER_OPTS`로 넘깁니다. 예: `$env:JAVA_ANCESTOR_ANALYZER_OPTS='-Xmx2g'`
-`.java`를 5,000개 읽을 때마다 진행 상황을 출력합니다.
+`.java`를 5,000개 읽을 때마다, jar 압축해제 폴더를 500개 훑을 때마다 진행 상황을 출력합니다. 콘솔에는 `root_ancestor_status`별 개수도 나옵니다.
 
 ### 종료 코드
 
 | 코드 | 의미 |
 |---|---|
 | `0` | 정상 |
-| `1` | 지정한 extension이 resource-files.csv에 없음(`NOT_IN_REPORT`), 읽지 못한 `.java`가 있음, 원본 리포트가 `scan_complete=false`, 또는 실행 오류 |
+| `1` | 지정한 extension이 resource-files.csv에 없음(`NOT_IN_REPORT`), 읽지 못한 `.java`가 있음, 원본 리포트가 `scan_complete=false`, 읽지 못한 jar `.class`가 있음, 또는 실행 오류 |
 | `2` | 설정/인자 오류 |
 
 ## 결과 파일
@@ -113,9 +132,13 @@ static final String OUT_DIR = "reports";
 | `status`, `detail` | `OK`, `NO_TYPE`(타입 선언이 없음. 예: `package-info.java`), `READ_ERROR`(파일을 읽지 못함)와 그 상세 |
 | `package`, `type_name`, `fqn`, `kind` | 대표 타입. `kind`: `class` / `interface` / `enum` / `record` / `annotation` |
 | `direct_parent`, `direct_parent_status` | `extends`한 타입의 완전한 이름과 상태(인터페이스는 여러 개, `;` 구분) |
+| `direct_parent_file_path` | 직접 부모의 파일 경로: `SOURCE`이면 그 `.java`, `JAR`이면 디컴파일한 `.java`(없으면 `.class`). 그 밖에는 비어 있음 |
 | `direct_interfaces` | `implements`한 타입(`;` 구분) |
 | `root_ancestor`, `root_ancestor_status` | **최종 부모**와 그 상태. `extends`가 없으면 자기 자신과 `SELF` |
-| `root_ancestor_kind`, `root_ancestor_extension`, `root_ancestor_relative_path`, `root_ancestor_file_path` | 최종 부모가 소스(`SOURCE`/`SELF`)일 때 그 종류, extension, extension 기준 경로, 파일 경로(resource-files.csv의 `file_path`). `JDK`·`EXTERNAL`·`UNRESOLVED`·`CYCLE`이면 비어 있음 |
+| `root_ancestor_kind` | 최종 부모의 종류. `SOURCE`/`SELF`/`JAR`일 때만 |
+| `root_ancestor_extension` | 최종 부모가 소스(`SOURCE`/`SELF`)일 때 그 extension |
+| `root_ancestor_jar` | 최종 부모가 `JAR`일 때 그 jar(`jars.csv`의 `jar_relative_path`) |
+| `root_ancestor_relative_path`, `root_ancestor_file_path` | 최종 부모의 경로. 소스이면 extension 기준 경로와 resource-files.csv의 `file_path`, `JAR`이면 압축해제 폴더 기준 경로와 디컴파일한 `.java`(없으면 `.class`)의 경로. `JDK`·`EXTERNAL`·`UNRESOLVED`·`CYCLE`이면 비어 있음 |
 | `depth` | 최종 부모까지의 `extends` 단계 수(직접 부모 = 1) |
 | `chain` | 자신부터 최종 부모까지의 경로(` > ` 구분) |
 | `unresolved_candidates` | `UNRESOLVED`일 때 가능한 완전한 이름 후보(`;` 구분) |
@@ -124,10 +147,11 @@ static final String OUT_DIR = "reports";
 
 | 파일 | 내용 |
 |---|---|
-| `root-ancestors.csv` | 최종 부모마다 한 행: 상태, (소스이면) 종류·extension·경로·파일 경로, 자손 파일 수, 자손이 있는 extension 수와 목록, 최대 `depth`, 타입 이름 예(최대 5개). 자손이 많은 순. `SELF`(자손 없음)는 나오지 않음 |
+| `root-ancestors.csv` | 최종 부모마다 한 행: 상태, (소스·`JAR`이면) 종류·extension 또는 jar·경로·파일 경로, 자손 파일 수, 자손이 있는 extension 수와 목록, 최대 `depth`, 타입 이름 예(최대 5개). 자손이 많은 순. `SELF`(자손 없음)는 나오지 않음 |
 | `duplicate-types.csv` | 같은 완전한 이름이 여러 파일에 선언된 경우 그 파일들. `used=true`인 것(resource-files.csv에서 먼저 나온 것)으로 추적 |
+| `jar-duplicate-classes.csv` | (jar-decompiler 결과를 줬을 때) 여러 jar에 있는 클래스와 그 jar들. `used=true`인 것으로 추적. 부모 추적 중에 찾아본 클래스만 나옴 |
 | `targets.csv` | extension마다 `status`(`FOUND`, `NO_JAVA_FILES`, `NOT_IN_REPORT`), resource-files.csv 행 수, `.java` 수, 제외 폴더로 뺀 `.java` 수 |
-| `summary.csv` | 사용한 resource-files.csv, 원본의 `scan_complete`, 색인한 `.java`·타입 수, 읽기 오류 수, 중복 이름 수, 상태별 수, `root_ancestor_status`별 수, 최대 `depth`, `complete`, 경고 |
+| `summary.csv` | 사용한 resource-files.csv, 원본의 `scan_complete`, 색인한 `.java`·타입 수, 읽기 오류 수, 중복 이름 수, 상태별 수, `root_ancestor_status`별 수, jar 관련 수(`jars_indexed`, `jars_skipped`, `jar_package_folders`, `jar_classes_found`, `jar_duplicate_classes`, `jar_class_read_errors`), 최대 `depth`, `complete`, 경고 |
 
 ## 한계
 
@@ -135,6 +159,7 @@ static final String OUT_DIR = "reports";
 - 상속받은 멤버 타입(`extends Parent.Inner`에서 `Inner`가 `Parent`의 부모에 선언된 경우)은 찾지 못하고 `UNRESOLVED`가 됩니다.
 - 같은 이름이 여러 파일에 있으면 하나만 씁니다(`duplicate-types.csv`).
 - JDK 클래스는 **이 도구를 실행한 JDK(21)** 기준입니다.
+- jar 압축해제 폴더를 처음에 모두 훑으므로, SAP Commerce 전체를 압축해제한 결과라면 그 단계에 시간이 걸립니다.
 
 ## 테스트
 
@@ -146,9 +171,10 @@ static final String OUT_DIR = "reports";
 - 파서: 주석, 문자열, 텍스트 블록, 제네릭, 어노테이션, 멤버/로컬/익명 클래스
 - 이름 찾기: import, 같은 패키지, `.*`, JDK, `java.lang`, 멤버 타입
 - extension을 넘는 체인, 인터페이스(부모 여러 개), JDK 부모를 끝까지 추적, jar 부모(`EXTERNAL`), `UNRESOLVED` 후보, 순환, 중복, `package-info`, 읽기 오류, 제외 폴더
+- jar-decompiler 결과: `javac`로 만든 클래스를 jar-decompiler와 같은 폴더 구조로 놓고, jar 두 개를 넘는 체인, jar → JDK, jar → 소스로 돌아오는 체인, `.*` import와 같은 패키지의 jar 클래스, 멤버 타입(`$`), 인터페이스 헤더, 여러 jar에 있는 클래스, `META-INF/versions` 제외, `DONE`이 아닌 jar 제외
 - CSV
 
-추가로 JDK 21의 `java.util`, `java.util.concurrent`, `java.io` 소스 290개로 돌려서, 결과를 리플렉션(`getSuperclass()` 등)과 비교해 287개 타입의 직접 부모와 최종 부모가 모두 일치하는 것을 확인했습니다.
+추가로 JDK 21의 `java.util`, `java.util.concurrent`, `java.io` 소스 290개로 돌려서, 결과를 리플렉션(`getSuperclass()` 등)과 비교해 287개 타입의 직접 부모와 최종 부모가 모두 일치하는 것을 확인했습니다. `.class` 헤더 읽기는 JDK 21의 `java.base`, `java.desktop`, `java.sql`, `java.net.http` 모듈 클래스 12,930개로 리플렉션과 비교해 종류와 부모가 모두 일치했습니다.
 
 ## 소스 구조
 
@@ -158,7 +184,8 @@ src/execute/
 src/com/sapcommerce/ancestor/
 ├── AncestorAnalyzer.java        리포트 찾기, .java 읽기·색인, 파일별 결과
 ├── JavaSourceParser.java        선언부 파서(package, import, 타입, extends/implements)
-├── TypeResolver.java            이름 → 완전한 이름, 최종 부모 추적(JDK는 리플렉션)
+├── TypeResolver.java            이름 → 완전한 이름, 최종 부모 추적(JDK는 리플렉션, jar는 .class 헤더)
+├── JarClassIndex.java           jar-decompiler 결과(jars.csv, 압축해제 폴더) 색인과 .class 헤더 읽기
 ├── ReportWriter.java            결과 CSV 출력
 └── Csv.java                     CSV 읽기(행 단위 스트리밍)/쓰기
 test/com/sapcommerce/ancestor/

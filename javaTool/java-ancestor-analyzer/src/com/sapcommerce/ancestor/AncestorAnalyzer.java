@@ -32,8 +32,14 @@ public final class AncestorAnalyzer {
      *                       (the latest result folder is used)
      * @param targets        extensions whose files are reported; empty = every extension in resource-files.csv
      * @param excludedDirs   folder names (case-insensitive) in relative_path whose files are not reported (still indexed)
+     * @param jarReport      jar-decompiler's jars.csv, one result folder, or its reports folder (the latest result folder
+     *                       is used); null: not used, types outside the sources and the JDK stay EXTERNAL
      */
-    public record Options(Path resourceReport, List<String> targets, Set<String> excludedDirs, Path outRoot) {
+    public record Options(Path resourceReport, List<String> targets, Set<String> excludedDirs, Path outRoot, Path jarReport) {
+        public Options(Path resourceReport, List<String> targets, Set<String> excludedDirs, Path outRoot) {
+            this(resourceReport, targets, excludedDirs, outRoot, null);
+        }
+
         public Options {
             targets = List.copyOf(new LinkedHashSet<>(targets.stream().map(String::trim).filter(s -> !s.isEmpty()).toList()));
             Set<String> lower = new LinkedHashSet<>();
@@ -65,14 +71,14 @@ public final class AncestorAnalyzer {
 
     public record Result(Path reportDir, Path resourceFilesCsv, Map<String, String> sourceSummary, Options options,
             List<Target> targets, List<FileResult> files, int indexedFiles, int indexedTypes, int readErrors,
-            Map<String, List<JavaSourceParser.TypeDecl>> duplicates, List<String> warnings) {
+            Map<String, List<JavaSourceParser.TypeDecl>> duplicates, JarClassIndex jars, List<String> warnings) {
         public long count(String status) {
             return files.stream().filter(f -> f.status().equals(status)).count();
         }
 
         public boolean complete() {
             return targets.stream().noneMatch(t -> "NOT_IN_REPORT".equals(t.status())) && readErrors == 0
-                    && !"false".equals(sourceSummary.get("scan_complete"));
+                    && !"false".equals(sourceSummary.get("scan_complete")) && (jars == null || jars.headerErrors().isEmpty());
         }
     }
 
@@ -129,8 +135,22 @@ public final class AncestorAnalyzer {
                 warnings.add("extension '" + t.name() + "' has no row in " + csv
                         + " (not scanned by extension-resource-analyzer, or misspelled)");
 
+        JarClassIndex jars = null;
+        if (options.jarReport() != null) {
+            jars = JarClassIndex.load(options.jarReport(), progress);
+            progress.accept("[info] jar-decompiler jars.csv: " + jars.jarsCsv() + " (" + jars.jars().size() + " jars, "
+                    + jars.packageCount() + " package folders)");
+            if ("false".equals(jars.sourceSummary().get("complete")))
+                warnings.add("jar-decompiler summary.csv says complete=false; some jars may be missing (see its jars.csv)");
+            if (jars.skippedJars() > 0)
+                warnings.add(jars.skippedJars() + " rows of " + jars.jarsCsv() + " are not DONE or have no output folder;"
+                        + " their classes are not looked up");
+            if (jars.walkErrors() > 0)
+                warnings.add(jars.walkErrors() + " files or folders under the jar output folders could not be listed");
+        }
+
         // Read and index every .java file of the report (parents may live in other extensions).
-        TypeResolver resolver = new TypeResolver();
+        TypeResolver resolver = new TypeResolver(jars);
         Map<JavaFile, JavaSourceParser.SourceFile> parsed = new java.util.IdentityHashMap<>();
         Map<JavaFile, String> errors = new java.util.IdentityHashMap<>();
         int done = 0;
@@ -169,9 +189,17 @@ public final class AncestorAnalyzer {
             results.add(new FileResult(f, "OK", "", s.packageName(), main, resolver.parents(main), resolver.interfaces(main),
                     resolver.ancestry(main)));
         }
+        if (jars != null) {
+            if (!jars.duplicates().isEmpty())
+                warnings.add(jars.duplicates().size() + " classes are in more than one jar; the first (jars.csv order) is used,"
+                        + " see jar-duplicate-classes.csv");
+            if (!jars.headerErrors().isEmpty())
+                warnings.add(jars.headerErrors().size() + " class files could not be read; their parents are not followed: "
+                        + jars.headerErrors().values().stream().limit(3).toList());
+        }
         Path dir = ReportWriter.createDirectory(options.outRoot());
         Result result = new Result(dir, csv, summary, options, List.copyOf(targets), List.copyOf(results), all.size(),
-                resolver.typeCount(), errors.size(), resolver.duplicates(), List.copyOf(warnings));
+                resolver.typeCount(), errors.size(), resolver.duplicates(), jars, List.copyOf(warnings));
         ReportWriter.write(dir, result);
         return result;
     }
@@ -196,13 +224,18 @@ public final class AncestorAnalyzer {
 
     /** resource-files.csv itself, a result folder that has one, or the latest result folder under a reports folder. */
     static Path resolve(Path spec) throws IOException {
+        return resolve(spec, RESOURCE_FILES);
+    }
+
+    /** {@code fileName} itself, a result folder that has one, or the latest result folder under a reports folder. */
+    static Path resolve(Path spec, String fileName) throws IOException {
         Path p = spec.toAbsolutePath().normalize();
         if (Files.isRegularFile(p)) return p;
         if (!Files.isDirectory(p)) return null;
-        if (Files.isRegularFile(p.resolve(RESOURCE_FILES))) return p.resolve(RESOURCE_FILES);
+        if (Files.isRegularFile(p.resolve(fileName))) return p.resolve(fileName);
         List<Path> candidates = new ArrayList<>();
         try (var s = Files.list(p)) {
-            s.filter(d -> Files.isRegularFile(d.resolve(RESOURCE_FILES))).forEach(candidates::add);
+            s.filter(d -> Files.isRegularFile(d.resolve(fileName))).forEach(candidates::add);
         }
         if (candidates.isEmpty()) return null;
         // Result folders are named yyyyMMdd_HHmmss_<id>: the largest name is the latest run.
@@ -210,11 +243,11 @@ public final class AncestorAnalyzer {
         Path latest = !named.isEmpty() ? Collections.max(named, Comparator.comparing(d -> d.getFileName().toString()))
                 : Collections.max(candidates, Comparator.comparing(d -> {
                     try {
-                        return Files.getLastModifiedTime(d.resolve(RESOURCE_FILES)).toMillis();
+                        return Files.getLastModifiedTime(d.resolve(fileName)).toMillis();
                     } catch (IOException e) {
                         return 0L;
                     }
                 }));
-        return latest.resolve(RESOURCE_FILES);
+        return latest.resolve(fileName);
     }
 }

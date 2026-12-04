@@ -25,7 +25,9 @@ public final class TypeResolver {
         SOURCE,
         /** A JDK class (java.*, javax.* …); its own parents are followed through the running JDK. */
         JDK,
-        /** Not in the analyzed sources nor the JDK (e.g. a jar); the name is certain but its parents cannot be followed. */
+        /** A class of a jar extracted by jar-decompiler; its parents are read from the class file and followed. */
+        JAR,
+        /** Not in the analyzed sources, the JDK nor the jars; the name is certain but its parents cannot be followed. */
         EXTERNAL,
         /** Not in the analyzed sources and the fully qualified name cannot be decided (several on-demand imports). */
         UNRESOLVED,
@@ -50,6 +52,16 @@ public final class TypeResolver {
     private final Map<JavaSourceParser.TypeDecl, Context> contexts = new IdentityHashMap<>();
     private final Map<JavaSourceParser.TypeDecl, Ancestry> memo = new IdentityHashMap<>();
     private final Map<String, Optional<Class<?>>> jdk = new HashMap<>();
+    private final Map<String, Ancestry> jarMemo = new HashMap<>();
+    private final JarClassIndex jars; // null: jar-decompiler output not used
+
+    public TypeResolver() {
+        this(null);
+    }
+
+    public TypeResolver(JarClassIndex jars) {
+        this.jars = jars;
+    }
 
     /** Adds every type of a parsed file (member types included). The first declaration of a name wins. */
     void add(JavaSourceParser.SourceFile file, Object owner) {
@@ -125,6 +137,12 @@ public final class TypeResolver {
                 for (Ref r : a.roots()) addRoot(roots, r);
                 depth = Math.max(depth, 1 + a.depth());
                 sub = a.chain();
+            } else if (p.status() == Status.JAR) {
+                Ancestry a = jarAncestry(p.name(), List.of());
+                for (Ref r : a.roots()) addRoot(roots, r);
+                depth = Math.max(depth, 1 + a.depth());
+                sub = a.chain();
+                cycle |= a.roots().stream().anyMatch(r -> r.status() == Status.CYCLE);
             } else {
                 addRoot(roots, p);
                 depth = Math.max(depth, 1);
@@ -172,14 +190,72 @@ public final class TypeResolver {
         return new Ancestry(List.copyOf(roots), depth, List.copyOf(chain));
     }
 
+    /**
+     * Ancestry of a jar class from its class file header. A parent is looked up like a fully qualified name in the
+     * sources: analyzed sources, then the JDK, then the jars; otherwise it is EXTERNAL.
+     */
+    private Ancestry jarAncestry(String name, List<String> path) {
+        Ancestry known = jarMemo.get(name);
+        if (known != null) return known;
+        JarClassIndex.Header h = jars.header(name);
+        List<String> parents = h == null ? List.of() : h.parents();
+        if (parents.isEmpty()) {
+            Ancestry self = new Ancestry(List.of(new Ref(name, Status.JAR, null, List.of())), 0, List.of(name));
+            jarMemo.put(name, self);
+            return self;
+        }
+        List<String> onPath = new ArrayList<>(path);
+        onPath.add(name);
+        List<Ref> roots = new ArrayList<>();
+        int depth = 0;
+        List<String> chain = null;
+        boolean cycle = false;
+        for (String p : parents) {
+            Ref ref = resolveQualified(p);
+            Ancestry a;
+            if (ref.status() == Status.SOURCE) a = ancestry(ref.decl());
+            else if (ref.status() == Status.JDK) a = jdkAncestry(jdkClass(ref.name()));
+            else if (ref.status() == Status.JAR && onPath.contains(ref.name()))
+                a = new Ancestry(List.of(new Ref(ref.name(), Status.CYCLE, null, List.of())), 0, List.of(ref.name()));
+            else if (ref.status() == Status.JAR) a = jarAncestry(ref.name(), onPath);
+            else a = new Ancestry(List.of(ref), 0, List.of(ref.name()));
+            for (Ref r : a.roots()) addRoot(roots, r);
+            cycle |= a.roots().stream().anyMatch(r -> r.status() == Status.CYCLE);
+            depth = Math.max(depth, 1 + a.depth());
+            if (chain == null) {
+                chain = new ArrayList<>();
+                chain.add(name);
+                chain.addAll(a.chain());
+            }
+        }
+        Ancestry result = new Ancestry(List.copyOf(roots), depth, List.copyOf(chain));
+        if (!cycle) jarMemo.put(name, result);
+        return result;
+    }
+
+    /** A canonical name: analyzed sources, JDK, jars, else EXTERNAL. */
+    private Ref resolveQualified(String fqn) {
+        JavaSourceParser.TypeDecl hit = index.get(fqn);
+        if (hit != null) return source(hit);
+        return external(fqn);
+    }
+
+    /** A name not in the analyzed sources: JDK, then the jars, else EXTERNAL. */
+    private Ref external(String fqn) {
+        Class<?> c = jdkClass(fqn);
+        if (c != null) return new Ref(c.getName().replace('$', '.'), Status.JDK, null, List.of());
+        if (inJars(fqn)) return new Ref(fqn, Status.JAR, null, List.of());
+        return new Ref(fqn, Status.EXTERNAL, null, List.of());
+    }
+
+    private boolean inJars(String fqn) {
+        return jars != null && jars.find(fqn) != null;
+    }
+
     /** Resolves a type name as written in {@code d}'s extends/implements clause. */
     public Ref resolve(String written, JavaSourceParser.TypeDecl d) {
         Ref r = resolveName(written, d);
-        if (r.status() == Status.EXTERNAL && jdkClass(r.name()) != null) {
-            String canonical = jdkClass(r.name()).getName().replace('$', '.');
-            return new Ref(canonical, Status.JDK, null, List.of());
-        }
-        return r;
+        return r.status() == Status.EXTERNAL ? external(r.name()) : r;
     }
 
     private Ref resolveName(String written, JavaSourceParser.TypeDecl d) {
@@ -222,6 +298,7 @@ public final class TypeResolver {
         String samePackage = c.packageName().isEmpty() ? s : c.packageName() + "." + s;
         JavaSourceParser.TypeDecl hit = index.get(samePackage);
         if (hit != null) return source(hit);
+        if (inJars(samePackage)) return new Ref(samePackage, Status.EXTERNAL, null, List.of()); // same package in a jar
         // 4) On-demand imports, 5) java.lang.
         for (String w : c.wildcardImports()) {
             hit = index.get(w + "." + s);
@@ -229,6 +306,8 @@ public final class TypeResolver {
         }
         for (String w : c.wildcardImports())
             if (inJdk(w + "." + s)) return new Ref(w + "." + s, Status.EXTERNAL, null, List.of());
+        List<String> inJars = c.wildcardImports().stream().map(w -> w + "." + s).filter(this::inJars).toList();
+        if (inJars.size() == 1) return new Ref(inJars.get(0), Status.EXTERNAL, null, List.of());
         if (inJdk("java.lang." + s)) return new Ref("java.lang." + s, Status.EXTERNAL, null, List.of());
         // Not found anywhere: without on-demand imports it can only be a type of the same package outside the sources.
         if (c.wildcardImports().isEmpty()) return new Ref(samePackage, Status.EXTERNAL, null, List.of());

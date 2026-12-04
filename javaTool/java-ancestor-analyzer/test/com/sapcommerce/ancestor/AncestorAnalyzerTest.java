@@ -138,9 +138,132 @@ public final class AncestorAnalyzerTest {
         // All extensions in the report: the second BaseService (copy) is reported, its own parent is resolved anyway.
         r = AncestorAnalyzer.run(new AncestorAnalyzer.Options(report, List.of(), Set.of(), root.resolve("out")), s -> { });
         check(r.targets().size() == 3 && r.files().size() == 20, "all extensions");
+
+        jars(root, report);
         System.out.println("PASS: declaration parser (comments, strings, text blocks, generics, annotations, nested/local/"
                 + "anonymous classes), name resolution (imports, same package, wildcards, JDK, java.lang, member types),"
-                + " chains across extensions, interfaces, cycles, duplicates, statuses, CSVs. Fixtures: " + root);
+                + " chains across extensions, interfaces, cycles, duplicates, statuses, jar-decompiler output (class file"
+                + " headers, chains through jars back to sources and the JDK, duplicates), CSVs. Fixtures: " + root);
+    }
+
+    private static final String CTRL = "de.hybris.platform.acceleratorstorefrontcommons.controllers.";
+
+    /** Compiles classes, lays them out like jar-decompiler output (jars.csv + one folder per jar) and follows parents. */
+    private static void jars(Path root, Path resourceReport) throws Exception {
+        Path srcDir = root.resolve("jarsrc"), classes = root.resolve("jarclasses");
+        Map<String, String> sources = Map.of(
+                "de/hybris/platform/addonsupport/controllers/AbstractAddOnPageController.java",
+                "package de.hybris.platform.addonsupport.controllers;\n"
+                        + "public abstract class AbstractAddOnPageController extends " + CTRL + "AbstractPageController {}\n",
+                "de/hybris/platform/acceleratorstorefrontcommons/controllers/AbstractPageController.java",
+                "package de.hybris.platform.acceleratorstorefrontcommons.controllers;\n"
+                        + "public abstract class AbstractPageController extends AbstractController implements java.io.Serializable {}\n",
+                "de/hybris/platform/acceleratorstorefrontcommons/controllers/AbstractController.java",
+                "package de.hybris.platform.acceleratorstorefrontcommons.controllers;\n"
+                        + "public abstract class AbstractController { public static class Inner extends Thread { } }\n",
+                "de/hybris/foo/Unknown.java", "package de.hybris.foo;\npublic class Unknown extends java.util.AbstractList<String> {\n"
+                        + "  public String get(int i) { return null; }\n  public int size() { return 0; }\n}\n",
+                "de/hybris/foo/Api.java", "package de.hybris.foo;\npublic interface Api extends java.io.Serializable, Runnable {}\n",
+                "com/acme/facades/MissingInSources.java",
+                "package com.acme.facades;\npublic class MissingInSources extends com.acme.core.BaseService {}\n",
+                "com/acme/core/BaseService.java", "package com.acme.core;\npublic class BaseService {}\n"); // stub, not copied
+        List<String> args = new ArrayList<>(List.of("-d", classes.toString()));
+        for (Map.Entry<String, String> e : sources.entrySet()) {
+            Path f = srcDir.resolve(e.getKey());
+            Files.createDirectories(f.getParent());
+            Files.writeString(f, e.getValue(), StandardCharsets.UTF_8);
+            args.add(f.toString());
+        }
+        check(javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null, args.toArray(String[]::new)) == 0,
+                "fixture classes compiled");
+
+        Path outRoot = root.resolve("hybris_jar");
+        Path addon = outRoot.resolve("bin/ext/addonsupport/lib/addonsupport"), commons = outRoot.resolve("bin/platform/commons");
+        Path old = outRoot.resolve("bin/platform/old/commons-old");
+        String ctrlDir = CTRL.replace('.', '/');
+        copy(classes, addon, "de/hybris/platform/addonsupport/controllers/AbstractAddOnPageController.class");
+        Files.writeString(addon.resolve("de/hybris/platform/addonsupport/controllers/AbstractAddOnPageController.java"), "// decompiled");
+        copy(classes, addon, "de/hybris/foo/Unknown.class");
+        copy(classes, addon, "de/hybris/foo/Api.class");
+        copy(classes, addon, "com/acme/facades/MissingInSources.class");
+        Files.createDirectories(addon.resolve("META-INF/versions/9/x"));
+        Files.copy(classes.resolve("de/hybris/foo/Api.class"), addon.resolve("META-INF/versions/9/x/Api.class"));
+        copy(classes, commons, ctrlDir + "AbstractPageController.class");
+        Files.writeString(commons.resolve(ctrlDir + "AbstractPageController.java"), "// decompiled");
+        copy(classes, commons, ctrlDir + "AbstractController.class"); // no .java: the .class is reported
+        copy(classes, commons, ctrlDir + "AbstractController$Inner.class");
+        copy(classes, old, ctrlDir + "AbstractController.class");
+        Path jarReport = root.resolve("jarreports/20261204_130000_1");
+        Files.createDirectories(jarReport);
+        StringBuilder csv = new StringBuilder("\uFEFF\"jar_relative_path\",\"jar_path\",\"output_dir\",\"status\"\r\n");
+        csv.append(jarRow("bin/ext/addonsupport/lib/addonsupport.jar", addon, "DONE"))
+                .append(jarRow("bin/platform/commons.jar", commons, "DONE"))
+                .append(jarRow("bin/platform/old/commons-old.jar", old, "DONE"))
+                .append(jarRow("bin/platform/broken.jar", outRoot.resolve("bin/platform/broken"), "BROKEN_JAR"));
+        Files.writeString(jarReport.resolve("jars.csv"), csv, StandardCharsets.UTF_8);
+        Files.writeString(jarReport.resolve("summary.csv"), "\uFEFF\"metric\",\"value\"\r\n\"complete\",\"true\"\r\n",
+                StandardCharsets.UTF_8);
+
+        AncestorAnalyzer.Result r = AncestorAnalyzer.run(new AncestorAnalyzer.Options(resourceReport,
+                List.of("core", "facades"), Set.of("GENSRC"), root.resolve("out"), root.resolve("jarreports")), s -> { });
+        JarClassIndex jars = r.jars();
+        check(jars.jars().size() == 3 && jars.skippedJars() == 1, "DONE jars indexed, others skipped");
+        JarClassIndex.Entry inner = jars.find(CTRL + "AbstractController.Inner");
+        check(inner != null && inner.classFile().getFileName().toString().equals("AbstractController$Inner.class")
+                && inner.relativePath().equals(ctrlDir + "AbstractController$Inner.class"), "nested class: " + inner);
+        check(jars.header(CTRL + "AbstractController.Inner").parents().equals(List.of("java.lang.Thread")), "class header");
+        JarClassIndex.Header api = jars.header("de.hybris.foo.Api");
+        check(api.kind().equals("interface") && api.parents().equals(List.of("java.io.Serializable", "java.lang.Runnable")),
+                "interface header: " + api);
+        check(jars.find("x.Api") == null, "META-INF/versions not indexed");
+
+        Map<String, Map<String, String>> rows = Csv.read(r.reportDir().resolve("java-ancestors.csv"), "fqn", "root_ancestor")
+                .stream().collect(Collectors.toMap(m -> m.get("relative_path"), m -> m));
+        Map<String, String> ctrl = expect(rows, "src/com/acme/facades/MyController.java", "class",
+                "de.hybris.platform.addonsupport.controllers.AbstractAddOnPageController", CTRL + "AbstractController", "JAR", 3);
+        check(ctrl.get("direct_parent_status").equals("JAR") && ctrl.get("direct_parent_file_path").equals(
+                addon.resolve("de/hybris/platform/addonsupport/controllers/AbstractAddOnPageController.java").toString())
+                && ctrl.get("chain").equals("com.acme.facades.MyController > de.hybris.platform.addonsupport.controllers."
+                        + "AbstractAddOnPageController > " + CTRL + "AbstractPageController > " + CTRL + "AbstractController")
+                && ctrl.get("root_ancestor_kind").equals("class") && ctrl.get("root_ancestor_extension").isEmpty()
+                && ctrl.get("root_ancestor_jar").equals("bin/platform/commons.jar")
+                && ctrl.get("root_ancestor_relative_path").equals(ctrlDir + "AbstractController.class")
+                && ctrl.get("root_ancestor_file_path").equals(commons.resolve(ctrlDir + "AbstractController.class").toString()),
+                "chain through two jars: " + ctrl);
+        Map<String, String> wild = expect(rows, "src/com/acme/facades/Wild.java", "class", "de.hybris.foo.Unknown",
+                "java.util.AbstractCollection", "JDK", 3);
+        check(wild.get("direct_parent_status").equals("JAR") && wild.get("unresolved_candidates").isEmpty(),
+                "on-demand import found in a jar, then the JDK: " + wild);
+        Map<String, String> same = expect(rows, "src/com/acme/facades/SamePkgExternal.java", "class",
+                "com.acme.facades.MissingInSources", "com.acme.core.BaseService", "SOURCE", 2);
+        check(same.get("direct_parent_status").equals("JAR") && same.get("root_ancestor_extension").equals("core"),
+                "same package class in a jar, back to the sources: " + same);
+        Map<String, String> dps = rows.get("src/com/acme/facades/DefaultProductService.java");
+        check(dps.get("direct_parent_file_path").equals(rows.get("src/com/acme/core/ProductService.java").get("file_path")),
+                "source parent file path");
+
+        List<Map<String, String>> roots = Csv.read(r.reportDir().resolve("root-ancestors.csv"), "root_ancestor");
+        check(roots.stream().anyMatch(m -> m.get("root_ancestor").equals(CTRL + "AbstractController")
+                && m.get("root_ancestor_status").equals("JAR") && m.get("root_ancestor_jar").equals("bin/platform/commons.jar")),
+                "JAR root aggregated");
+        String dup = Files.readString(r.reportDir().resolve("jar-duplicate-classes.csv"), StandardCharsets.UTF_8);
+        check(dup.contains("\"" + CTRL + "AbstractController\",\"true\",\"bin/platform/commons.jar\"")
+                && dup.contains("\"" + CTRL + "AbstractController\",\"false\",\"bin/platform/old/commons-old.jar\""),
+                "jar duplicates: " + dup);
+        String summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
+        check(summary.contains("\"jars_indexed\",\"3\"") && summary.contains("\"jars_skipped\",\"1\"")
+                && summary.contains("\"jar_duplicate_classes\",\"1\"") && summary.contains("\"root_ancestor_status.JAR\",\"1\""),
+                "summary: " + summary);
+    }
+
+    private static void copy(Path from, Path toDir, String rel) throws Exception {
+        Path to = toDir.resolve(rel);
+        Files.createDirectories(to.getParent());
+        Files.copy(from.resolve(rel), to);
+    }
+
+    private static String jarRow(String rel, Path out, String status) {
+        return q(rel) + "," + q("C:/hybris/" + rel) + "," + q(out.toAbsolutePath().normalize().toString()) + "," + q(status) + "\r\n";
     }
 
     private static void parser() {
