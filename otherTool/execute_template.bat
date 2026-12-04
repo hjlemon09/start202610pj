@@ -1,9 +1,21 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+
+rem ======================= EDIT HERE =======================
+rem Log output directory (created automatically if missing).
+set "EXECUTE_LOG_DIRECTORY=C:\hybris_logs"
+rem Hybris root directory; \bin\platform is appended automatically.
+set "EXECUTE_HYBRIS_ROOT=C:\hybris"
+rem Command to run after setantenv.bat; do not add CALL here.
+set "EXECUTE_COMMAND=ant reinstall addons -Dtarget.storefront=mstorefront"
+rem Examples: set "EXECUTE_COMMAND=ant clean all"
+rem           set "EXECUTE_COMMAND=ant initialize"
+rem CMD quoting/escaping rules apply inside the SET assignment.
+rem ===================== END EDIT HERE =====================
+
 rem Run from cmd: execute_template.bat
 rem Requires Windows PowerShell (powershell.exe), included with Windows.
-rem Edit only the CALL command in the EDIT HERE section below.
-rem Logs: C:\hybris_logs\yyyyMMdd_HHmmss-fff.log (UTF-8).
+rem Log filenames: yyyyMMdd_HHmmss-fff.log (UTF-8).
 
 if /i "%~1"=="--execute-command" goto execute_command
 
@@ -13,23 +25,20 @@ set "EXECUTE_TEMPLATE_EXIT_CODE=%ERRORLEVEL%"
 endlocal & exit /b %EXECUTE_TEMPLATE_EXIT_CODE%
 
 :execute_command
-cd /d "C:\hybris\bin\platform"
+cd /d "%EXECUTE_HYBRIS_ROOT%\bin\platform"
 if errorlevel 1 exit /b %ERRORLEVEL%
 
 call setantenv.bat
 if errorlevel 1 exit /b %ERRORLEVEL%
 
-rem ======================= EDIT HERE =======================
-rem Replace the following CALL line with your desired command.
-rem Examples: call ant clean all
-rem           call ant initialize
+setlocal DisableDelayedExpansion
 @echo on
-call ant reinstall addons -Dtarget.storefront=mstorefront
+call %EXECUTE_COMMAND%
 @exit /b %ERRORLEVEL%
 
 # POWERSHELL_LOGGER_START
 $ErrorActionPreference = 'Stop'
-$logDirectory = 'C:\hybris_logs'
+$logDirectory = $env:EXECUTE_LOG_DIRECTORY
 $writer = $null
 $process = $null
 $commandExitCode = 1
