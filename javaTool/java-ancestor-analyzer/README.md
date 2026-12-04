@@ -148,10 +148,26 @@ static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-dec
 | 파일 | 내용 |
 |---|---|
 | `root-ancestors.csv` | 최종 부모마다 한 행: 상태, (소스·`JAR`이면) 종류·extension 또는 jar·경로·파일 경로, 자손 파일 수, 자손이 있는 extension 수와 목록, 최대 `depth`, 타입 이름 예(최대 5개). 자손이 많은 순. `SELF`(자손 없음)는 나오지 않음 |
+| `extension-root-ancestors.csv` | `root-ancestors.csv`를 **extension별로** 나눈 것. 아래 참고 |
 | `duplicate-types.csv` | 같은 완전한 이름이 여러 파일에 선언된 경우 그 파일들. `used=true`인 것(resource-files.csv에서 먼저 나온 것)으로 추적 |
 | `jar-duplicate-classes.csv` | (jar-decompiler 결과를 줬을 때) 여러 jar에 있는 클래스와 그 jar들. `used=true`인 것으로 추적. 부모 추적 중에 찾아본 클래스만 나옴 |
 | `targets.csv` | extension마다 `status`(`FOUND`, `NO_JAVA_FILES`, `NOT_IN_REPORT`), resource-files.csv 행 수, `.java` 수, 제외 폴더로 뺀 `.java` 수 |
 | `summary.csv` | 사용한 resource-files.csv, 원본의 `scan_complete`, 색인한 `.java`·타입 수, 읽기 오류 수, 중복 이름 수, 상태별 수, `root_ancestor_status`별 수, jar 관련 수(`jars_indexed`, `jars_skipped`, `jar_package_folders`, `jar_classes_found`, `jar_duplicate_classes`, `jar_class_read_errors`), 최대 `depth`, `complete`, 경고 |
+
+### `extension-root-ancestors.csv` (extension별 통계)
+
+결과를 낸 extension마다, 그 extension의 파일만 세어 최종 부모별로 한 행. extension 이름순, 그 안에서는 자손이 많은 순. `SELF`(부모 없음)는 행으로 나오지 않고 `extension_self_files`에만 셉니다.
+
+| 열 | 내용 |
+|---|---|
+| `extension`, `extension_relative_dir` | 대상 extension |
+| `extension_type_files` | 그 extension에서 타입을 읽은 파일 수(`status=OK`) |
+| `extension_files_with_parent`, `extension_self_files` | 그중 `extends`가 있는 파일 수, 없는 파일 수 |
+| `root_ancestor` ~ `root_ancestor_file_path` | 최종 부모와 그 상태·종류·extension·jar·경로(`java-ancestors.csv`와 같은 의미) |
+| `root_in_same_extension` | 최종 부모가 이 extension 안의 소스이면 `true` |
+| `descendant_files` | 이 extension에서 이 최종 부모를 가진 파일 수 |
+| `share_percent` | `descendant_files` / `extension_files_with_parent` × 100(소수 첫째 자리). 인터페이스는 최종 부모가 여러 개일 수 있어서 합이 100을 넘을 수 있음 |
+| `max_depth`, `examples` | 이 extension 안에서의 최대 `depth`, 타입 이름 예(최대 5개) |
 
 ## 한계
 

@@ -124,6 +124,22 @@ public final class AncestorAnalyzerTest {
                 && roots.get(0).get("examples").equals("DefaultProductService;ProductService")
                 && roots.get(0).get("root_ancestor_file_path").equals(dps.get("root_ancestor_file_path")), "root aggregate: " + roots.get(0));
         check(roots.stream().noneMatch(m -> m.get("root_ancestor").equals("com.acme.core.Color")), "SELF-only roots not listed");
+        Map<String, Map<String, String>> extRoots = Csv.read(r.reportDir().resolve("extension-root-ancestors.csv"), "extension",
+                "root_ancestor").stream().collect(Collectors.toMap(m -> m.get("extension") + "|" + m.get("root_ancestor"), m -> m));
+        Map<String, String> coreBase = extRoots.get("core|com.acme.core.BaseService");
+        check(coreBase != null && coreBase.get("extension_type_files").equals("9") && coreBase.get("extension_files_with_parent").equals("4")
+                && coreBase.get("extension_self_files").equals("5") && coreBase.get("descendant_files").equals("1")
+                && coreBase.get("share_percent").equals("25.0") && coreBase.get("root_in_same_extension").equals("true")
+                && coreBase.get("examples").equals("ProductService") && coreBase.get("extension_relative_dir").equals("bin/custom/core"),
+                "per-extension root (core): " + coreBase);
+        Map<String, String> facBase = extRoots.get("facades|com.acme.core.BaseService");
+        check(facBase != null && facBase.get("extension_files_with_parent").equals("7") && facBase.get("descendant_files").equals("1")
+                && facBase.get("share_percent").equals("14.3") && facBase.get("root_in_same_extension").equals("false")
+                && facBase.get("max_depth").equals("2") && facBase.get("examples").equals("DefaultProductService"),
+                "per-extension root (facades): " + facBase);
+        check(extRoots.containsKey("core|java.util.function.Supplier") && extRoots.containsKey("core|com.acme.core.Marker")
+                && extRoots.containsKey("facades|java.lang.Throwable") && !extRoots.containsKey("core|com.acme.core.Color")
+                && extRoots.size() == 5 + 7,"per-extension rows: " + extRoots.keySet());
         String dup = Files.readString(r.reportDir().resolve("duplicate-types.csv"), StandardCharsets.UTF_8);
         check(dup.contains("\"com.acme.core.BaseService\",\"true\",\"core\"") && dup.contains("\"com.acme.core.BaseService\",\"false\",\"copy\""),
                 "duplicates: " + dup);

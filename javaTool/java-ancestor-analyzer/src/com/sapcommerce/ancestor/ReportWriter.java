@@ -17,7 +17,8 @@ import java.util.stream.Collectors;
 
 /** Writes one timestamped report folder per run (UTF-8 BOM, CRLF, every value quoted). */
 public final class ReportWriter {
-    public static final List<String> FILES = List.of("java-ancestors.csv", "root-ancestors.csv", "duplicate-types.csv", "jar-duplicate-classes.csv",
+    public static final List<String> FILES = List.of("java-ancestors.csv", "root-ancestors.csv", "extension-root-ancestors.csv",
+            "duplicate-types.csv", "jar-duplicate-classes.csv",
             "targets.csv", "summary.csv");
     /** Type names listed in the examples column of root-ancestors.csv. */
     static final int MAX_EXAMPLES = 5;
@@ -35,6 +36,7 @@ public final class ReportWriter {
         try {
             ancestors(dir.resolve("java-ancestors.csv"), r);
             roots(dir.resolve("root-ancestors.csv"), r);
+            extensionRoots(dir.resolve("extension-root-ancestors.csv"), r);
             duplicates(dir.resolve("duplicate-types.csv"), r);
             jarDuplicates(dir.resolve("jar-duplicate-classes.csv"), r);
             targets(dir.resolve("targets.csv"), r);
@@ -142,6 +144,49 @@ public final class ReportWriter {
                         l.filePath(), a.files().size(), exts.size(), String.join(";", exts),
                         a.files().stream().mapToInt(f -> f.ancestry().depth()).max().orElse(0),
                         names.stream().limit(MAX_EXAMPLES).collect(Collectors.joining(";")));
+            }
+        }
+    }
+
+    /**
+     * root-ancestors.csv per reported extension: one row per (extension, topmost ancestor) counting only that
+     * extension's files. {@code share_percent} is relative to the extension's files that have a parent.
+     */
+    private static void extensionRoots(Path file, AncestorAnalyzer.Result r) throws IOException {
+        record Agg(TypeResolver.Ref root, List<AncestorAnalyzer.FileResult> files) {
+        }
+        Map<String, List<AncestorAnalyzer.FileResult>> byExtension = new java.util.TreeMap<>();
+        for (AncestorAnalyzer.FileResult f : r.files())
+            if ("OK".equals(f.status())) byExtension.computeIfAbsent(f.file().extension(), k -> new ArrayList<>()).add(f);
+        try (BufferedWriter out = Csv.writer(file)) {
+            Csv.row(out, "extension", "extension_relative_dir", "extension_type_files", "extension_files_with_parent",
+                    "extension_self_files", "root_ancestor", "root_ancestor_status", "root_ancestor_kind",
+                    "root_ancestor_extension", "root_ancestor_jar", "root_ancestor_relative_path", "root_ancestor_file_path",
+                    "root_in_same_extension", "descendant_files", "share_percent", "max_depth", "examples");
+            for (Map.Entry<String, List<AncestorAnalyzer.FileResult>> e : byExtension.entrySet()) {
+                List<AncestorAnalyzer.FileResult> files = e.getValue();
+                Map<String, Agg> byRoot = new LinkedHashMap<>();
+                int withParent = 0;
+                for (AncestorAnalyzer.FileResult f : files) {
+                    if (f.parents().isEmpty()) continue;
+                    withParent++;
+                    for (TypeResolver.Ref root : f.ancestry().roots())
+                        byRoot.computeIfAbsent(root.name(), k -> new Agg(root, new ArrayList<>())).files().add(f);
+                }
+                List<Agg> sorted = new ArrayList<>(byRoot.values());
+                sorted.sort(Comparator.comparingInt((Agg a) -> -a.files().size()).thenComparing(a -> a.root().name()));
+                String relDir = files.get(0).file().extensionRelativeDir();
+                for (Agg a : sorted) {
+                    Location l = Location.of(a.root(), r.jars());
+                    Set<String> names = new TreeSet<>();
+                    for (AncestorAnalyzer.FileResult f : a.files()) names.add(f.type().name());
+                    Csv.row(out, e.getKey(), relDir, files.size(), withParent, files.size() - withParent, a.root().name(),
+                            a.root().status(), l.kind(), l.extension(), l.jar(), l.relativePath(), l.filePath(),
+                            l.extension().equals(e.getKey()), a.files().size(),
+                            String.format(java.util.Locale.ROOT, "%.1f", 100.0 * a.files().size() / withParent),
+                            a.files().stream().mapToInt(f -> f.ancestry().depth()).max().orElse(0),
+                            names.stream().limit(MAX_EXAMPLES).collect(Collectors.joining(";")));
+                }
             }
         }
     }
