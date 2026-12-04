@@ -66,6 +66,7 @@ public final class ArchiveScannerTest {
             Path escape = temp.resolve("escaping.csv");
             try (BufferedWriter writer = Files.newBufferedWriter(escape)) { ReportWriter.row(writer, "a\nb", "c\"d", null); }
             check(Files.readString(escape).equals("\"a\nb\",\"c\"\"d\",\"\"\r\n"), "newline quote null escaping");
+            testNested(temp);
             testLinks(temp);
             System.out.println("All ArchiveScanner tests passed.");
         } finally {
@@ -116,6 +117,101 @@ public final class ArchiveScannerTest {
             Files.deleteIfExists(broken);
             Files.deleteIfExists(cycle);
         }
+    }
+
+    /** JAR/WAR inside JAR/WAR, recursively: tree, CSV rows, broken nested archive, depth limit. */
+    private static void testNested(Path temp) throws Exception {
+        Path root = Files.createDirectories(temp.resolve("nested-input/app"));
+        byte[] leaf = zip(new String[] {"a.txt"}, new byte[][] {"a".getBytes(StandardCharsets.UTF_8)});
+        byte[] mid = zip(new String[] {"lib/leaf.JAR", "lib/broken.jar", "lib/dir.jar/", "Mid.class"},
+                new byte[][] {leaf, "not a zip".getBytes(StandardCharsets.UTF_8), null, new byte[] {1}});
+        byte[] plain = zip(new String[] {"p.txt"}, new byte[][] {new byte[] {2}});
+        Files.write(root.resolve("outer.war"), zip(new String[] {"WEB-INF/lib/mid.jar", "WEB-INF/lib/plain.jar", "index.jsp"},
+                new byte[][] {mid, plain, new byte[] {3}}));
+        Files.write(root.resolve("flat.jar"), plain);
+        byte[] deep = leaf; // 12 levels: level 11 is listed but not opened (MAX_DEPTH = 10)
+        for (int i = 12; i >= 1; i--) deep = zip(new String[] {"d" + i + ".jar"}, new byte[][] {deep});
+        Files.write(root.resolve("deep.jar"), deep);
+
+        ArchiveScanner.Result scan = ArchiveScanner.scan(temp.resolve("nested-input"));
+        NestedArchiveScanner.Result nested = NestedArchiveScanner.scan(scan);
+        check(nested.trees().size() == 3 && nested.withNested().size() == 2, "flat.jar has no nested archive");
+        NestedArchiveScanner.Node outer = nested.withNested().stream()
+                .filter(t -> t.archive().path().endsWith("outer.war")).findFirst().orElseThrow().root();
+        check(outer.children().stream().map(NestedArchiveScanner.Node::entryName).toList()
+                .equals(java.util.List.of("WEB-INF/lib/mid.jar", "WEB-INF/lib/plain.jar")), "direct children in entry order");
+        NestedArchiveScanner.Node midNode = outer.children().get(0);
+        check(midNode.children().size() == 2 && outer.totalDescendants() == 4, "recursive: mid has leaf + broken");
+        NestedArchiveScanner.Node leafNode = midNode.children().get(0);
+        check(leafNode.type().equals("JAR") && leafNode.depth() == 2 && leafNode.sizeBytes() == leaf.length
+                && leafNode.status().equals("OK") && leafNode.archivePath().endsWith("outer.war!/WEB-INF/lib/mid.jar!/lib/leaf.JAR"),
+                "leaf node: " + leafNode.archivePath() + " " + leafNode.sizeBytes());
+        check(midNode.children().get(1).status().equals("READ_ERROR"), "broken nested archive");
+        check(midNode.sizeBytes() == mid.length && outer.children().get(1).sizeBytes() == plain.length, "nested sizes");
+        NestedArchiveScanner.Node deepRoot = nested.withNested().stream()
+                .filter(t -> t.archive().path().endsWith("deep.jar")).findFirst().orElseThrow().root();
+        check(deepRoot.maxDepth() == NestedArchiveScanner.MAX_DEPTH + 1 && nested.maxDepth() == NestedArchiveScanner.MAX_DEPTH + 1,
+                "depth limit node listed");
+        check(deepRoot.flatten().get(NestedArchiveScanner.MAX_DEPTH + 1).status().equals("DEPTH_LIMIT"), "depth limit status");
+        check(nested.issues().size() == 2, "broken + depth limit issues: " + nested.issues());
+
+        Path report = ReportWriter.write(temp.resolve("nested-reports"), scan, nested);
+        String rows = Files.readString(report.resolve("nested-archives.csv"));
+        check(rows.startsWith("﻿\"root_archive_path\",\"root_relative_path\",\"depth\",\"archive_path\""), "nested csv header");
+        check(rows.lines().count() == 1 + 4 + 11, "one row per nested archive: " + rows);
+        check(rows.contains("\"app/outer.war\",\"2\"") && rows.contains("\"lib/leaf.JAR\",\"leaf.JAR\",\"JAR\",\"" + leaf.length + "\""),
+                "nested row values");
+        String tree = Files.readString(report.resolve("nested-archive-tree.txt"));
+        check(tree.contains("outer.war  (WAR)\r\n├── WEB-INF/lib/mid.jar  (JAR)\r\n│   ├── lib/leaf.JAR  (JAR)\r\n"
+                + "│   └── lib/broken.jar  (JAR)  [READ_ERROR") && tree.contains("└── WEB-INF/lib/plain.jar  (JAR)\r\n"),
+                "tree text:\n" + tree);
+        check(!tree.contains("flat.jar"), "archives without nested ones are not in the tree");
+        String archives = Files.readString(report.resolve("archives.csv"));
+        check(archives.contains("\"nested_archives_direct\",\"nested_archives_total\"") && archives.contains("\"2\",\"4\"\r\n"),
+                "archives.csv nested counts");
+        String summary = Files.readString(report.resolve("summary.csv"));
+        check(summary.contains("\"archives_with_nested\",\"2\"") && summary.contains("\"nested_archives_total\",\"15\""),
+                "nested summary: " + summary);
+        check(!Files.exists(ReportWriter.write(temp.resolve("nested-reports"), scan).resolve("nested-archives.csv")),
+                "nested files only when the nested scan ran");
+
+        // Uncompressed (STORED) nested jars, as in Spring Boot style archives, at two levels.
+        Path stored = Files.createDirectories(temp.resolve("stored-input"));
+        byte[] inner = storedZip("BOOT-INF/lib/leaf.jar", leaf);
+        Files.write(stored.resolve("boot.jar"), storedZip("BOOT-INF/lib/inner.jar", inner));
+        NestedArchiveScanner.Node boot = NestedArchiveScanner.scan(ArchiveScanner.scan(stored)).trees().get(0).root();
+        check(boot.totalDescendants() == 2 && boot.maxDepth() == 2 && boot.flatten().stream().allMatch(n -> n.status().equals("OK"))
+                && boot.children().get(0).sizeBytes() == inner.length, "stored nested archives");
+    }
+
+    private static byte[] storedZip(String name, byte[] content) throws Exception {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (JarOutputStream out = new JarOutputStream(bytes)) {
+            JarEntry e = new JarEntry(name);
+            e.setMethod(JarEntry.STORED);
+            e.setSize(content.length);
+            e.setCompressedSize(content.length);
+            java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+            crc.update(content);
+            e.setCrc(crc.getValue());
+            out.putNextEntry(e);
+            out.write(content);
+            out.closeEntry();
+        }
+        return bytes.toByteArray();
+    }
+
+    /** A ZIP in memory; a null content makes a directory entry. */
+    private static byte[] zip(String[] names, byte[][] contents) throws Exception {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (JarOutputStream out = new JarOutputStream(bytes)) {
+            for (int i = 0; i < names.length; i++) {
+                out.putNextEntry(new JarEntry(names[i]));
+                if (contents[i] != null) out.write(contents[i]);
+                out.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
     }
 
     private static void junction(Path link, Path target) throws Exception {

@@ -11,6 +11,7 @@
 ```java
 static final String ROOT = "C:/hybris";
 static final String OUT_DIR = "reports";
+static final boolean NESTED_SCAN = true;   // jar/war 안의 jar/war를 재귀 조사하여 트리 작성. false면 조사 안 함
 ```
 
 인자 없이 실행하면 위 설정을 사용합니다.
@@ -19,7 +20,7 @@ static final String OUT_DIR = "reports";
 .\run.cmd
 ```
 
-명령행 인자를 주면 `EDIT HERE` 설정을 모두 무시합니다. `--root`는 필수이고 `--out` 기본값은 `reports`입니다.
+명령행 인자를 주면 `EDIT HERE` 설정을 모두 무시합니다. `--root`는 필수이고 `--out` 기본값은 `reports`입니다. 내부 jar/war 조사는 기본으로 하며, `--no-nested`를 주면 하지 않습니다.
 
 ```powershell
 .\run.cmd --root "C:/hybris" --out "C:/work/archive-reports"
@@ -33,9 +34,44 @@ static final String OUT_DIR = "reports";
 
 | 파일 | 내용 |
 |---|---|
-| `archives.csv` | 검출한 JAR/WAR 한 파일당 한 행. 절대·상대 경로, 파일명, 종류, 크기(byte), 수정일(UTC), ZIP 항목 수, Manifest의 Implementation-Title/Version/Vendor, Main-Class, 읽기 상태 및 오류 |
-| `issues.csv` | 경로별 탐색 실패, 건너뛴 링크·정션(`LINK`) 및 특수 파일(`OTHER`), 아카이브 읽기 실패와 오류 상세 |
-| `summary.csv` | 루트, 시작·종료 시각(UTC), 탐색 완료 여부, 메타데이터 완료 여부, 방문 파일 수, 전체·종류별 개수와 크기, 읽기 오류 수, 문제 수 (`metric,value` 형식) |
+| `archives.csv` | 검출한 JAR/WAR 한 파일당 한 행. 절대·상대 경로, 파일명, 종류, 크기(byte), 수정일(UTC), ZIP 항목 수, Manifest의 Implementation-Title/Version/Vendor, Main-Class, 읽기 상태 및 오류, 내부 jar/war 수(`nested_archives_direct`: 바로 안, `nested_archives_total`: 모든 깊이 합계. 내부 조사를 하지 않으면 빈 값) |
+| `nested-archives.csv` | **jar/war 안에 있는 jar/war 한 개당 한 행**(내부 조사를 할 때만). 트리 순서(부모 다음에 자식, 항목 순서)로 출력. 아래 표 참고 |
+| `nested-archive-tree.txt` | jar/war를 하나 이상 품은 파일마다 그 파일의 절대 경로와 내부 jar/war의 재귀 트리(내부 조사를 할 때만). 아래 예 참고 |
+| `issues.csv` | 경로별 탐색 실패, 건너뛴 링크·정션(`LINK`) 및 특수 파일(`OTHER`), 아카이브 읽기 실패, 내부 jar/war 읽기 실패(`READ_NESTED_ARCHIVE`), 깊이 제한(`NESTED_DEPTH_LIMIT`)과 오류 상세 |
+| `summary.csv` | 루트, 시작·종료 시각(UTC), 탐색 완료 여부, 메타데이터 완료 여부, 방문 파일 수, 전체·종류별 개수와 크기, 읽기 오류 수, 내부 조사 여부(`nested_scan`), 내부 jar/war를 품은 파일 수(`archives_with_nested`), 내부 jar/war 총수(`nested_archives_total`), 최대 깊이(`nested_max_depth`), 깊이 제한(`nested_depth_limit`), 내부 읽기 오류 수(`nested_read_errors`), 문제 수 (`metric,value` 형식) |
+
+### 내부 jar/war 트리
+
+`nested-archive-tree.txt` 예:
+
+```text
+C:/hybris/bin/custom/shop/web/shop.war  (WAR)
+├── WEB-INF/lib/mid.jar  (JAR)
+│   ├── lib/leaf.jar  (JAR)
+│   └── lib/broken.jar  (JAR)  [READ_ERROR: java.util.zip.ZipException: ...]
+└── WEB-INF/lib/plain.jar  (JAR)
+```
+
+- 첫 줄은 파일시스템에 있는 jar/war의 절대 경로이고, 그 아래는 jar/war 안의 항목 이름(경로)입니다. 내부 jar/war를 하나도 품지 않은 파일은 나오지 않습니다.
+- 이름이 `.jar`/`.war`로 끝나는(대소문자 무시) 파일 항목을 내부 jar/war로 봅니다.
+
+`nested-archives.csv` 열:
+
+| 열 | 내용 |
+|---|---|
+| `root_archive_path`, `root_relative_path` | 파일시스템에 있는 바깥 jar/war의 절대 경로와 루트 기준 상대 경로 |
+| `depth` | 깊이. 바깥 jar/war 바로 안이 `1`, 그 안이 `2` … |
+| `archive_path` | 바깥 파일부터 이 항목까지의 전체 경로. 단계마다 `!/`로 이음(예: `C:/x/shop.war!/WEB-INF/lib/mid.jar!/lib/leaf.jar`) |
+| `parent_archive_path` | 바로 위(부모) jar/war의 `archive_path`. 깊이 1이면 바깥 파일의 절대 경로 |
+| `entry_name`, `file_name` | 부모 안에서의 항목 이름, 그 마지막 부분 |
+| `type` | `JAR` / `WAR` |
+| `size_bytes` | 압축을 푼 크기(byte). 읽지 못하면 빈 값 |
+| `nested_archives_direct`, `nested_archives_total` | 이 항목 바로 안 / 모든 깊이의 jar/war 수 |
+| `status`, `error` | `OK`, `READ_ERROR`(내부 jar/war를 읽지 못함. 그 아래는 조사 못 함), `DEPTH_LIMIT`(깊이 제한을 넘어 열지 않음) |
+
+- 디스크에 압축을 풀지 않습니다. 바깥 파일의 항목 목록을 읽고, 내부 jar/war는 부모 안에서 스트림으로 읽어 다시 그 안을 조사합니다. 그래서 내부 jar/war의 크기만큼 압축 해제 시간이 걸립니다.
+- 깊이는 `10`까지 엽니다(`NestedArchiveScanner.MAX_DEPTH`). 그보다 깊은 jar/war는 행으로는 남기되 `DEPTH_LIMIT`으로 표시하고 열지 않습니다.
+- 내부 jar/war 읽기 실패나 깊이 제한이 있으면 종료 코드는 1입니다. `scan_complete`(파일시스템 탐색)에는 영향을 주지 않습니다.
 
 Manifest나 해당 속성이 없으면 빈 값입니다. `entry_count`는 디렉터리 및 Manifest를 포함한 ZIP 항목 수이며, 클래스 개수가 아닙니다. 손상되거나 열 수 없는 아카이브도 목록에 남기며 `status=READ_ERROR`로 표시합니다.
 
@@ -43,7 +79,7 @@ Manifest나 해당 속성이 없으면 빈 값입니다. `entry_count`는 디렉
 
 ## 조사 범위와 한계
 
-- 파일시스템에 존재하는 JAR/WAR 파일을 조사합니다. WAR/JAR 내부에 포함된 다른 JAR/WAR는 별도 파일 행으로 펼치지 않습니다.
+- `archives.csv`는 파일시스템에 존재하는 JAR/WAR 파일만 담습니다. WAR/JAR 내부에 포함된 다른 JAR/WAR는 `nested-archives.csv`와 `nested-archive-tree.txt`에 나옵니다(Manifest 정보는 읽지 않음).
 - 숨김 폴더나 빌드 폴더를 이름으로 제외하지 않습니다. 심볼릭 링크는 순환과 루트 밖 탐색을 방지하기 위해 따라가지 않으며 문제 목록에 남깁니다.
 - 아카이브를 추출하거나 코드를 실행하지 않습니다. ZIP 목록과 Manifest를 읽으며, 모든 엔트리의 내용·CRC·서명 검증은 수행하지 않습니다. `OK`는 무결성 인증을 의미하지 않습니다.
 - 실행 중 파일이 변경되는 상황의 스냅샷은 보장하지 않습니다. 하드 링크는 발견된 경로마다 기록합니다.
@@ -56,6 +92,8 @@ Manifest나 해당 속성이 없으면 빈 값입니다. `entry_count`는 디렉
 ```
 
 임시 폴더에서 재귀 탐색, 확장자 대소문자, 유사 확장자 제외, WAR 내부 JAR 범위, Manifest 유무, 손상 파일 유지, 크기·종류별 집계, 한글·쉼표·큰따옴표·개행 CSV 처리, 실행별 폴더, 빈 루트와 잘못된 루트를 검증합니다.
+
+내부 jar/war 조사는 WAR 안의 JAR 안의 JAR(재귀 트리, 항목 순서, 크기, `!/` 경로), 깨진 내부 jar(`READ_ERROR`), 12단 중첩의 깊이 제한(`DEPTH_LIMIT`), 압축하지 않고 저장된(STORED, Spring Boot 형식) 내부 jar, 트리 텍스트와 CSV 출력, `--no-nested`에 해당하는 미출력을 검증합니다.
 
 
 정상 대상·끊어진 대상·순환 경로의 링크도 검증합니다(Windows에서는 실제 정션 생성). 세 경로 모두 LINK로 생략되고 두 완료 상태가 true이며 명령행 종료 코드가 0인지 확인합니다. 실제 VISIT 오류는 계속 실패로 처리되는지도 검증합니다.
