@@ -1,0 +1,291 @@
+package com.sapcommerce.setup;
+
+import java.io.IOException;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+
+/**
+ * Sets up a SAP Commerce working folder:
+ * <ol>
+ * <li>the platform zip's {@code hybris/bin} is extracted to {@code <root>/bin};</li>
+ * <li>the {@code hybris/bin/modules} folder of each module zip is merged into {@code <root>/bin/modules};</li>
+ * <li>the branch of the repository is checked out in {@code <root>} (git init, fetch, checkout, since the folder is no
+ * longer empty).</li>
+ * </ol>
+ * Zips are extracted with 7-Zip into a staging folder inside the root, then moved (renamed) into place.
+ */
+public final class WorkspaceSetup {
+    public static final String DONE = "DONE", FAILED = "FAILED", SKIPPED = "SKIPPED", DRY_RUN = "DRY_RUN";
+    static final String STAGING = ".workspace-setup-staging";
+
+    /**
+     * @param root              folder to set up (created when missing)
+     * @param platformZip       platform zip and its bin folder ({@code <zip>/hybris/bin})
+     * @param moduleZips        module zips and their bin folders; their {@code modules} folders are merged
+     * @param gitUrl            repository; empty: no git step
+     * @param gitBranch         branch to check out
+     * @param gitDepth          0: whole history, otherwise {@code git fetch --depth}
+     * @param sevenZip          7z.exe (or 7z on the PATH)
+     * @param git               git executable
+     * @param allowExistingRoot false: the root must be missing or empty
+     * @param dryRun            only check the settings and print the commands
+     * @param outRoot           reports folder
+     */
+    public record Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
+            int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot) {
+        public Options {
+            root = root.toAbsolutePath().normalize();
+            moduleZips = List.copyOf(moduleZips);
+            gitUrl = gitUrl == null ? "" : gitUrl.trim();
+            gitBranch = gitBranch == null ? "" : gitBranch.trim();
+        }
+    }
+
+    /** One step of the run. {@code command}: the command line run (credentials in URLs masked). */
+    public record Step(String name, String status, String command, int exitCode, long millis, String detail) {
+    }
+
+    /** A file of a module zip that replaced a file already in bin/modules. */
+    public record Overwrite(String module, String relativePath) {
+    }
+
+    public record Result(Options options, Path reportDir, List<Step> steps, List<Overwrite> overwrites, long movedFiles,
+            long elapsedMillis) {
+        public boolean ok() {
+            return steps.stream().noneMatch(s -> s.status().equals(FAILED));
+        }
+    }
+
+    /** A step failed; the run stops. */
+    static final class StepFailed extends Exception {
+        StepFailed(String message) {
+            super(message);
+        }
+    }
+
+    private final Options o;
+    private final Consumer<String> log;
+    private final List<Step> steps = new ArrayList<>();
+    private final List<Overwrite> overwrites = new ArrayList<>();
+    private long moved;
+
+    private WorkspaceSetup(Options o, Consumer<String> log) {
+        this.o = o;
+        this.log = log;
+    }
+
+    public static Result run(Options o, Consumer<String> log) throws IOException {
+        validate(o);
+        long start = System.currentTimeMillis();
+        WorkspaceSetup s = new WorkspaceSetup(o, log);
+        try {
+            s.all();
+        } catch (StepFailed e) {
+            log.accept("[ERROR] " + e.getMessage());
+        }
+        Path reportDir = ReportWriter.createDirectory(o.outRoot());
+        Result r = new Result(o, reportDir, List.copyOf(s.steps), List.copyOf(s.overwrites), s.moved,
+                System.currentTimeMillis() - start);
+        ReportWriter.write(reportDir, r);
+        return r;
+    }
+
+    /** Setting errors found before anything is changed. */
+    static void validate(Options o) {
+        if (o.platformZip() == null) throw new IllegalArgumentException("platform zip is required");
+        List<ZipSource> zips = new ArrayList<>(List.of(o.platformZip()));
+        zips.addAll(o.moduleZips());
+        for (ZipSource z : zips)
+            if (!Files.isRegularFile(z.zip())) throw new IllegalArgumentException("zip not found: " + z.zip());
+        if (o.gitUrl().isEmpty() != o.gitBranch().isEmpty())
+            throw new IllegalArgumentException("repository URL and branch must be given together");
+        if (o.gitDepth() < 0) throw new IllegalArgumentException("git depth must be 0 or more: " + o.gitDepth());
+        if (Files.exists(o.root()) && !Files.isDirectory(o.root()))
+            throw new IllegalArgumentException("root is not a folder: " + o.root());
+        if (!o.allowExistingRoot() && Files.isDirectory(o.root())) {
+            try (Stream<Path> s = Files.list(o.root())) {
+                if (s.findAny().isPresent())
+                    throw new IllegalArgumentException("root is not empty (set ALLOW_EXISTING_ROOT to use it anyway): " + o.root());
+            } catch (IOException e) {
+                throw new IllegalArgumentException("cannot read root: " + o.root() + ": " + e.getMessage());
+            }
+        }
+        if (!o.gitUrl().isEmpty() && Files.exists(o.root().resolve(".git")))
+            throw new IllegalArgumentException("root is already a git repository: " + o.root().resolve(".git"));
+    }
+
+    private void all() throws StepFailed, IOException {
+        tools();
+        Path staging = o.root().resolve(STAGING);
+        if (!o.dryRun()) {
+            Files.createDirectories(o.root());
+            if (Files.exists(staging)) delete(staging); // left by an earlier failed run
+        }
+        // (1) platform bin -> <root>/bin
+        Path platformOut = staging.resolve("platform");
+        extract("extract platform", o.platformZip(), platformOut);
+        moveInto("move platform bin", platformOut.resolve(o.platformZip().inner()), o.root().resolve("bin"), "platform");
+        // (2) modules of each module zip -> <root>/bin/modules
+        for (int i = 0; i < o.moduleZips().size(); i++) {
+            ZipSource z = o.moduleZips().get(i);
+            String inner = z.inner() + "/modules";
+            Path out = staging.resolve("module" + (i + 1));
+            extract("extract modules " + (i + 1), new ZipSource(z.zip(), inner), out);
+            moveInto("merge modules " + (i + 1), out.resolve(inner), o.root().resolve("bin/modules"),
+                    z.zip().getFileName().toString());
+        }
+        if (!o.dryRun()) delete(staging);
+        // (3) repository -> <root>
+        if (o.gitUrl().isEmpty()) {
+            steps.add(new Step("git", SKIPPED, "", 0, 0, "no repository given"));
+            return;
+        }
+        String root = o.root().toString();
+        exec("git init", List.of(o.git(), "-C", root, "init", "-q"));
+        exec("git remote", List.of(o.git(), "-C", root, "remote", "add", "origin", o.gitUrl()));
+        List<String> fetch = new ArrayList<>(List.of(o.git(), "-C", root, "fetch"));
+        if (o.gitDepth() > 0) fetch.add("--depth=" + o.gitDepth());
+        fetch.addAll(List.of("origin", "+refs/heads/" + o.gitBranch() + ":refs/remotes/origin/" + o.gitBranch()));
+        exec("git fetch", fetch);
+        exec("git checkout", List.of(o.git(), "-C", root, "checkout", "-B", o.gitBranch(), "--track", "origin/" + o.gitBranch()));
+    }
+
+    /** 7-Zip and git can be started. */
+    private void tools() throws StepFailed {
+        exec("check 7-Zip", List.of(o.sevenZip(), "i"), true);
+        if (!o.gitUrl().isEmpty()) exec("check git", List.of(o.git(), "--version"), true);
+    }
+
+    private void extract(String name, ZipSource z, Path out) throws StepFailed {
+        String inner = z.inner().replace('/', java.io.File.separatorChar);
+        exec(name, List.of(o.sevenZip(), "x", z.zip().toString(), "-o" + out, inner, "-y", "-bso0", "-bsp1"));
+        if (!o.dryRun() && !Files.isDirectory(out.resolve(z.inner())))
+            fail(name, "", "folder " + z.inner() + " not found in " + z.zip());
+    }
+
+    /**
+     * Moves {@code from} to {@code to}: one rename when {@code to} does not exist yet, otherwise every file is moved
+     * into the existing folder (files already there are replaced and listed in overwritten-files.csv).
+     */
+    private void moveInto(String name, Path from, Path to, String source) throws StepFailed {
+        String command = "move " + from + " -> " + to;
+        if (o.dryRun()) {
+            steps.add(new Step(name, DRY_RUN, command, 0, 0, ""));
+            log.accept("[dry-run] " + command);
+            return;
+        }
+        long start = System.currentTimeMillis();
+        log.accept("[info] " + name + ": " + command);
+        long[] files = {0}, replaced = {0};
+        try {
+            Files.createDirectories(to.getParent());
+            if (!Files.exists(to)) {
+                Files.move(from, to);
+                try (Stream<Path> s = Files.walk(to)) {
+                    files[0] = s.filter(Files::isRegularFile).count();
+                }
+            } else {
+                Files.walkFileTree(from, new SimpleFileVisitor<>() {
+                    @Override
+                    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                        Files.createDirectories(to.resolve(from.relativize(dir).toString()));
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                        Path target = to.resolve(from.relativize(file).toString());
+                        if (Files.exists(target)) {
+                            overwrites.add(new Overwrite(source, o.root().relativize(target).toString().replace('\\', '/')));
+                            replaced[0]++;
+                        }
+                        Files.move(file, target, StandardCopyOption.REPLACE_EXISTING);
+                        files[0]++;
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+            }
+        } catch (IOException e) {
+            fail(name, command, "move failed: " + e);
+        }
+        moved += files[0];
+        steps.add(new Step(name, DONE, command, 0, System.currentTimeMillis() - start,
+                files[0] + " files" + (replaced[0] > 0 ? ", " + replaced[0] + " replaced" : "")));
+    }
+
+    private void exec(String name, List<String> command) throws StepFailed {
+        exec(name, command, false);
+    }
+
+    /** Runs a command with the console attached (7-Zip progress, git credential prompts). */
+    private void exec(String name, List<String> command, boolean evenInDryRun) throws StepFailed {
+        String shown = String.join(" ", command.stream().map(WorkspaceSetup::quote).map(WorkspaceSetup::maskUrl).toList());
+        if (o.dryRun() && !evenInDryRun) {
+            steps.add(new Step(name, DRY_RUN, shown, 0, 0, ""));
+            log.accept("[dry-run] " + shown);
+            return;
+        }
+        log.accept("[info] " + name + ": " + shown);
+        long start = System.currentTimeMillis();
+        int code;
+        try {
+            Process p = new ProcessBuilder(command).redirectInput(ProcessBuilder.Redirect.INHERIT)
+                    .redirectOutput(evenInDryRun ? ProcessBuilder.Redirect.DISCARD : ProcessBuilder.Redirect.INHERIT) // tool checks: quiet
+                    .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            code = p.waitFor();
+        } catch (IOException e) {
+            fail(name, shown, "cannot start " + command.get(0) + ": " + e.getMessage());
+            return;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            fail(name, shown, "interrupted");
+            return;
+        }
+        // 7-Zip: 1 is a warning (e.g. a locked file skipped) and still counts as a failure here.
+        if (code != 0) {
+            steps.add(new Step(name, FAILED, shown, code, System.currentTimeMillis() - start, "exit code " + code));
+            throw new StepFailed(name + " failed (exit code " + code + "): " + shown);
+        }
+        steps.add(new Step(name, DONE, shown, 0, System.currentTimeMillis() - start, ""));
+    }
+
+    private void fail(String name, String command, String detail) throws StepFailed {
+        steps.add(new Step(name, FAILED, command, -1, 0, detail));
+        throw new StepFailed(name + ": " + detail);
+    }
+
+    private static String quote(String s) {
+        return s.isEmpty() || s.contains(" ") ? "\"" + s + "\"" : s;
+    }
+
+    /** {@code https://user:token@host/x.git} -> {@code https://***@host/x.git}, so no credential is printed or saved. */
+    public static String maskUrl(String s) {
+        return s.replaceAll("(?<=://)[^/@\\s\"]+@", "***@");
+    }
+
+    static void delete(Path dir) throws IOException {
+        if (!Files.exists(dir)) return;
+        try (Stream<Path> s = Files.walk(dir)) {
+            for (Path p : s.sorted(Comparator.reverseOrder()).toList()) {
+                try {
+                    Files.delete(p);
+                } catch (java.nio.file.AccessDeniedException e) { // read-only file (attribute kept from the zip)
+                    Files.setAttribute(p, "dos:readonly", false);
+                    Files.delete(p);
+                } catch (DirectoryNotEmptyException e) {
+                    throw new IOException("cannot delete " + p, e);
+                }
+            }
+        }
+    }
+}

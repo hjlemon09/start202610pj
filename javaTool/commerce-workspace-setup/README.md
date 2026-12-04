@@ -1,0 +1,130 @@
+# commerce-workspace-setup
+
+SAP Commerce 작업 폴더를 같은 방법으로 만들어 주는 도구입니다. 여러 사람이 같은 순서·같은 결과로 폴더를 준비할 수 있게 합니다.
+
+1. **본체 zip**의 `hybris/bin`을 7-Zip으로 풀어 `<root>/bin`을 만듭니다.
+2. **확장 모듈 zip**(여러 개 가능)마다 `hybris/bin/modules` 아래의 모든 파일·폴더를 `<root>/bin/modules`에 병합합니다. 이미 있는 파일은 덮어쓰고 `overwritten-files.csv`에 남깁니다.
+3. **리포지토리**의 지정 브랜치를 `<root>`에 가져옵니다. 1, 2에서 폴더가 이미 차 있어서 `git clone` 대신 아래 순서로 합니다.
+   `git init` → `git remote add origin <url>` → `git fetch origin <branch>` → `git checkout -B <branch> --track origin/<branch>`
+
+결과 예:
+
+```text
+<root>/
+├── .git/                 3. 리포지토리
+├── bin/                  1. 본체 zip의 hybris/bin
+│   ├── platform/
+│   ├── modules/          1. 본체의 modules + 2. 확장 모듈 zip들의 modules
+│   └── custom/           3. 리포지토리 (리포지토리에 bin/custom 이 있는 경우)
+└── config/               3. 리포지토리 (리포지토리에 config 가 있는 경우)
+```
+
+> 리포지토리는 `<root>` 바로 아래에 그대로 놓입니다. 리포지토리 최상위가 `bin/`, `config/`가 아니라 `hybris/`나 `core-customize/` 같은 폴더로 시작하면, 그 폴더째로 `<root>` 아래에 생깁니다.
+
+## build-diff-analyzer와 함께 쓰기
+
+빌드 전후 비교용 폴더(`base`, `after1`, `after2`, `after3`)를 이 도구로 같은 설정(`ROOT_DIR`만 바꿔서)으로 만들고, 각 폴더에서 ant 명령을 실행한 뒤 [build-diff-analyzer](../build-diff-analyzer/README.md)로 비교합니다.
+
+## 실행
+
+### 1. 소스 안의 설정값으로 실행 (인자 없음, 이클립스 기본)
+
+`src/execute/Execute.java`의 EDIT HERE 블록을 고치고 `Run As > Java Application`으로 실행합니다. 인자를 하나라도 주면 EDIT HERE는 모두 무시됩니다.
+
+| 설정 | 내용 |
+|---|---|
+| `ROOT_DIR` | 0. 압축을 풀 폴더. 없으면 만듭니다. **비어 있어야 합니다**(`ALLOW_EXISTING_ROOT=false`일 때) |
+| `PLATFORM_ZIP` | 1. 본체 zip과 그 안의 bin 폴더를 이어서 씁니다. 예: `C:/download/CXCOMM201100P_0-70005693.ZIP/hybris/bin` |
+| `MODULE_ZIPS` | 2. 확장 모듈 zip과 그 안의 bin 폴더(여러 개). 예: `C:/download/CXCOMINTPK_xxx.ZIP/hybris/bin`. 이 bin 아래의 `modules`가 병합됩니다. 순서대로 병합하므로 같은 파일은 뒤의 zip이 이깁니다 |
+| `GIT_URL`, `GIT_BRANCH` | 3. 리포지토리 주소와 브랜치. `GIT_URL=""`이면 git 단계를 건너뜁니다 |
+| `GIT_DEPTH` | `0`: 이력 전체. `1` 이상: 최근 N개 커밋만 가져옴(빠름) |
+| `SEVEN_ZIP` | 7-Zip 실행 파일(기본 `C:/Program Files/7-Zip/7z.exe`) |
+| `GIT` | git 실행 파일(기본 `git`) |
+| `ALLOW_EXISTING_ROOT` | `true`이면 비어 있지 않은 root도 사용 |
+| `DRY_RUN` | `true`이면 설정을 확인하고 실행할 명령만 출력(아무것도 바꾸지 않음) |
+| `OUT_DIR` | 결과 상위 폴더(기본 `reports`) |
+
+zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip 안의 폴더입니다. `\`와 `/` 모두 쓸 수 있습니다.
+
+### 2. 명령행 인자로 실행
+
+```powershell
+.\run.cmd --root C:\work\base --platform-zip C:\download\CXCOMM.ZIP\hybris\bin --module-zip C:\download\CXCOMINTPK.ZIP\hybris\bin --git-url https://github.com/xxx/yyy.git --branch develop
+```
+
+| 인자 | 설정 |
+|---|---|
+| `--root <dir>` (필수) | `ROOT_DIR` |
+| `--platform-zip <zip>/hybris/bin` (필수) | `PLATFORM_ZIP` |
+| `--module-zip <zip>/hybris/bin` (여러 번) | `MODULE_ZIPS` |
+| `--git-url <url>`, `--branch <name>` | `GIT_URL`, `GIT_BRANCH` |
+| `--depth <n>` | `GIT_DEPTH` |
+| `--7zip <7z.exe>`, `--git <git>` | `SEVEN_ZIP`, `GIT` |
+| `--allow-existing-root`, `--dry-run` | `ALLOW_EXISTING_ROOT`, `DRY_RUN` |
+| `--out <dir>` | `OUT_DIR` |
+
+### 처음 쓸 때 권장
+
+1. `DRY_RUN=true`로 한 번 실행해서 경로와 명령을 확인합니다(7-Zip, git이 실행되는지도 확인).
+2. `DRY_RUN=false`로 실행합니다.
+
+### 리포지토리 인증
+
+- git의 인증 방식(Git Credential Manager, SSH 키 등)을 그대로 씁니다. 처음이면 로그인 창이 뜰 수 있습니다.
+- **URL에 비밀번호나 토큰을 넣지 마십시오.** 넣더라도 콘솔과 결과 파일에는 `https://***@...`로 가려서 남기지만, `<root>/.git/config`에는 그대로 저장됩니다.
+
+### 종료 코드
+
+| 코드 | 의미 |
+|---|---|
+| `0` | 정상(또는 dry run 완료) |
+| `1` | 도중 단계 실패(`steps.csv`), 또는 실행 오류 |
+| `2` | 설정/인자 오류: zip이 없음, root가 비어 있지 않음, root가 이미 git 리포지토리, URL과 브랜치 중 하나만 지정 등. 이때는 아무것도 바꾸지 않습니다 |
+
+### 실패했을 때
+
+실패한 단계에서 멈추고, 그때까지 만든 파일은 남깁니다(압축 해제용 임시 폴더 `<root>/.workspace-setup-staging` 포함). 원인을 고친 뒤 **root 폴더를 비우고** 다시 실행하십시오.
+
+자주 있는 원인:
+- `folder hybris/bin not found in ...`: zip 안의 폴더 경로가 다름. 7-Zip으로 zip을 열어 실제 경로를 확인
+- `git fetch` 실패: 브랜치 이름, 접근 권한, 네트워크
+- `git checkout` 실패(`would be overwritten by checkout`): 리포지토리의 파일이 zip에서 푼 파일과 같은 경로에 있음. 이 경우 리포지토리 쪽 파일이 덮어쓰지 않도록 git이 멈춘 것이므로, 어떤 파일인지 메시지를 보고 판단
+
+## 결과 파일
+
+실행마다 `reports/yyyyMMdd_HHmmss_고유값/` 폴더에 만듭니다. CSV는 UTF-8(BOM), CRLF, 모든 값에 따옴표를 붙입니다.
+
+| 파일 | 내용 |
+|---|---|
+| `steps.csv` | 실행한 단계마다 한 행: 단계, 상태(`DONE` / `FAILED` / `SKIPPED` / `DRY_RUN`), 종료 코드, 걸린 시간, 상세(옮긴 파일 수 등), 실행한 명령 |
+| `overwritten-files.csv` | modules 병합 중 이미 있던 파일을 덮어쓴 경우: 덮어쓴 확장 모듈 zip, root 기준 경로 |
+| `summary.csv` | root, zip들, 리포지토리(가림 처리), 브랜치, 옮긴 파일 수, 덮어쓴 파일 수, 걸린 시간, `complete` |
+
+## 동작 상세
+
+- zip은 `7z x <zip> -o<임시 폴더> <zip 안의 폴더> -y`로 root 안의 임시 폴더(`.workspace-setup-staging`)에 풀고, 같은 드라이브 안에서 옮깁니다(이름 바꾸기라서 빠름). 7-Zip 종료 코드가 0이 아니면(경고 포함) 실패로 봅니다.
+- 본체 bin은 `<root>/bin`이 없으면 폴더째 옮기고, 있으면(`ALLOW_EXISTING_ROOT`) 파일 단위로 병합합니다.
+- 확장 모듈은 `<zip 안의 폴더>/modules`만 풉니다. zip 안에 그 폴더가 없으면 실패입니다.
+- 임시 폴더는 성공하면 지웁니다.
+
+## 테스트
+
+```powershell
+.\test.cmd
+```
+
+임시 폴더에 zip과 git 리포지토리를 만들고, **실제 7-Zip과 git**으로 확인합니다: zip 경로 해석, URL 가림, 본체 bin만 풀기, 여러 확장 모듈의 modules 병합과 덮어쓴 파일 기록, 차 있는 root에 git 브랜치 체크아웃(얕은 이력), dry run, 설정 오류, modules가 없는 zip과 없는 브랜치의 실패 처리. 7-Zip이 기본 경로에 없으면 환경 변수 `SEVEN_ZIP`으로 지정합니다(없으면 7-Zip이 필요한 테스트는 건너뜀).
+
+## 소스 구조
+
+```text
+src/execute/
+└── Execute.java                 실행 클래스: EDIT HERE 설정, 인자 처리, 콘솔 요약
+src/com/sapcommerce/setup/
+├── WorkspaceSetup.java          단계 실행(7-Zip, 옮기기·병합, git)
+├── ZipSource.java               "<zip>/hybris/bin" 해석
+├── ReportWriter.java            결과 CSV 출력
+└── Csv.java                     CSV 쓰기
+test/com/sapcommerce/setup/
+└── WorkspaceSetupTest.java      JUnit 없이 실행하는 테스트
+```

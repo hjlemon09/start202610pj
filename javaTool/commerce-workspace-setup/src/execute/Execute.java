@@ -1,0 +1,130 @@
+package execute;
+
+import com.sapcommerce.setup.WorkspaceSetup;
+import com.sapcommerce.setup.ZipSource;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Run class of commerce-workspace-setup.
+ * <p>
+ * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
+ * With any argument they are all ignored:
+ * <pre>Execute --root &lt;dir&gt; --platform-zip &lt;zip&gt;/hybris/bin [--module-zip &lt;zip&gt;/hybris/bin ...]
+ *         [--git-url &lt;url&gt; --branch &lt;name&gt;] [--depth &lt;n&gt;] [--7zip &lt;7z.exe&gt;] [--git &lt;git&gt;]
+ *         [--allow-existing-root] [--dry-run] [--out &lt;reports dir&gt;]</pre>
+ * Relative paths are relative to the working directory (in Eclipse: this project's folder).
+ */
+public final class Execute {
+    // ===================== EDIT HERE: settings used when no program arguments are given =====================
+    static final String ROOT_DIR = "C:/work/base";                    // 0. 압축을 풀 폴더(root). 없으면 만듦.
+                                                                      //   결과: <root>/bin, <root>/bin/modules, git 소스
+    static final String PLATFORM_ZIP =                                // 1. 본체 zip과 그 안의 bin 폴더(<zip 경로>/hybris/bin)
+            "C:/download/CXCOMM201100P_0-70005693.ZIP/hybris/bin";
+    static final String[] MODULE_ZIPS = {                             // 2. 확장 모듈 zip과 그 안의 bin 폴더. 여러 개 가능.
+            // "C:/download/CXCOMINTPK_xxx.ZIP/hybris/bin",           //   각 zip의 <bin>/modules 를 <root>/bin/modules 에 병합
+    };
+    static final String GIT_URL = "https://github.com/xxx/yyy.git";   // 3. 리포지토리 주소. "" 이면 git 단계 생략
+    static final String GIT_BRANCH = "develop";                       //    가져올 브랜치
+    static final int GIT_DEPTH = 0;                                   // 0: 이력 전체. 1 이상: 최근 N개 커밋만(빠름)
+    static final String SEVEN_ZIP = "C:/Program Files/7-Zip/7z.exe";  // 7-Zip 실행 파일
+    static final String GIT = "git";                                  // git 실행 파일
+    static final boolean ALLOW_EXISTING_ROOT = false;                 // false: root가 없거나 비어 있어야 실행
+    static final boolean DRY_RUN = false;                             // true: 설정 확인과 실행할 명령 출력만
+    static final String OUT_DIR = "reports";                          // 결과 상위 폴더. 실행마다 yyyyMMdd_HHmmss_고유값 폴더를 만듦
+    // ===================== end of EDIT HERE =====================
+
+    private Execute() {
+    }
+
+    public static void main(String[] args) {
+        try {
+            System.exit(run(args));
+        } catch (IllegalArgumentException e) {
+            System.err.println("[ERROR] " + e.getMessage());
+            usage();
+            System.exit(2);
+        } catch (Exception e) {
+            System.err.println("[ERROR] " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    static int run(String[] args) throws Exception {
+        WorkspaceSetup.Options options;
+        if (args.length == 0) {
+            List<ZipSource> modules = new ArrayList<>();
+            for (String m : MODULE_ZIPS) modules.add(ZipSource.parse(m));
+            options = new WorkspaceSetup.Options(Path.of(ROOT_DIR), ZipSource.parse(PLATFORM_ZIP), modules, GIT_URL, GIT_BRANCH,
+                    GIT_DEPTH, SEVEN_ZIP, GIT, ALLOW_EXISTING_ROOT, DRY_RUN, Path.of(OUT_DIR));
+            System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
+        } else {
+            Path root = null, out = Path.of("reports");
+            ZipSource platform = null;
+            List<ZipSource> modules = new ArrayList<>();
+            String url = "", branch = "", sevenZip = "C:/Program Files/7-Zip/7z.exe", git = "git";
+            int depth = 0;
+            boolean existing = false, dry = false;
+            for (int i = 0; i < args.length; i++) {
+                switch (args[i]) {
+                    case "--root" -> root = Path.of(value(args, ++i, "--root"));
+                    case "--platform-zip" -> platform = ZipSource.parse(value(args, ++i, "--platform-zip"));
+                    case "--module-zip" -> modules.add(ZipSource.parse(value(args, ++i, "--module-zip")));
+                    case "--git-url" -> url = value(args, ++i, "--git-url");
+                    case "--branch" -> branch = value(args, ++i, "--branch");
+                    case "--depth" -> {
+                        String v = value(args, ++i, "--depth");
+                        try {
+                            depth = Integer.parseInt(v);
+                        } catch (NumberFormatException e) {
+                            throw new IllegalArgumentException("--depth needs a number: " + v);
+                        }
+                    }
+                    case "--7zip" -> sevenZip = value(args, ++i, "--7zip");
+                    case "--git" -> git = value(args, ++i, "--git");
+                    case "--allow-existing-root" -> existing = true;
+                    case "--dry-run" -> dry = true;
+                    case "--out" -> out = Path.of(value(args, ++i, "--out"));
+                    case "-h", "--help" -> {
+                        usage();
+                        return 0;
+                    }
+                    default -> throw new IllegalArgumentException("Unknown argument: " + args[i]);
+                }
+            }
+            if (root == null || platform == null) throw new IllegalArgumentException("--root and --platform-zip are required");
+            options = new WorkspaceSetup.Options(root, platform, modules, url, branch, depth, sevenZip, git, existing, dry, out);
+        }
+        System.err.println("[info]   root=" + options.root() + ", platform-zip=" + options.platformZip() + ", module-zips="
+                + options.moduleZips() + ", git=" + WorkspaceSetup.maskUrl(options.gitUrl()) + " " + options.gitBranch()
+                + (options.dryRun() ? ", DRY RUN" : ""));
+
+        WorkspaceSetup.Result r = WorkspaceSetup.run(options, System.err::println);
+        for (WorkspaceSetup.Step s : r.steps())
+            System.out.println("[" + s.status() + "] " + s.name() + (s.detail().isEmpty() ? "" : " : " + s.detail()));
+        if (!r.overwrites().isEmpty())
+            System.out.println("files replaced while merging modules: " + r.overwrites().size() + " (overwritten-files.csv)");
+        System.out.println("report: " + r.reportDir());
+        if (!r.ok()) {
+            System.out.println("[WARN] Setup stopped at a failed step; see steps.csv. Empty the root folder (or set"
+                    + " ALLOW_EXISTING_ROOT) before running again.");
+            return 1;
+        }
+        System.out.println(options.dryRun() ? "dry run: nothing changed" : "ready: " + options.root());
+        return 0;
+    }
+
+    private static String value(String[] args, int i, String option) {
+        if (i >= args.length || args[i].startsWith("--")) throw new IllegalArgumentException(option + " needs a value");
+        return args[i];
+    }
+
+    private static void usage() {
+        System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
+        System.err.println("       run.cmd --root <dir> --platform-zip <zip>/hybris/bin [--module-zip <zip>/hybris/bin]..."
+                + " [--git-url <url> --branch <name>] [--depth <n>] [--7zip <7z.exe>] [--git <git>]"
+                + " [--allow-existing-root] [--dry-run] [--out <reports dir>]");
+    }
+}
