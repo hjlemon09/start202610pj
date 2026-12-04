@@ -7,7 +7,7 @@ set "EXECUTE_LOG_DIRECTORY=C:\hybris_logs"
 rem Hybris root directory; \bin\platform is appended automatically.
 set "EXECUTE_HYBRIS_ROOT=C:\hybris"
 rem Command to run after setantenv.bat; do not add CALL here.
-set "EXECUTE_COMMAND=ant reinstall addons -Dtarget.storefront=mstorefront"
+set "EXECUTE_COMMAND=ant reinstall_addons -Dtarget.storefront=mstorefront"
 rem Examples: set "EXECUTE_COMMAND=ant clean all"
 rem           set "EXECUTE_COMMAND=ant initialize"
 rem CMD quoting/escaping rules apply inside the SET assignment.
