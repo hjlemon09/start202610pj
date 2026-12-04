@@ -116,7 +116,9 @@ static final String OUT_DIR = "reports";
 
 ### `extension-groups.csv`
 
-**extension별로** 그룹마다 몇 개가 있고 어떤 이름인지 보는 표입니다. (extension, 그룹) 한 쌍당 한 행이고, 그 extension의 파일이 하나라도 들어 있는 그룹만 나옵니다. extension은 대상 순서(지정 순서, 전체일 때는 resource-files.csv에 나온 순서), 그 안의 그룹은 `name-groups.csv`와 같은 트리 순서입니다. 그룹 자체는 전체 기준(`MIN_GROUP_SIZE` 이상)으로 정한 것이라, 한 extension에서는 1개뿐인 그룹도 나옵니다.
+**extension별로** 그룹마다 몇 개가 있고 어떤 파일인지 보는 표입니다. **파일 경로 하나당 한 행**(extension × 그룹 × 파일)입니다. 한 파일은 자기가 속한 그룹(레벨 1, 2, 3 …)마다 한 번씩 나옵니다. 그 extension의 파일이 하나라도 들어 있는 그룹만 나옵니다.
+
+순서는 extension(대상 순서: 지정 순서, 전체일 때는 resource-files.csv에 나온 순서) → 그룹(`name-groups.csv`와 같은 트리 순서) → 파일(`relative_path` 순)입니다. 그룹 자체는 전체 기준(`MIN_GROUP_SIZE` 이상)으로 정한 것이라, 한 extension에서는 1개뿐인 그룹도 나옵니다. 개수 열은 그룹 단위 값이라 같은 그룹의 행에는 같은 값이 반복됩니다.
 
 | 열 | 내용 |
 |---|---|
@@ -126,10 +128,11 @@ static final String OUT_DIR = "reports";
 | `class_name_count` | 그중 서로 다른 클래스 이름 수 |
 | `group_file_count` | 그룹 전체(모든 대상 extension)의 파일 수 |
 | `extension_share_percent` | `file_count` / `group_file_count` × 100 (소수 첫째 자리) |
-| `class_names` | 이 extension에서 그룹에 속한 클래스 이름 전부(이름순, `;` 구분) |
-| `relative_paths` | 그 파일들의 extension 폴더 기준 경로 전부(경로순, `;` 구분) |
+| `class_name` | 이 행의 파일의 클래스 이름 |
+| `relative_path` | 이 행의 파일의 extension 폴더 기준 경로 |
+| `file_path` | 이 행의 파일의 절대 경로(resource-files.csv 값 그대로) |
 
-엑셀에서 `extension` 열로 필터하면 그 extension의 그룹 트리와 이름 목록을 볼 수 있습니다.
+엑셀에서 `extension`과 `group_id`(또는 `suffix`) 열로 필터하면 그 extension의 그룹에 속한 파일 목록을 볼 수 있습니다. 그룹마다 한 번씩만 보려면 `level`로 한 레벨만 거르거나, 그룹 단위 요약은 `name-groups.csv`를 씁니다.
 
 ### `java-files.csv`
 
@@ -160,7 +163,7 @@ static final String OUT_DIR = "reports";
 - 최신 결과 폴더 선택, 대상 상태(`FOUND`/`NO_JAVA_FILES`/`NOT_IN_REPORT`)
 - 제외 폴더(대소문자 무시)
 - 재귀 그룹과 `group_id`, 정렬, `MIN_GROUP_SIZE` 1/2
-- `extension-groups.csv`의 extension별 그룹 행, 개수, 비율, 이름·경로 목록
+- `extension-groups.csv`의 1파일 1행(extension·그룹·파일 순서), 개수, 비율, 파일 경로
 - `java-files.csv`의 가장 깊은 그룹과 레벨별 접미사, CSV 형식
 - 원본 `scan_complete=false`, 리포트 없음, 잘못된 설정
 

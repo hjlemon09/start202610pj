@@ -76,19 +76,27 @@ public final class NamePatternAnalyzerTest {
                 + "\"CartFacade;DefaultCartFacade;DefaultProductFacade;Facade;ProductFacade\""), "top group row");
 
         List<Map<String, String>> perExt = Csv.read(r.reportDir().resolve("extension-groups.csv"), "extension", "group_id",
-                "file_count", "class_names", "relative_paths");
-        check(perExt.stream().map(m -> m.get("extension") + ":" + m.get("group_id") + ":" + m.get("file_count")).toList()
-                .equals(List.of("shop:1:5", "shop:1.1:2", "shop:1.1.1:1", "shop:1.2:2", "shop:2:2", "shop:2.1:2",
-                        "core:1:1", "core:1.1:1", "core:1.1.1:1")),
-                "rows per extension and group (only groups the extension has files in): " + perExt);
-        Map<String, String> shopFacade = perExt.get(0);
-        check(shopFacade.get("class_names").equals("CartFacade;DefaultCartFacade;DefaultProductFacade;Facade;ProductFacade")
-                && shopFacade.get("group_file_count").equals("6") && shopFacade.get("extension_share_percent").equals("83.3")
-                && shopFacade.get("extension_relative_dir").equals("bin/custom/shop")
-                && shopFacade.get("relative_paths").startsWith("src/com/x/CartFacade.java;src/com/x/DefaultCartFacade.java"),
-                "extension group row: " + shopFacade);
-        check(perExt.get(8).get("tree").equals("        DefaultProductFacade") && perExt.get(8).get("class_names")
-                .equals("DefaultProductFacade"), "core deepest row");
+                "file_count", "class_name", "relative_path", "file_path");
+        List<String> keys = perExt.stream().map(m -> m.get("extension") + ":" + m.get("group_id") + ":" + m.get("class_name"))
+                .toList();
+        check(keys.equals(List.of(
+                "shop:1:CartFacade", "shop:1:DefaultCartFacade", "shop:1:DefaultProductFacade", "shop:1:Facade",
+                "shop:1:ProductFacade",
+                "shop:1.1:DefaultProductFacade", "shop:1.1:ProductFacade", "shop:1.1.1:DefaultProductFacade",
+                "shop:1.2:CartFacade", "shop:1.2:DefaultCartFacade",
+                "shop:2:DefaultProductService", "shop:2:ProductService", "shop:2.1:DefaultProductService",
+                "shop:2.1:ProductService",
+                "core:1:DefaultProductFacade", "core:1.1:DefaultProductFacade", "core:1.1.1:DefaultProductFacade")),
+                "one row per extension, group and file (tree order, files by path): " + keys);
+        Map<String, String> first = perExt.get(0);
+        check(first.get("file_count").equals("5") && first.get("class_name_count").equals("5")
+                && first.get("group_file_count").equals("6") && first.get("extension_share_percent").equals("83.3")
+                && first.get("extension_relative_dir").equals("bin/custom/shop")
+                && first.get("relative_path").equals("src/com/x/CartFacade.java")
+                && first.get("file_path").equals("C:/hybris/bin/custom/shop/src/com/x/CartFacade.java"),
+                "extension group row: " + first);
+        check(perExt.get(16).get("tree").equals("        DefaultProductFacade")
+                && perExt.get(16).get("file_count").equals("1"), "core deepest row");
 
         List<Map<String, String>> files = Csv.read(r.reportDir().resolve("java-files.csv"), "class_name", "suffix_level_3");
         Map<String, Map<String, String>> byPath = files.stream().collect(Collectors.toMap(m -> m.get("relative_path"), m -> m));

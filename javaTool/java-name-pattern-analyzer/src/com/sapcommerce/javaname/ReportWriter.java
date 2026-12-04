@@ -53,28 +53,28 @@ public final class ReportWriter {
     }
 
     /**
-     * One row per (extension, group) where the extension has files in the group: the groups of name-groups.csv, counted
-     * and listed per extension. Extensions in targets order, groups in tree order.
+     * One row per (extension, group, file): every file of the extension in every group it belongs to, with the group's
+     * counts for that extension repeated on each row. Extensions in targets order, groups in tree order, files by path.
      */
     private static void extensionGroups(Path file, NamePatternAnalyzer.Result r) throws IOException {
         List<NamePatternAnalyzer.Group> groups = r.groupsInOrder();
         try (BufferedWriter out = Csv.writer(file)) {
             Csv.row(out, "extension", "extension_relative_dir", "group_id", "parent_group_id", "level", "tree", "suffix",
-                    "file_count", "class_name_count", "group_file_count", "extension_share_percent", "class_names",
-                    "relative_paths");
+                    "file_count", "class_name_count", "group_file_count", "extension_share_percent", "class_name",
+                    "relative_path", "file_path");
             for (NamePatternAnalyzer.Target t : r.targets()) {
                 if (!"FOUND".equals(t.status())) continue;
                 for (NamePatternAnalyzer.Group g : groups) {
                     List<NamePatternAnalyzer.JavaFile> mine = g.files().stream()
-                            .filter(f -> f.extension().equals(t.name())).toList();
+                            .filter(f -> f.extension().equals(t.name()))
+                            .sorted(java.util.Comparator.comparing(NamePatternAnalyzer.JavaFile::relativePath)).toList();
                     if (mine.isEmpty()) continue;
-                    java.util.Set<String> names = new java.util.TreeSet<>();
-                    for (NamePatternAnalyzer.JavaFile f : mine) names.add(f.className());
-                    Csv.row(out, t.name(), mine.get(0).extensionRelativeDir(), g.id(),
-                            g.parent() == null ? "" : g.parent().id(), g.level(), "    ".repeat(g.level() - 1) + g.suffix(),
-                            g.suffix(), mine.size(), names.size(), g.fileCount(),
-                            Math.round(mine.size() * 1000.0 / g.fileCount()) / 10.0, String.join(";", names),
-                            String.join(";", mine.stream().map(NamePatternAnalyzer.JavaFile::relativePath).sorted().toList()));
+                    long names = mine.stream().map(NamePatternAnalyzer.JavaFile::className).distinct().count();
+                    double share = Math.round(mine.size() * 1000.0 / g.fileCount()) / 10.0;
+                    for (NamePatternAnalyzer.JavaFile f : mine)
+                        Csv.row(out, t.name(), f.extensionRelativeDir(), g.id(), g.parent() == null ? "" : g.parent().id(),
+                                g.level(), "    ".repeat(g.level() - 1) + g.suffix(), g.suffix(), mine.size(), names,
+                                g.fileCount(), share, f.className(), f.relativePath(), f.filePath());
                 }
             }
         }
