@@ -14,7 +14,8 @@ import java.util.List;
  * With any argument they are all ignored:
  * <pre>Execute --root &lt;dir&gt; --platform-zip &lt;zip&gt;/hybris/bin [--module-zip &lt;zip&gt;/hybris/bin ...]
  *         [--git-url &lt;url&gt; --branch &lt;name&gt;] [--depth &lt;n&gt;] [--7zip &lt;7z.exe&gt;] [--git &lt;git&gt;]
- *         [--allow-existing-root] [--dry-run] [--out &lt;reports dir&gt;]</pre>
+ *         [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3]
+ *         [--out &lt;reports dir&gt;]</pre>
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
 public final class Execute {
@@ -33,6 +34,9 @@ public final class Execute {
     static final String GIT = "git";                                  // git 실행 파일
     static final boolean ALLOW_EXISTING_ROOT = false;                 // false: root가 없거나 비어 있어야 실행
     static final boolean DRY_RUN = false;                             // true: 설정 확인과 실행할 명령 출력만
+    static final String EXTRACTED_ROOT_ACTION = "";                  // root에 bin/platform, bin/modules가 있고 bin/custom이 없을 때.
+                                                                      //   "": 콘솔에서 물어봄. "1": root 안을 모두 지우고 처음부터,
+                                                                      //   "2": 압축 해제는 두고 git 단계만, "3": 종료
     static final String OUT_DIR = "reports";                          // 결과 상위 폴더. 실행마다 yyyyMMdd_HHmmss_고유값 폴더를 만듦
     // ===================== end of EDIT HERE =====================
 
@@ -58,7 +62,7 @@ public final class Execute {
             List<ZipSource> modules = new ArrayList<>();
             for (String m : MODULE_ZIPS) modules.add(ZipSource.parse(m));
             options = new WorkspaceSetup.Options(Path.of(ROOT_DIR), ZipSource.parse(PLATFORM_ZIP), modules, GIT_URL, GIT_BRANCH,
-                    GIT_DEPTH, SEVEN_ZIP, GIT, ALLOW_EXISTING_ROOT, DRY_RUN, Path.of(OUT_DIR));
+                    GIT_DEPTH, SEVEN_ZIP, GIT, ALLOW_EXISTING_ROOT, DRY_RUN, Path.of(OUT_DIR), choice(EXTRACTED_ROOT_ACTION));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path root = null, out = Path.of("reports");
@@ -67,6 +71,7 @@ public final class Execute {
             String url = "", branch = "", sevenZip = "C:/Program Files/7-Zip/7z.exe", git = "git";
             int depth = 0;
             boolean existing = false, dry = false;
+            WorkspaceSetup.Choice action = null;
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
                     case "--root" -> root = Path.of(value(args, ++i, "--root"));
@@ -86,6 +91,7 @@ public final class Execute {
                     case "--git" -> git = value(args, ++i, "--git");
                     case "--allow-existing-root" -> existing = true;
                     case "--dry-run" -> dry = true;
+                    case "--extracted-root" -> action = choice(value(args, ++i, "--extracted-root"));
                     case "--out" -> out = Path.of(value(args, ++i, "--out"));
                     case "-h", "--help" -> {
                         usage();
@@ -95,7 +101,8 @@ public final class Execute {
                 }
             }
             if (root == null || platform == null) throw new IllegalArgumentException("--root and --platform-zip are required");
-            options = new WorkspaceSetup.Options(root, platform, modules, url, branch, depth, sevenZip, git, existing, dry, out);
+            options = new WorkspaceSetup.Options(root, platform, modules, url, branch, depth, sevenZip, git, existing, dry, out,
+                    action);
         }
         System.err.println("[info]   root=" + options.root() + ", platform-zip=" + options.platformZip() + ", module-zips="
                 + options.moduleZips() + ", git=" + WorkspaceSetup.maskUrl(options.gitUrl()) + " " + options.gitBranch()
@@ -107,13 +114,25 @@ public final class Execute {
         if (!r.overwrites().isEmpty())
             System.out.println("files replaced while merging modules: " + r.overwrites().size() + " (overwritten-files.csv)");
         System.out.println("report: " + r.reportDir());
+        if (r.cancelled()) {
+            System.out.println("quit: nothing changed");
+            return 3;
+        }
         if (!r.ok()) {
-            System.out.println("[WARN] Setup stopped at a failed step; see steps.csv. Empty the root folder (or set"
-                    + " ALLOW_EXISTING_ROOT) before running again.");
+            System.out.println("[WARN] Setup stopped at a failed step; see steps.csv. Run again after fixing the cause: if the"
+                    + " zips were extracted, you can choose to start over or to continue with the git step.");
             return 1;
         }
         System.out.println(options.dryRun() ? "dry run: nothing changed" : "ready: " + options.root());
         return 0;
+    }
+
+    /** "" or null: ask on the console; otherwise 1, 2, 3 (or RESTART, RESUME_GIT, EXIT). */
+    private static WorkspaceSetup.Choice choice(String s) {
+        if (s == null || s.isBlank()) return null;
+        WorkspaceSetup.Choice c = WorkspaceSetup.Choice.parse(s);
+        if (c == null) throw new IllegalArgumentException("extracted root action must be 1, 2 or 3: " + s);
+        return c;
     }
 
     private static String value(String[] args, int i, String option) {
@@ -125,6 +144,6 @@ public final class Execute {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd --root <dir> --platform-zip <zip>/hybris/bin [--module-zip <zip>/hybris/bin]..."
                 + " [--git-url <url> --branch <name>] [--depth <n>] [--7zip <7z.exe>] [--git <git>]"
-                + " [--allow-existing-root] [--dry-run] [--out <reports dir>]");
+                + " [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3] [--out <reports dir>]");
     }
 }

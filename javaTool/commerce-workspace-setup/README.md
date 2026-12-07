@@ -42,6 +42,7 @@ SAP Commerce 작업 폴더를 같은 방법으로 만들어 주는 도구입니�
 | `GIT` | git 실행 파일(기본 `git`) |
 | `ALLOW_EXISTING_ROOT` | `true`이면 비어 있지 않은 root도 사용 |
 | `DRY_RUN` | `true`이면 설정을 확인하고 실행할 명령만 출력(아무것도 바꾸지 않음) |
+| `EXTRACTED_ROOT_ACTION` | root가 "압축은 풀렸는데 git 단계가 안 된 상태"일 때의 동작. `""`: 콘솔에서 물어봄(기본), `"1"` / `"2"` / `"3"`: 묻지 않고 그 선택지로 진행. 아래 참고 |
 | `OUT_DIR` | 결과 상위 폴더(기본 `reports`) |
 
 zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip 안의 폴더입니다. `\`와 `/` 모두 쓸 수 있습니다.
@@ -61,6 +62,7 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 | `--depth <n>` | `GIT_DEPTH` |
 | `--7zip <7z.exe>`, `--git <git>` | `SEVEN_ZIP`, `GIT` |
 | `--allow-existing-root`, `--dry-run` | `ALLOW_EXISTING_ROOT`, `DRY_RUN` |
+| `--extracted-root 1|2|3` | `EXTRACTED_ROOT_ACTION` |
 | `--out <dir>` | `OUT_DIR` |
 
 ### 처음 쓸 때 권장
@@ -73,6 +75,31 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 - git의 인증 방식(Git Credential Manager, SSH 키 등)을 그대로 씁니다. 처음이면 로그인 창이 뜰 수 있습니다.
 - **URL에 비밀번호나 토큰을 넣지 마십시오.** 넣더라도 콘솔과 결과 파일에는 `https://***@...`로 가려서 남기지만, `<root>/.git/config`에는 그대로 저장됩니다.
 
+### 압축은 풀렸는데 git 단계가 안 된 root
+
+지정한 root에 **`bin/platform`과 `bin/modules`가 있고 `bin/custom`이 없으면**, 이전 실행에서 압축 해제까지만 되고 git 단계가 안 됐거나 실패한 것으로 보고 경고를 표시한 뒤 묻습니다.
+
+```text
+[WARN] The root already has bin/platform and bin/modules, but no bin/custom:
+[WARN]   C:\work\base
+[WARN] The zips seem to be extracted already, and the git step was not done (or failed).
+  1) Delete everything in the root and start over
+  2) Keep the extracted files and continue with the git step (clone)
+  3) Quit
+Choose 1, 2 or 3:
+```
+
+| 선택 | 동작 |
+|---|---|
+| `1` | root 안의 **모든 파일·폴더를 지우고**(root 폴더 자체는 남김) 처음부터 다시 실행. 지우기 전에 7-Zip·git이 실행되는지 먼저 확인합니다 |
+| `2` | 압축 해제한 파일은 그대로 두고 **git 단계만** 실행. 이전 실행이 남긴 `.git`(git 단계 도중 실패한 것)과 임시 폴더는 지우고 다시 만듭니다. 리포지토리를 지정하지 않았으면 설정 오류 |
+| `3` | 아무것도 바꾸지 않고 종료(종료 코드 `3`) |
+
+- 1, 2, 3이 아닌 값을 입력하면 다시 묻습니다(5번까지). 입력이 없으면(입력 끝) `3`으로 봅니다.
+- 여러 대에서 같은 설정으로 돌리는 등 묻지 않게 하려면 `EXTRACTED_ROOT_ACTION`(또는 `--extracted-root`)에 `1`, `2`, `3`을 지정합니다.
+- `DRY_RUN=true`이면 선택한 뒤 지울 것과 실행할 명령만 출력합니다.
+- 이 상태가 아닌 root(예: `bin/custom`까지 있는 root)는 지금처럼 "비어 있지 않음" 설정 오류입니다.
+
 ### 종료 코드
 
 | 코드 | 의미 |
@@ -80,10 +107,11 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 | `0` | 정상(또는 dry run 완료) |
 | `1` | 도중 단계 실패(`steps.csv`), 또는 실행 오류 |
 | `2` | 설정/인자 오류: zip이 없음, root가 비어 있지 않음, root가 이미 git 리포지토리, URL과 브랜치 중 하나만 지정 등. 이때는 아무것도 바꾸지 않습니다 |
+| `3` | 위의 선택에서 `3`(종료)을 고름. 아무것도 바꾸지 않습니다 |
 
 ### 실패했을 때
 
-실패한 단계에서 멈추고, 그때까지 만든 파일은 남깁니다(압축 해제용 임시 폴더 `<root>/.workspace-setup-staging` 포함). 원인을 고친 뒤 **root 폴더를 비우고** 다시 실행하십시오.
+실패한 단계에서 멈추고, 그때까지 만든 파일은 남깁니다(압축 해제용 임시 폴더 `<root>/.workspace-setup-staging` 포함). 원인을 고친 뒤 다시 실행하십시오. 압축 해제까지 된 상태라면 위의 선택지(1: 처음부터, 2: git 단계만)가 표시됩니다. 그 밖의 상태에서는 root 폴더를 비우고 실행하십시오.
 
 자주 있는 원인:
 - `folder hybris/bin not found in ...`: zip 안의 폴더 경로가 다름. 7-Zip으로 zip을 열어 실제 경로를 확인
@@ -98,7 +126,7 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 |---|---|
 | `steps.csv` | 실행한 단계마다 한 행: 단계, 상태(`DONE` / `FAILED` / `SKIPPED` / `DRY_RUN`), 종료 코드, 걸린 시간, 상세(옮긴 파일 수 등), 실행한 명령 |
 | `overwritten-files.csv` | modules 병합 중 이미 있던 파일을 덮어쓴 경우: 덮어쓴 확장 모듈 zip, root 기준 경로 |
-| `summary.csv` | root, zip들, 리포지토리(가림 처리), 브랜치, 옮긴 파일 수, 덮어쓴 파일 수, 걸린 시간, `complete` |
+| `summary.csv` | root, zip들, 리포지토리(가림 처리), 브랜치, 위 선택지에서 고른 값(`extracted_root_choice`), 옮긴 파일 수, 덮어쓴 파일 수, 걸린 시간, `complete` |
 
 ## 동작 상세
 
@@ -113,7 +141,7 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 .\test.cmd
 ```
 
-임시 폴더에 zip과 git 리포지토리를 만들고, **실제 7-Zip과 git**으로 확인합니다: zip 경로 해석, URL 가림, 본체 bin만 풀기, 여러 확장 모듈의 modules 병합과 덮어쓴 파일 기록, 차 있는 root에 git 브랜치 체크아웃(얕은 이력), dry run, 설정 오류, modules가 없는 zip과 없는 브랜치의 실패 처리. 7-Zip이 기본 경로에 없으면 환경 변수 `SEVEN_ZIP`으로 지정합니다(없으면 7-Zip이 필요한 테스트는 건너뜀).
+임시 폴더에 zip과 git 리포지토리를 만들고, **실제 7-Zip과 git**으로 확인합니다: zip 경로 해석, URL 가림, 본체 bin만 풀기, 여러 확장 모듈의 modules 병합과 덮어쓴 파일 기록, 차 있는 root에 git 브랜치 체크아웃(얕은 이력), dry run, 설정 오류, modules가 없는 zip과 없는 브랜치의 실패 처리, 압축은 풀렸는데 `bin/custom`이 없는 root의 선택지(1: 처음부터, 2: 반쯤 만든 `.git`을 지우고 git 단계만, 3: 종료, 잘못된 입력, 입력 없음, 설정으로 지정, dry run). 7-Zip이 기본 경로에 없으면 환경 변수 `SEVEN_ZIP`으로 지정합니다(없으면 7-Zip이 필요한 테스트는 건너뜀).
 
 ## 소스 구조
 

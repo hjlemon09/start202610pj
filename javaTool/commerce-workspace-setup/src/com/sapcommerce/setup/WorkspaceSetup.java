@@ -40,16 +40,68 @@ public final class WorkspaceSetup {
      * @param allowExistingRoot false: the root must be missing or empty
      * @param dryRun            only check the settings and print the commands
      * @param outRoot           reports folder
+     * @param extractedRoot     what to do when the root already has bin/platform and bin/modules but no bin/custom
+     *                          (zips extracted, git step not done): null asks on the console
      */
     public record Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
-            int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot) {
+            int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot,
+            Choice extractedRoot) {
         public Options {
             root = root.toAbsolutePath().normalize();
             moduleZips = List.copyOf(moduleZips);
             gitUrl = gitUrl == null ? "" : gitUrl.trim();
             gitBranch = gitBranch == null ? "" : gitBranch.trim();
         }
+
+        public Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
+                int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot) {
+            this(root, platformZip, moduleZips, gitUrl, gitBranch, gitDepth, sevenZip, git, allowExistingRoot, dryRun,
+                    outRoot, null);
+        }
     }
+
+    /** Answer for a root whose zips are extracted but which has no bin/custom (git step not done). */
+    public enum Choice {
+        /** 1: delete everything in the root and start over. */
+        RESTART,
+        /** 2: keep the extracted files and run only the git step. */
+        RESUME_GIT,
+        /** 3: stop without changing anything. */
+        EXIT;
+
+        /** "1"/"2"/"3" or the name (case-insensitive); null for anything else. */
+        public static Choice parse(String s) {
+            if (s == null) return null;
+            String v = s.trim().toUpperCase(java.util.Locale.ROOT);
+            return switch (v) {
+                case "1", "RESTART" -> RESTART;
+                case "2", "RESUME_GIT" -> RESUME_GIT;
+                case "3", "EXIT" -> EXIT;
+                default -> null;
+            };
+        }
+    }
+
+    /** Asks the user a question and returns the line typed, or null when there is no input (end of stream). */
+    public interface Prompt {
+        String ask(String question);
+    }
+
+    /** Reads answers from System.in (works in a command prompt and in the Eclipse console). */
+    public static final Prompt CONSOLE = new Prompt() {
+        private final java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in));
+
+        @Override
+        public String ask(String question) {
+            System.err.print(question);
+            System.err.flush();
+            try {
+                return in.readLine();
+            } catch (IOException e) {
+                return null;
+            }
+        }
+    };
 
     /** One step of the run. {@code command}: the command line run (credentials in URLs masked). */
     public record Step(String name, String status, String command, int exitCode, long millis, String detail) {
@@ -59,10 +111,16 @@ public final class WorkspaceSetup {
     public record Overwrite(String module, String relativePath) {
     }
 
+    /** {@code choice}: the answer for an extracted root without bin/custom, or null when the root was not like that. */
     public record Result(Options options, Path reportDir, List<Step> steps, List<Overwrite> overwrites, long movedFiles,
-            long elapsedMillis) {
+            long elapsedMillis, Choice choice) {
         public boolean ok() {
             return steps.stream().noneMatch(s -> s.status().equals(FAILED));
+        }
+
+        /** The user chose to quit (3). */
+        public boolean cancelled() {
+            return choice == Choice.EXIT;
         }
     }
 
@@ -85,23 +143,121 @@ public final class WorkspaceSetup {
     }
 
     public static Result run(Options o, Consumer<String> log) throws IOException {
-        validate(o);
+        return run(o, log, CONSOLE);
+    }
+
+    /**
+     * Runs the setup. When the root already has bin/platform and bin/modules but no bin/custom, the user is asked
+     * (through {@code prompt}, unless {@link Options#extractedRoot()} answers it) whether to start over, continue with
+     * the git step, or quit.
+     */
+    public static Result run(Options o, Consumer<String> log, Prompt prompt) throws IOException {
+        validateSettings(o);
         long start = System.currentTimeMillis();
         WorkspaceSetup s = new WorkspaceSetup(o, log);
+        Choice choice = null;
+        if (extractedWithoutCustom(o.root())) {
+            choice = o.extractedRoot() != null ? o.extractedRoot() : ask(o.root(), prompt, log);
+            if (choice == Choice.RESUME_GIT && o.gitUrl().isEmpty())
+                throw new IllegalArgumentException("cannot continue with the git step: no repository given");
+        }
+        if (choice == null) validateRoot(o);
         try {
-            s.all();
+            if (choice == null) {
+                s.tools();
+                s.all();
+            } else s.resume(choice);
         } catch (StepFailed e) {
             log.accept("[ERROR] " + e.getMessage());
         }
         Path reportDir = ReportWriter.createDirectory(o.outRoot());
         Result r = new Result(o, reportDir, List.copyOf(s.steps), List.copyOf(s.overwrites), s.moved,
-                System.currentTimeMillis() - start);
+                System.currentTimeMillis() - start, choice);
         ReportWriter.write(reportDir, r);
         return r;
     }
 
-    /** Setting errors found before anything is changed. */
-    static void validate(Options o) {
+    /** bin/platform and bin/modules exist, bin/custom does not: the zips were extracted but the git step was not done. */
+    static boolean extractedWithoutCustom(Path root) {
+        return Files.isDirectory(root.resolve("bin/platform")) && Files.isDirectory(root.resolve("bin/modules"))
+                && !Files.exists(root.resolve("bin/custom"));
+    }
+
+    private static Choice ask(Path root, Prompt prompt, Consumer<String> log) {
+        log.accept("[WARN] The root already has bin/platform and bin/modules, but no bin/custom:");
+        log.accept("[WARN]   " + root);
+        log.accept("[WARN] The zips seem to be extracted already, and the git step was not done (or failed).");
+        log.accept("  1) Delete everything in the root and start over");
+        log.accept("  2) Keep the extracted files and continue with the git step (clone)");
+        log.accept("  3) Quit");
+        for (int i = 0; i < 5; i++) {
+            String line = prompt.ask("Choose 1, 2 or 3: ");
+            if (line == null) {
+                log.accept("[info] no input: quit");
+                return Choice.EXIT;
+            }
+            Choice c = Choice.parse(line);
+            if (c != null) return c;
+            log.accept("[WARN] not 1, 2 or 3: " + line);
+        }
+        log.accept("[info] no valid answer: quit");
+        return Choice.EXIT;
+    }
+
+    /** Runs the answer for an extracted root without bin/custom. */
+    private void resume(Choice choice) throws StepFailed, IOException {
+        switch (choice) {
+            case EXIT -> steps.add(new Step("existing root", SKIPPED, "", 0, 0, "3: quit, nothing changed"));
+            case RESTART -> {
+                tools();
+                String command = "delete everything in " + o.root();
+                if (o.dryRun()) {
+                    steps.add(new Step("existing root", DRY_RUN, command, 0, 0, "1: start over"));
+                    log.accept("[dry-run] " + command);
+                } else {
+                    long start = System.currentTimeMillis();
+                    log.accept("[info] 1: " + command);
+                    int n = 0;
+                    try (Stream<Path> s = Files.list(o.root())) {
+                        for (Path p : s.toList()) {
+                            delete(p);
+                            n++;
+                        }
+                    } catch (IOException e) {
+                        fail("existing root", command, "delete failed: " + e);
+                    }
+                    steps.add(new Step("existing root", DONE, command, 0, System.currentTimeMillis() - start,
+                            "1: start over, " + n + " entries deleted"));
+                }
+                all();
+            }
+            case RESUME_GIT -> {
+                steps.add(new Step("existing root", DONE, "", 0, 0, "2: extracted files kept, git step only"));
+                tools();
+                Path staging = o.root().resolve(STAGING), dotGit = o.root().resolve(".git");
+                for (Path p : List.of(staging, dotGit)) { // left by the failed run: a half-made repository is set up again
+                    if (!Files.exists(p)) continue;
+                    String command = "delete " + p;
+                    if (o.dryRun()) {
+                        steps.add(new Step("clean up", DRY_RUN, command, 0, 0, ""));
+                        log.accept("[dry-run] " + command);
+                        continue;
+                    }
+                    log.accept("[info] " + command);
+                    try {
+                        delete(p);
+                    } catch (IOException e) {
+                        fail("clean up", command, "delete failed: " + e);
+                    }
+                    steps.add(new Step("clean up", DONE, command, 0, 0, ""));
+                }
+                gitSteps();
+            }
+        }
+    }
+
+    /** Setting errors found before anything is changed (except the root's contents, see validateRoot). */
+    static void validateSettings(Options o) {
         if (o.platformZip() == null) throw new IllegalArgumentException("platform zip is required");
         List<ZipSource> zips = new ArrayList<>(List.of(o.platformZip()));
         zips.addAll(o.moduleZips());
@@ -112,6 +268,10 @@ public final class WorkspaceSetup {
         if (o.gitDepth() < 0) throw new IllegalArgumentException("git depth must be 0 or more: " + o.gitDepth());
         if (Files.exists(o.root()) && !Files.isDirectory(o.root()))
             throw new IllegalArgumentException("root is not a folder: " + o.root());
+    }
+
+    /** The root must be missing or empty (unless allowed), and not a git repository yet. */
+    static void validateRoot(Options o) {
         if (!o.allowExistingRoot() && Files.isDirectory(o.root())) {
             try (Stream<Path> s = Files.list(o.root())) {
                 if (s.findAny().isPresent())
@@ -125,7 +285,6 @@ public final class WorkspaceSetup {
     }
 
     private void all() throws StepFailed, IOException {
-        tools();
         Path staging = o.root().resolve(STAGING);
         if (!o.dryRun()) {
             Files.createDirectories(o.root());
@@ -145,7 +304,11 @@ public final class WorkspaceSetup {
                     z.zip().getFileName().toString());
         }
         if (!o.dryRun()) delete(staging);
-        // (3) repository -> <root>
+        gitSteps();
+    }
+
+    /** (3) repository -> root. */
+    private void gitSteps() throws StepFailed {
         if (o.gitUrl().isEmpty()) {
             steps.add(new Step("git", SKIPPED, "", 0, 0, "no repository given"));
             return;

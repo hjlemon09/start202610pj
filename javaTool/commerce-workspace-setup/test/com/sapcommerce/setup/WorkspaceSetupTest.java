@@ -111,9 +111,71 @@ public final class WorkspaceSetupTest {
                 0, sevenZip, "git", false, false, t.resolve("reports")), s -> { });
         check(!r.ok() && r.steps().stream().anyMatch(s -> s.name().equals("git fetch") && s.status().equals(WorkspaceSetup.FAILED)),
                 "unknown branch: " + r.steps());
+        extractedRoot(t, platformZip, module1, url, sevenZip, bad, wrong);
         System.out.println("PASS: zip paths, URL masking, platform bin extraction, modules merged from several zips (replaced"
                 + " files listed), git init/fetch/checkout into the filled root (shallow), dry run, setting errors, failed"
-                + " steps. Fixtures: " + t);
+                + " steps, extracted root without bin/custom (start over / git only / quit). Fixtures: " + t);
+    }
+
+    /**
+     * Roots left by the failed runs above have bin/platform and bin/modules but no bin/custom: {@code bad} (modules zip
+     * failed, no .git) and {@code wrong} (git fetch failed, half-made .git).
+     */
+    private static void extractedRoot(Path t, Path platformZip, Path module1, String url, String sevenZip, Path bad, Path wrong)
+            throws Exception {
+        check(WorkspaceSetup.Choice.parse(" 2 ") == WorkspaceSetup.Choice.RESUME_GIT
+                && WorkspaceSetup.Choice.parse("restart") == WorkspaceSetup.Choice.RESTART
+                && WorkspaceSetup.Choice.parse("4") == null, "choice parse");
+        check(WorkspaceSetup.extractedWithoutCustom(bad) && WorkspaceSetup.extractedWithoutCustom(wrong)
+                && !WorkspaceSetup.extractedWithoutCustom(t.resolve("base")), "extracted root detected");
+
+        // 3: quit, nothing changed (after an invalid answer).
+        List<String> asked = new ArrayList<>();
+        WorkspaceSetup.Result r = WorkspaceSetup.run(options(bad, platformZip, List.of(), url, false, false, sevenZip, t), s -> { },
+                answers(asked, "x", "3"));
+        check(r.cancelled() && r.ok() && asked.size() == 2 && r.steps().size() == 1
+                && r.steps().get(0).status().equals(WorkspaceSetup.SKIPPED) && Files.exists(bad.resolve("bin/platform/build.xml")),
+                "quit: " + r.steps());
+        // No input (end of stream): quit.
+        r = WorkspaceSetup.run(options(bad, platformZip, List.of(), url, false, false, sevenZip, t), s -> { }, q -> null);
+        check(r.cancelled(), "no input quits");
+        // 2 without a repository: setting error.
+        expectArgumentError(() -> WorkspaceSetup.run(options(bad, platformZip, List.of(), "", false, false, sevenZip, t), s -> { },
+                answers(new ArrayList<>(), "2")), "git only without a repository");
+
+        // 2 in a dry run: nothing changed.
+        r = WorkspaceSetup.run(options(wrong, platformZip, List.of(), url, false, true, sevenZip, t), s -> { }, answers(asked, "2"));
+        check(r.ok() && Files.isDirectory(wrong.resolve(".git")) && !Files.exists(wrong.resolve("bin/custom"))
+                && r.steps().stream().anyMatch(s -> s.name().equals("clean up") && s.status().equals(WorkspaceSetup.DRY_RUN)),
+                "git only, dry run: " + r.steps());
+        // 2: the half-made .git is set up again, extracted files kept.
+        r = WorkspaceSetup.run(options(wrong, platformZip, List.of(), url, false, false, sevenZip, t), s -> { }, answers(asked, "2"));
+        check(r.ok() && r.choice() == WorkspaceSetup.Choice.RESUME_GIT && read(wrong.resolve("bin/custom/myext/a.txt")).equals("custom")
+                && read(wrong.resolve("bin/platform/build.xml")).equals("platform")
+                && gitOut(wrong, "rev-parse", "--abbrev-ref", "HEAD").equals("develop")
+                && r.steps().stream().noneMatch(s -> s.name().startsWith("extract")), "git only: " + r.steps());
+        check(read(r.reportDir().resolve("summary.csv")).contains("\"extracted_root_choice\",\"RESUME_GIT\""), "choice in summary");
+
+        // 1 (from the settings, no question): everything deleted and set up again.
+        write(bad.resolve("leftover.txt"), "x");
+        WorkspaceSetup.Options o = options(bad, platformZip, List.of(module1), url, false, false, sevenZip, t);
+        o = new WorkspaceSetup.Options(o.root(), o.platformZip(), o.moduleZips(), o.gitUrl(), o.gitBranch(), o.gitDepth(), o.sevenZip(),
+                o.git(), o.allowExistingRoot(), o.dryRun(), o.outRoot(), WorkspaceSetup.Choice.RESTART);
+        r = WorkspaceSetup.run(o, s -> { }, q -> {
+            throw new AssertionError("asked although the settings answer");
+        });
+        check(r.ok() && !Files.exists(bad.resolve("leftover.txt")) && read(bad.resolve("bin/modules/m2/sub/y.txt")).equals("module1-m2")
+                && read(bad.resolve("bin/custom/myext/a.txt")).equals("custom")
+                && r.steps().stream().anyMatch(s -> s.name().equals("existing root") && s.detail().startsWith("1: start over")),
+                "start over: " + r.steps());
+    }
+
+    private static WorkspaceSetup.Prompt answers(List<String> asked, String... lines) {
+        java.util.Iterator<String> it = List.of(lines).iterator();
+        return q -> {
+            asked.add(q);
+            return it.hasNext() ? it.next() : null;
+        };
     }
 
     private static WorkspaceSetup.Options options(Path root, Path platformZip, List<Path> modules, String url, boolean existing,
