@@ -29,6 +29,7 @@ public final class WorkspaceSetupTest {
         check(WorkspaceSetup.maskUrl("https://user:tok@github.com/a/b.git").equals("https://***@github.com/a/b.git")
                 && WorkspaceSetup.maskUrl("https://github.com/a/b.git").equals("https://github.com/a/b.git"), "mask URL");
 
+        tools();
         String sevenZip = System.getenv().getOrDefault("SEVEN_ZIP", "C:/Program Files/7-Zip/7z.exe");
         if (!Files.isRegularFile(Path.of(sevenZip))) {
             System.out.println("SKIP: 7-Zip not found at " + sevenZip + " (set SEVEN_ZIP); only zip path tests ran");
@@ -187,7 +188,29 @@ public final class WorkspaceSetupTest {
                 "start over: " + r.steps());
     }
 
-    private static final String PASSWORD = "p@ss+/=,x\"y $HOME 'q' %PATH% !a&b";
+    /** Executables: found on the PATH, by path, or in the candidate folders; otherwise a setting error that says what to set. */
+    private static void tools() throws Exception {
+        Path dir = Files.createTempDirectory("workspace-setup-tools");
+        Path fake = Files.writeString(dir.resolve("git.exe"), "");
+        List<String> logged = new ArrayList<>();
+        check(Tools.resolve(fake.toString(), List.of(), "GIT", logged::add).equals(fake.toString()) && logged.isEmpty(),
+                "existing path used as is");
+        check(Tools.resolve("no-such-tool-xyz", List.of(dir.resolve("none.exe").toString(), fake.toString()), "GIT", logged::add)
+                .equals(fake.toString()) && logged.size() == 1 && logged.get(0).contains("not found on the PATH; using"),
+                "candidate used: " + logged);
+        check(Tools.resolve("C:/no/such/git.exe", List.of(fake.toString()), "GIT", s -> { }).equals(fake.toString()),
+                "missing path, candidate used");
+        try {
+            Tools.resolve("no-such-tool-xyz", List.of(dir.resolve("none.exe").toString()), "GIT", s -> { });
+            throw new AssertionError("expected not found");
+        } catch (IllegalArgumentException e) {
+            check(e.getMessage().contains("Set GIT to the full path") && e.getMessage().contains("restart Eclipse"),
+                    "message: " + e.getMessage());
+        }
+        if (java.io.File.separatorChar == '\\') check(Tools.runnable("cmd") && !Tools.runnable("no-such-tool-xyz"), "PATH lookup");
+    }
+
+    private static final String PASSWORD ="p@ss+/=,x\"y $HOME 'q' %PATH% !a&b";
 
     /** Credential CSV reading, the helper answering git, and a run that uses it without saving it anywhere. */
     private static void credentials(Path t, Path platformZip, String url, String sevenZip) throws Exception {

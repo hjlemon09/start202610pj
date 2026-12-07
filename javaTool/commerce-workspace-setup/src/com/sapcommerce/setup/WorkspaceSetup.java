@@ -171,6 +171,7 @@ public final class WorkspaceSetup {
      */
     public static Result run(Options o, Consumer<String> log, Prompt prompt) throws IOException {
         validateSettings(o);
+        o = withTools(o, log);
         GitCredential credential = o.credential() == null ? null : GitCredential.read(o.credential()); // checked up front
         long start = System.currentTimeMillis();
         WorkspaceSetup s = new WorkspaceSetup(o, log, credential);
@@ -194,6 +195,14 @@ public final class WorkspaceSetup {
                 System.currentTimeMillis() - start, choice);
         ReportWriter.write(reportDir, r);
         return r;
+    }
+
+    /** The options with 7-Zip and git (git only with a repository) resolved to executables that can be found. */
+    static Options withTools(Options o, Consumer<String> log) {
+        String sevenZip = Tools.resolve(o.sevenZip(), Tools.sevenZipCandidates(), "SEVEN_ZIP", log);
+        String git = o.gitUrl().isEmpty() ? o.git() : Tools.resolve(o.git(), Tools.gitCandidates(), "GIT", log);
+        return new Options(o.root(), o.platformZip(), o.moduleZips(), o.gitUrl(), o.gitBranch(), o.gitDepth(), sevenZip, git,
+                o.allowExistingRoot(), o.dryRun(), o.outRoot(), o.extractedRoot(), o.credential());
     }
 
     /** bin/platform and bin/modules exist, bin/custom does not: the zips were extracted but the git step was not done. */

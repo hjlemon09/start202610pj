@@ -39,8 +39,8 @@ SAP Commerce 작업 폴더를 같은 방법으로 만들어 주는 도구입니�
 | `MODULE_ZIPS` | 2. 확장 모듈 zip과 그 안의 bin 폴더(여러 개). 예: `C:/download/CXCOMINTPK_xxx.ZIP/hybris/bin`. 이 bin 아래의 `modules`가 병합됩니다. 순서대로 병합하므로 같은 파일은 뒤의 zip이 이깁니다 |
 | `GIT_URL`, `GIT_BRANCH` | 3. 리포지토리 주소와 브랜치. `GIT_URL=""`이면 git 단계를 건너뜁니다 |
 | `GIT_DEPTH` | `0`: 이력 전체. `1` 이상: 최근 N개 커밋만 가져옴(빠름) |
-| `SEVEN_ZIP` | 7-Zip 실행 파일(기본 `C:/Program Files/7-Zip/7z.exe`) |
-| `GIT` | git 실행 파일(기본 `git`) |
+| `SEVEN_ZIP` | 7-Zip 실행 파일(기본 `C:/Program Files/7-Zip/7z.exe`). 없으면 `C:/Program Files (x86)/7-Zip/7z.exe`, PATH의 `7z` 순으로 찾음 |
+| `GIT` | git 실행 파일(기본 `git`: PATH에서 찾음). PATH에 없으면 `C:/Program Files/Git/cmd/git.exe` 등 일반적인 설치 위치에서 찾음. 그래도 없으면 `where git`으로 확인한 전체 경로를 지정 |
 | `ALLOW_EXISTING_ROOT` | `true`이면 비어 있지 않은 root도 사용 |
 | `DRY_RUN` | `true`이면 설정을 확인하고 실행할 명령만 출력(아무것도 바꾸지 않음. 시작 확인(7-Zip, git, 리포지토리·브랜치)은 실행) |
 | `EXTRACTED_ROOT_ACTION` | root가 "압축은 풀렸는데 git 단계가 안 된 상태"일 때의 동작. `""`: 콘솔에서 물어봄(기본), `"1"` / `"2"` / `"3"`: 묻지 않고 그 선택지로 진행. 아래 참고 |
@@ -143,6 +143,7 @@ Choose 1, 2 or 3:
 실패한 단계에서 멈추고, 그때까지 만든 파일은 남깁니다(압축 해제용 임시 폴더 `<root>/.workspace-setup-staging` 포함). 원인을 고친 뒤 다시 실행하십시오. 압축 해제까지 된 상태라면 위의 선택지(1: 처음부터, 2: git 단계만)가 표시됩니다. 그 밖의 상태에서는 root 폴더를 비우고 실행하십시오.
 
 자주 있는 원인:
+- `git not found on the PATH`: git이 설치되지 않았거나 일반적인 위치에 없음. 명령 프롬프트에서 `where git`으로 경로를 확인해 `GIT`에 전체 경로를 지정. git을 Eclipse를 켠 뒤에 설치했다면 Eclipse를 다시 시작
 - `folder hybris/bin not found in ...`: zip 안의 폴더 경로가 다름. 7-Zip으로 zip을 열어 실제 경로를 확인
 - `check repository` 실패(`branch '...' not found in the repository`): 브랜치 이름이 틀림
 - `check repository` 실패(`cannot read the repository ...`): URL, 인증(크레덴셜 CSV의 값 포함), 네트워크. 콘솔의 git 메시지를 확인
@@ -183,6 +184,7 @@ src/com/sapcommerce/setup/
 ├── WorkspaceSetup.java          단계 실행(7-Zip, 옮기기·병합, git)
 ├── ZipSource.java               "<zip>/hybris/bin" 해석
 ├── GitCredential.java           크레덴셜 CSV 읽기(값은 출력하지 않음)
+├── Tools.java                   git·7-Zip 실행 파일 찾기(PATH, 일반적인 설치 위치)
 ├── ReportWriter.java            결과 CSV 출력
 └── Csv.java                     CSV 쓰기
 test/com/sapcommerce/setup/
