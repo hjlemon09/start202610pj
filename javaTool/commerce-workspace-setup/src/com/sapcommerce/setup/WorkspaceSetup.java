@@ -508,7 +508,8 @@ public final class WorkspaceSetup {
             String detail = "exit code " + code;
             if (name.equals("check repository"))
                 detail = code == 2 ? "branch '" + o.gitBranch() + "' not found in the repository"
-                        : "cannot read the repository (URL, sign-in or network; see the git message above), exit code " + code;
+                        : "cannot read the repository (VPN connected? URL, sign-in or network; see the git message above), exit code "
+                        + code;
             steps.add(new Step(name, FAILED, shown, code, System.currentTimeMillis() - start, detail));
             throw new StepFailed(name + " failed: " + detail + ": " + shown);
         }

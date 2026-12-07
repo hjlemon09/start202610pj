@@ -73,6 +73,7 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 
 ### 처음 쓸 때 권장
 
+0. 리포지토리가 사내망에만 열려 있으면 **VPN에 먼저 접속**합니다.
 1. `DRY_RUN=true`로 한 번 실행해서 경로와 명령을 확인합니다(7-Zip, git이 실행되는지, 리포지토리 접근과 브랜치도 확인).
 2. `DRY_RUN=false`로 실행합니다.
 
@@ -146,7 +147,7 @@ Choose 1, 2 or 3:
 - `git not found on the PATH`: git이 설치되지 않았거나 일반적인 위치에 없음. 명령 프롬프트에서 `where git`으로 경로를 확인해 `GIT`에 전체 경로를 지정. git을 Eclipse를 켠 뒤에 설치했다면 Eclipse를 다시 시작
 - `folder hybris/bin not found in ...`: zip 안의 폴더 경로가 다름. 7-Zip으로 zip을 열어 실제 경로를 확인
 - `check repository` 실패(`branch '...' not found in the repository`): 브랜치 이름이 틀림
-- `check repository` 실패(`cannot read the repository ...`): URL, 인증(크레덴셜 CSV의 값 포함), 네트워크. 콘솔의 git 메시지를 확인
+- `check repository` 실패(`cannot read the repository ...`): 먼저 **사내 VPN에 접속했는지** 확인(CodeCommit 등은 VPN 없이 접속할 수 없는 경우가 있음). 그다음 URL, 인증(크레덴셜 CSV의 값 포함), 네트워크·프록시. 콘솔의 git 메시지(`fatal: ...`)를 확인
 - `git fetch` 실패: 시작 확인 뒤에 접근 권한이나 네트워크가 바뀐 경우
 - `git checkout` 실패(`would be overwritten by checkout`): 리포지토리의 파일이 zip에서 푼 파일과 같은 경로에 있음. 이 경우 리포지토리 쪽 파일이 덮어쓰지 않도록 git이 멈춘 것이므로, 어떤 파일인지 메시지를 보고 판단
 
