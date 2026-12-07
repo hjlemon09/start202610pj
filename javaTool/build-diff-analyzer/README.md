@@ -28,6 +28,40 @@ SAP Commerce 폴더 두 개(빌드 단계 **전**과 **후**)를 비교해서, �
 - **실행할 때마다 달라지는 파일이 있습니다.** 로그, temp, 빌드 시각이 들어간 생성 파일, `ant initialize`가 쓰는 DB 파일 등입니다. 보고 싶지 않으면 `EXCLUDED_DIRS`(예: `log`, `temp`)로 뺍니다.
 - 2-3의 결과(`after1` → `after2`)는 "`reinstall_addons` 후 상태에서 `clean all`이 바꾼 것"입니다. 2-4도 같습니다.
 
+## 빌드 명령 실행 후 비교
+
+실행하면 맨 처음에 **비교 전에 after 폴더에서 빌드 명령(.bat)을 실행할지** 묻습니다.
+
+```text
+Run a build command in the after folder before comparing?
+  after folder: C:\work\after1
+  Enter the .bat file to run (e.g. C:\work\clean_all.bat), or just press Enter to compare without running anything.
+.bat file:
+```
+
+- **.bat 경로를 입력하면:** after 폴더에서 그 .bat를 실행하고, 끝나면 두 폴더를 비교합니다. 탐색기의 "경로로 복사"처럼 앞뒤에 `"`가 붙어 있어도 됩니다. 없는 파일이거나 .bat/.cmd가 아니면 다시 묻습니다.
+- **그냥 Enter:** 지금까지처럼 비교만 합니다.
+- 명령행에서는 `--build-bat <.bat>`(묻지 않고 실행) 또는 `--no-build`(묻지 않고 비교만)로 지정할 수 있습니다.
+
+.bat는 이렇게 실행됩니다.
+
+- 현재 폴더: after 폴더(`AFTER_DIR`)
+- `%1`과 환경 변수 `BUILD_ROOT`: after 폴더, 환경 변수 `BUILD_BEFORE_ROOT`: before 폴더
+- 출력은 콘솔과 결과 폴더의 `build-output.log`에 함께 남습니다. 콘솔 입력도 연결되어 있어서, ant가 무언가를 물으면 답할 수 있습니다.
+- **성공 판정:** 종료 코드가 0이고, 출력에 `BUILD FAILED`(ant의 실패 표시)가 없으면 성공입니다.
+- **실패하면** `The build failed. Compare the folders anyway? [y/N]`라고 묻습니다. `y`이면 비교하고, 그 밖에는 비교하지 않고 `summary.csv`와 `build-output.log`만 남깁니다. 어느 쪽이든 종료 코드는 `1`입니다.
+
+.bat 예 (commerce-workspace-setup으로 만든 root: `<root>/bin/platform`):
+
+```bat
+@echo off
+cd /d "%~1\bin\platform" || exit /b 1
+call setantenv.bat
+call ant clean all
+```
+
+`ant reinstall_addons`나 `ant initialize`도 마지막 줄만 바꾸면 됩니다. 여러 명령을 이어서 실행해도 됩니다(예: `call ant reinstall_addons` 다음 줄에 `call ant clean all`).
+
 ## 동작
 
 1. 두 폴더(또는 그 안의 `SCOPE` 하위 폴더)를 모두 훑어 상대 경로별 파일 목록을 만듭니다. 심볼릭 링크와 정션은 따라가지 않습니다(`problems.csv`에 `LINK`).
@@ -59,7 +93,7 @@ SAP Commerce 폴더 두 개(빌드 단계 **전**과 **후**)를 비교해서, �
 ### 2. 명령행 인자로 실행
 
 ```powershell
-.\run.cmd --before <dir> --after <dir> [--name <result name>] [--scope <sub folder>] [--exclude-dir <name>]... [--include-unchanged] [--no-copies] [--threads <n>] [--out <reports dir>]
+.\run.cmd --before <dir> --after <dir> [--name <result name>] [--scope <sub folder>] [--exclude-dir <name>]... [--include-unchanged] [--no-copies] [--threads <n>] [--out <reports dir>] [--build-bat <.bat> | --no-build]
 ```
 
 `--name`을 생략하면 `build_diff_result.csv`입니다. JVM 옵션(메모리 등)은 환경 변수 `BUILD_DIFF_ANALYZER_OPTS`로 줍니다(예: `-Xmx4g`).
@@ -69,7 +103,7 @@ SAP Commerce 폴더 두 개(빌드 단계 **전**과 **후**)를 비교해서, �
 | 코드 | 의미 |
 |---|---|
 | `0` | 정상 |
-| `1` | 읽지 못한 파일·폴더가 있음(`problems.csv`), 또는 실행 오류 |
+| `1` | 빌드 명령(.bat)이 실패함, 읽지 못한 파일·폴더가 있음(`problems.csv`), 또는 실행 오류 |
 | `2` | 설정/인자 오류(폴더가 없음, 전과 후가 같은 폴더이거나 서로를 포함함 등) |
 
 ## 결과 파일
@@ -101,7 +135,8 @@ SAP Commerce 폴더 두 개(빌드 단계 **전**과 **후**)를 비교해서, �
 | `extension-summary.csv` | (extension, `area`)마다 생성·갱신·삭제·변경 없음·`UNKNOWN` 파일 수와, 전 폴더에 같은 내용이 있는 생성 파일 수. 바뀐 파일이 있는 행만 |
 | `directory-summary.csv` | 바뀐 폴더마다 한 행: 폴더 자체의 생성·삭제(`dir_change`), extension, **그 폴더 바로 아래** 파일의 생성·갱신·삭제·변경 없음·`UNKNOWN` 수 |
 | `problems.csv` | 읽지 못한 파일·폴더(`READ_ERROR`), 따라가지 않은 링크(`LINK`), 일반 파일이 아닌 것(`OTHER`) |
-| `summary.csv` | 비교한 폴더, 설정, 양쪽 파일·폴더 수, 변경 종류별 수, 수정 시각만 다른 파일 수, 복사본 수, 생성·삭제된 폴더 수, 해시한 파일 수, 제외한 폴더 수, 링크 수, 읽기 오류 수, 걸린 시간, `complete` |
+| `build-output.log` | (빌드 명령을 실행했을 때) .bat의 출력 전체 |
+| `summary.csv` | 비교한 폴더, 설정, 빌드 명령(`build_bat`, `build_status`, `build_exit_code`, `build_detail`, 시작·종료 시각, 걸린 시간, `build_log`)과 비교 여부(`compared`), 양쪽 파일·폴더 수, 변경 종류별 수, 수정 시각만 다른 파일 수, 복사본 수, 생성·삭제된 폴더 수, 해시한 파일 수, 제외한 폴더 수, 링크 수, 읽기 오류 수, 걸린 시간, `complete` |
 
 ## 한계
 
@@ -116,7 +151,7 @@ SAP Commerce 폴더 두 개(빌드 단계 **전**과 **후**)를 비교해서, �
 .\test.cmd
 ```
 
-임시 폴더에 전·후 폴더를 만들어 확인합니다: 생성·삭제·크기가 다른 갱신·크기가 같고 내용이 다른 갱신·변경 없음(수정 시각만 다름), 폴더 생성·삭제(빈 폴더 포함), `extensioninfo.xml`로 extension 찾기, `web/addonsrc` 복사본의 원본 찾기, 제외 폴더, `SCOPE`, `INCLUDE_UNCHANGED`, 인자 오류, CSV 내용.
+임시 폴더에 전·후 폴더를 만들어 확인합니다: 생성·삭제·크기가 다른 갱신·크기가 같고 내용이 다른 갱신·변경 없음(수정 시각만 다름), 폴더 생성·삭제(빈 폴더 포함), `extensioninfo.xml`로 extension 찾기, `web/addonsrc` 복사본의 원본 찾기, 제외 폴더, `SCOPE`, `INCLUDE_UNCHANGED`, 인자 오류, CSV 내용. 빌드 명령: 공백과 괄호가 든 경로의 .bat를 after 폴더에서 실행(현재 폴더, `%1`, `BUILD_ROOT`, `BUILD_BEFORE_ROOT`), 실행 결과 비교, 출력의 `BUILD FAILED` 감지, 종료 코드 실패, 실패 후 비교함/안 함, 입력 경로의 따옴표.
 
 ## 소스 구조
 
@@ -125,6 +160,7 @@ src/execute/
 └── Execute.java                 실행 클래스: EDIT HERE 설정, 인자 처리, 콘솔 요약
 src/com/sapcommerce/builddiff/
 ├── BuildDiffAnalyzer.java       비교(크기, SHA-256), 복사본 찾기, extension 찾기
+├── BuildStep.java               비교 전 빌드 명령(.bat) 실행, 출력 로그, 성공 판정
 ├── Snapshot.java                한 폴더의 파일·폴더 목록(링크는 따라가지 않음)
 ├── ReportWriter.java            결과 CSV 출력
 └── Csv.java                     CSV 쓰기

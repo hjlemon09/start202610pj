@@ -95,8 +95,69 @@ public final class BuildDiffAnalyzerTest {
                 root.resolve("reports")), s -> { }), "same folder");
         expectArgumentError(() -> BuildDiffAnalyzer.run(new BuildDiffAnalyzer.Options(base, root.resolve("none"), "", "x", Set.of(),
                 false, true, 0, root.resolve("reports")), s -> { }), "missing folder");
+        if (java.io.File.separatorChar == '\\') build(root);
         System.out.println("PASS: created/modified (size and SHA-256)/deleted/unchanged files, created and deleted folders,"
-                + " extensions from extensioninfo.xml, copies found in before, excluded folders, scope, CSVs. Fixtures: " + root);
+                + " extensions from extensioninfo.xml, copies found in before, excluded folders, scope, CSVs, build command"
+                + " (.bat) before comparing. Fixtures: " + root);
+    }
+
+    /** A .bat run in the after folder (paths with spaces and parentheses), then the comparison; failures. */
+    private static void build(Path root) throws Exception {
+        Path base = root.resolve("build base"), after = root.resolve("build after (1)"), bats = root.resolve("bat dir (x86)");
+        for (Path p : List.of(base, after)) {
+            write(p, "bin/platform/build.xml", "platform");
+            write(p, "config/local.properties", "a=1");
+        }
+        Path ok = bats.resolve("clean all.bat");
+        bat(ok, "@echo off",
+                "if not \"%CD%\"==\"%~1\" exit /b 9",
+                "if not \"%BUILD_ROOT%\"==\"%~1\" exit /b 8",
+                "mkdir \"%~1\\bin\\custom\\gensrc\"",
+                "echo built> \"%~1\\bin\\custom\\gensrc\\Built.java\"",
+                "echo %BUILD_BEFORE_ROOT%> \"%~1\\before.txt\"",
+                "del \"%~1\\config\\local.properties\"",
+                "echo BUILD SUCCESSFUL",
+                "exit /b 0");
+        check(BuildStep.bat(" \"" + ok + "\" ").equals(ok), "quoted path accepted");
+        expectArgumentError(() -> BuildStep.bat(root.resolve("x.txt").toString()), "not a bat");
+        expectArgumentError(() -> BuildStep.bat(bats.resolve("none.bat").toString()), "missing bat");
+        expectArgumentError(() -> BuildStep.bat("  "), "empty");
+
+        BuildDiffAnalyzer.Options o = new BuildDiffAnalyzer.Options(base, after, "", "clean_all_result", Set.of(), false, true, 0,
+                root.resolve("reports"));
+        BuildDiffAnalyzer.Result r = BuildDiffAnalyzer.run(o, s -> { }, ok, () -> {
+            throw new AssertionError("asked although the build succeeded");
+        });
+        check(r.compared() && r.complete() && r.build().ok() && r.build().exitCode() == 0, "build ok: " + r.build());
+        check(r.count("CREATED") == 2 && r.count("DELETED") == 1 && r.count("UNCHANGED") == 1, "diff after build: " + r.counts());
+        check(read(after.resolve("before.txt")).trim().equals(base.toAbsolutePath().normalize().toString()), "BUILD_BEFORE_ROOT");
+        check(read(r.reportDir().resolve(BuildStep.LOG)).contains("BUILD SUCCESSFUL")
+                && read(r.reportDir().resolve("clean_all_result.csv")).contains("\"CREATED\",\"bin/custom/gensrc/Built.java\""),
+                "log and result");
+        String summary = read(r.reportDir().resolve("summary.csv"));
+        check(summary.contains("\"build_status\",\"DONE\"") && summary.contains("\"compared\",\"true\"")
+                && summary.contains("\"build_bat\",\"" + ok + "\""), "summary:\n" + summary);
+
+        // "BUILD FAILED" with exit code 0: failed; not compared when the answer is no.
+        Path failed = bats.resolve("failed.bat");
+        bat(failed, "@echo off", "echo BUILD FAILED", "exit /b 0");
+        r = BuildDiffAnalyzer.run(o, s -> { }, failed, () -> false);
+        check(!r.compared() && !r.complete() && r.build().failedInOutput() && r.entries().isEmpty()
+                && !Files.exists(r.reportDir().resolve("clean_all_result.csv")), "failed build, not compared");
+        summary = read(r.reportDir().resolve("summary.csv"));
+        check(summary.contains("\"build_status\",\"FAILED\"") && summary.contains("\"compared\",\"false\"")
+                && summary.contains("BUILD FAILED in the output"), "failed summary:\n" + summary);
+        // Exit code 3, compared anyway when the answer is yes.
+        Path exit3 = bats.resolve("exit3.cmd");
+        bat(exit3, "@echo off", "exit /b 3");
+        r = BuildDiffAnalyzer.run(o, s -> { }, exit3, () -> true);
+        check(r.compared() && !r.complete() && r.build().exitCode() == 3 && r.build().detail().equals("exit code 3")
+                && Files.exists(r.reportDir().resolve("clean_all_result.csv")), "compared after a failed build: " + r.build());
+    }
+
+    private static void bat(Path file, String... lines) throws Exception {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, String.join("\r\n", lines) + "\r\n", StandardCharsets.US_ASCII);
     }
 
     private interface Call {

@@ -102,14 +102,19 @@ public final class BuildDiffAnalyzer {
     public record Result(Options options, Path reportDir, Path beforeRoot, Path afterRoot, int beforeFiles, int afterFiles,
             int beforeDirs, int afterDirs, Set<String> createdDirs, Set<String> deletedDirs, List<Entry> entries,
             Map<String, Long> counts, long unchangedWithDifferentTime, long hashedFiles, int excludedDirs, int links,
-            List<Snapshot.Problem> problems, long elapsedMillis) {
+            List<Snapshot.Problem> problems, long elapsedMillis, BuildStep.Outcome build, boolean compared) {
         public long count(String change) {
             return counts.getOrDefault(change, 0L);
         }
 
-        /** No file or folder failed to be read. Links not followed are not errors. */
+        /** Some file or folder could not be read (problems.csv); links not followed are not counted. */
+        public boolean readErrors() {
+            return problems.stream().anyMatch(p -> !p.kind().equals("LINK"));
+        }
+
+        /** The build (if any) succeeded, the folders were compared and no file or folder failed to be read (links are fine). */
         public boolean complete() {
-            return problems.stream().noneMatch(p -> !p.kind().equals("LINK"));
+            return compared && (build == null || build.ok()) && problems.stream().noneMatch(p -> !p.kind().equals("LINK"));
         }
     }
 
@@ -117,6 +122,16 @@ public final class BuildDiffAnalyzer {
     }
 
     public static Result run(Options o, Consumer<String> progress) throws IOException {
+        return run(o, progress, null, () -> false);
+    }
+
+    /**
+     * Runs the build command {@code bat} (null: none) in the after folder, then compares the folders. When the build
+     * fails, {@code compareAfterFailure} decides whether to compare anyway; if not, only summary.csv and the build log
+     * are written ({@link Result#compared()} false).
+     */
+    public static Result run(Options o, Consumer<String> progress, Path bat, java.util.function.BooleanSupplier compareAfterFailure)
+            throws IOException {
         long start = System.currentTimeMillis();
         Path beforeRoot = o.beforeRoot(), afterRoot = o.afterRoot();
         if (!Files.isDirectory(beforeRoot)) throw new IllegalArgumentException("before folder not found: " + beforeRoot);
@@ -124,6 +139,21 @@ public final class BuildDiffAnalyzer {
         if (beforeRoot.equals(afterRoot)) throw new IllegalArgumentException("before and after are the same folder: " + beforeRoot);
         if (beforeRoot.startsWith(afterRoot) || afterRoot.startsWith(beforeRoot))
             throw new IllegalArgumentException("before and after must not contain each other: " + beforeRoot + ", " + afterRoot);
+
+        Path reportDir = null;
+        BuildStep.Outcome build = null;
+        if (bat != null) {
+            reportDir = ReportWriter.createDirectory(o.outRoot());
+            Path afterFolder = o.after().toAbsolutePath().normalize(), beforeFolder = o.before().toAbsolutePath().normalize();
+            build = BuildStep.run(bat, afterFolder, beforeFolder, reportDir.resolve(BuildStep.LOG), progress);
+            if (!build.ok() && !compareAfterFailure.getAsBoolean()) {
+                progress.accept("[info] the folders are not compared");
+                Result r = new Result(o, reportDir, beforeRoot, afterRoot, 0, 0, 0, 0, Set.of(), Set.of(), List.of(), Map.of(), 0,
+                        0, 0, 0, List.of(), System.currentTimeMillis() - start, build, false);
+                ReportWriter.writeSummary(reportDir, r);
+                return r;
+            }
+        }
 
         progress.accept("[info] listing before: " + beforeRoot);
         Snapshot before = Snapshot.scan("before", beforeRoot, o.excludedDirs(), progress);
@@ -199,13 +229,13 @@ public final class BuildDiffAnalyzer {
         Set<String> createdDirs = new TreeSet<>(after.dirs), deletedDirs = new TreeSet<>(before.dirs);
         createdDirs.removeAll(before.dirs);
         deletedDirs.removeAll(after.dirs);
-        Path reportDir = ReportWriter.createDirectory(o.outRoot());
+        if (reportDir == null) reportDir = ReportWriter.createDirectory(o.outRoot());
         List<Snapshot.Problem> sortedProblems = new ArrayList<>(problems);
         sortedProblems.sort(java.util.Comparator.comparing(Snapshot.Problem::side).thenComparing(Snapshot.Problem::path));
         Result r = new Result(o, reportDir, beforeRoot, afterRoot, before.files.size(), after.files.size(), before.dirs.size(),
                 after.dirs.size(), createdDirs, deletedDirs, entries, counts, touched, hasher.count(),
                 before.excludedDirs + after.excludedDirs, before.links + after.links, List.copyOf(sortedProblems),
-                System.currentTimeMillis() - start);
+                System.currentTimeMillis() - start, build, true);
         ReportWriter.write(reportDir, r, ext);
         return r;
     }

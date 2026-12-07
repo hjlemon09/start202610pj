@@ -132,6 +132,11 @@ public final class ReportWriter {
         }
     }
 
+    /** Only summary.csv: the build failed and the folders were not compared. */
+    static void writeSummary(Path dir, BuildDiffAnalyzer.Result r) throws IOException {
+        summary(dir.resolve("summary.csv"), r);
+    }
+
     private static void summary(Path file, BuildDiffAnalyzer.Result r) throws IOException {
         BuildDiffAnalyzer.Options o = r.options();
         try (BufferedWriter out = Csv.writer(file)) {
@@ -143,6 +148,16 @@ public final class ReportWriter {
             Csv.row(out, "include_unchanged", o.includeUnchanged());
             Csv.row(out, "find_copies", o.findCopies());
             Csv.row(out, "excluded_dir_names", String.join(";", o.excludedDirs()));
+            BuildStep.Outcome b = r.build();
+            Csv.row(out, "build_bat", b == null ? "" : b.bat());
+            Csv.row(out, "build_status", b == null ? "" : b.status());
+            Csv.row(out, "build_exit_code", b == null ? "" : b.exitCode());
+            Csv.row(out, "build_detail", b == null ? "" : b.detail());
+            Csv.row(out, "build_started_at", b == null ? "" : b.startedAt());
+            Csv.row(out, "build_ended_at", b == null ? "" : b.endedAt());
+            Csv.row(out, "build_seconds", b == null ? "" : b.millis() / 1000);
+            Csv.row(out, "build_log", b == null ? "" : b.log());
+            Csv.row(out, "compared", r.compared());
             Csv.row(out, "before_files", r.beforeFiles());
             Csv.row(out, "after_files", r.afterFiles());
             Csv.row(out, "before_dirs", r.beforeDirs());
