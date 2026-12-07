@@ -51,7 +51,7 @@ public final class WorkspaceSetup {
         public Options {
             root = root.toAbsolutePath().normalize();
             moduleZips = List.copyOf(moduleZips);
-            gitUrl = gitUrl == null ? "" : gitUrl.trim();
+            gitUrl = gitUrl == null ? "" : gitUrl.trim().replaceAll("/+$", ""); // ".../v1/repos/abcd/" -> ".../v1/repos/abcd"
             gitBranch = gitBranch == null ? "" : gitBranch.trim();
         }
 

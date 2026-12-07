@@ -30,6 +30,9 @@ public final class WorkspaceSetupTest {
                 && WorkspaceSetup.maskUrl("https://github.com/a/b.git").equals("https://github.com/a/b.git"), "mask URL");
 
         tools();
+        check(new WorkspaceSetup.Options(Path.of("r"), null, List.of(), " https://git-codecommit.ap-northeast-1.amazonaws.com/v1/repos/abcd// ",
+                "develop", 0, "7z", "git", false, false, Path.of("o")).gitUrl()
+                .equals("https://git-codecommit.ap-northeast-1.amazonaws.com/v1/repos/abcd"), "trailing slash removed");
         String sevenZip = System.getenv().getOrDefault("SEVEN_ZIP", "C:/Program Files/7-Zip/7z.exe");
         if (!Files.isRegularFile(Path.of(sevenZip))) {
             System.out.println("SKIP: 7-Zip not found at " + sevenZip + " (set SEVEN_ZIP); only zip path tests ran");
