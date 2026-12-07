@@ -15,7 +15,7 @@ import java.util.List;
  * With any argument they are all ignored:
  * <pre>Execute --root &lt;dir&gt; --platform-zip &lt;zip&gt;/hybris/bin [--module-zip &lt;zip&gt;/hybris/bin ...]
  *         [--git-url &lt;url&gt; --branch &lt;name&gt;] [--depth &lt;n&gt;] [--7zip &lt;7z.exe&gt;] [--git &lt;git&gt;]
- *         [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3]
+ *         [--allow-existing-root] [--dry-run] [--start-from 1|2|3|4]
  *         [--git-credential-csv &lt;csv&gt; [--git-user-column &lt;name&gt;] [--git-password-column &lt;name&gt;]
  *          [--git-credential-user &lt;user&gt;]]
  *         [--local-property &lt;key=value&gt; ... | --no-local-properties]
@@ -58,11 +58,12 @@ public final class Execute {
     static final String BASIC_OAUTH_XML = "";                         //    대체할 파일. 예: "C:/work/files/basic-oauth.xml"
     static final String SEVEN_ZIP = "C:/Program Files/7-Zip/7z.exe";  // 7-Zip 실행 파일
     static final String GIT = "git";                                  // git 실행 파일
-    static final boolean ALLOW_EXISTING_ROOT = false;                 // false: root가 없거나 비어 있어야 실행
+    static final boolean ALLOW_EXISTING_ROOT = false;                 // 1(처음부터)인데 root가 비어 있지 않을 때. false: 확인 후 root 안을 모두 지움, true: 지우지 않고 그 위에 풂
     static final boolean DRY_RUN = false;                             // true: 설정 확인과 실행할 명령 출력만
-    static final String EXTRACTED_ROOT_ACTION = "";                  // root에 bin/platform, bin/modules가 있고 bin/custom이 없을 때.
-                                                                      //   "": 콘솔에서 물어봄. "1": root 안을 모두 지우고 처음부터,
-                                                                      //   "2": 압축 해제는 두고 git 단계만, "3": 종료
+    static final String START_FROM = "";                              // 시작 위치. "": root가 비어 있지 않으면 콘솔에서 물어봄(비어 있으면 1)
+                                                                      //   "1": 처음부터(압축 해제 → git → 리네임·파일 대체)
+                                                                      //   "2": git 작업부터(압축 해제한 파일은 그대로)
+                                                                      //   "3": 리네임 및 파일 대체부터, "4": 종료
     static final String OUT_DIR = "reports";                          // 결과 상위 폴더. 실행마다 yyyyMMdd_HHmmss_고유값 폴더를 만듦
     // ===================== end of EDIT HERE =====================
 
@@ -88,7 +89,7 @@ public final class Execute {
             List<ZipSource> modules = new ArrayList<>();
             for (String m : MODULE_ZIPS) modules.add(ZipSource.parse(m));
             options = new WorkspaceSetup.Options(Path.of(ROOT_DIR), ZipSource.parse(PLATFORM_ZIP), modules, GIT_URL, GIT_BRANCH,
-                    GIT_DEPTH, SEVEN_ZIP, GIT, ALLOW_EXISTING_ROOT, DRY_RUN, Path.of(OUT_DIR), choice(EXTRACTED_ROOT_ACTION),
+                    GIT_DEPTH, SEVEN_ZIP, GIT, ALLOW_EXISTING_ROOT, DRY_RUN, Path.of(OUT_DIR), choice(START_FROM),
                     credential(GIT_CREDENTIAL_CSV, GIT_CREDENTIAL_USER_COLUMN, GIT_CREDENTIAL_PASSWORD_COLUMN, GIT_CREDENTIAL_USER),
                     localConfig(List.of(LOCAL_PROPERTIES_LINES), OAUTH_EXTENSION, BASIC_OAUTH_XML));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
@@ -123,7 +124,7 @@ public final class Execute {
                     case "--git" -> git = value(args, ++i, "--git");
                     case "--allow-existing-root" -> existing = true;
                     case "--dry-run" -> dry = true;
-                    case "--extracted-root" -> action = choice(value(args, ++i, "--extracted-root"));
+                    case "--start-from" -> action = choice(value(args, ++i, "--start-from"));
                     case "--git-credential-csv" -> credCsv = value(args, ++i, "--git-credential-csv");
                     case "--git-user-column" -> credUserColumn = value(args, ++i, "--git-user-column");
                     case "--git-password-column" -> credPasswordColumn = value(args, ++i, "--git-password-column");
@@ -171,8 +172,9 @@ public final class Execute {
             return 3;
         }
         if (!r.ok()) {
-            System.out.println("[WARN] Setup stopped at a failed step; see steps.csv. Run again after fixing the cause: if the"
-                    + " zips were extracted, you can choose to start over or to continue with the git step.");
+            System.out.println("[WARN] Setup stopped at a failed step; see steps.csv. Run again after fixing the cause and"
+                    + " choose where to start: 2 (git step) when the zips were extracted, 3 (rename and file replacement)"
+                    + " when the git step was done.");
             return 1;
         }
         System.out.println(options.dryRun() ? "dry run: nothing changed" : "ready: " + options.root());
@@ -191,11 +193,11 @@ public final class Execute {
                 basicOauthXml == null || basicOauthXml.isBlank() ? null : Path.of(basicOauthXml.trim()));
     }
 
-    /** "" or null: ask on the console; otherwise 1, 2, 3 (or RESTART, RESUME_GIT, EXIT). */
+    /** "" or null: ask on the console (when the root is not empty); otherwise 1 to 4 (or FULL, GIT, CONFIG, EXIT). */
     private static WorkspaceSetup.Choice choice(String s) {
         if (s == null || s.isBlank()) return null;
         WorkspaceSetup.Choice c = WorkspaceSetup.Choice.parse(s);
-        if (c == null) throw new IllegalArgumentException("extracted root action must be 1, 2 or 3: " + s);
+        if (c == null) throw new IllegalArgumentException("start must be 1, 2, 3 or 4: " + s);
         return c;
     }
 
@@ -208,7 +210,7 @@ public final class Execute {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd --root <dir> --platform-zip <zip>/hybris/bin [--module-zip <zip>/hybris/bin]..."
                 + " [--git-url <url> --branch <name>] [--depth <n>] [--7zip <7z.exe>] [--git <git>]"
-                + " [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3]"
+                + " [--allow-existing-root] [--dry-run] [--start-from 1|2|3|4]"
                 + " [--git-credential-csv <csv> [--git-user-column <name>] [--git-password-column <name>]"
                 + " [--git-credential-user <user>]] [--local-property <key=value>]... [--no-local-properties]"
                 + " [--oauth-extension <path under bin/custom> --basic-oauth-xml <file>] [--out <reports dir>]");

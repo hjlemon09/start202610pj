@@ -91,11 +91,15 @@ public final class WorkspaceSetupTest {
         check(summary.contains("\"overwritten_files\",\"1\"") && summary.contains("\"complete\",\"true\""), "summary:\n" + summary);
         for (String f : ReportWriter.FILES) check(Files.isRegularFile(r.reportDir().resolve(f)), f + " written");
 
-        // Root not empty, already a repository.
-        expectArgumentError(() -> WorkspaceSetup.run(options(root, platformZip, List.of(), url, false, false, sevenZip, t), s -> { }),
-                "root not empty");
-        expectArgumentError(() -> WorkspaceSetup.run(options(root, platformZip, List.of(), url, true, false, sevenZip, t), s -> { }),
-                "already a repository");
+        // Root not empty: 1 asks before deleting (no: quit); with ALLOW_EXISTING_ROOT a repository root is refused.
+        List<String> asked0 = new ArrayList<>();
+        r = WorkspaceSetup.run(options(root, platformZip, List.of(), url, false, false, sevenZip, t), s -> { }, answers(asked0, "1", "n"));
+        check(r.cancelled() && asked0.size() == 2 && asked0.get(1).contains("Delete everything")
+                && read(root.resolve("bin/platform/build.xml")).equals("platform"), "1, no to delete: " + asked0);
+        expectArgumentError(() -> WorkspaceSetup.run(options(root, platformZip, List.of(), url, true, false, sevenZip, t), s -> { },
+                answers(new ArrayList<>(), "1")), "already a repository");
+        expectArgumentError(() -> WorkspaceSetup.run(options(root, platformZip, List.of(), url, false, false, sevenZip, t), s -> { },
+                answers(new ArrayList<>(), "2")), "2 after the checkout");
         expectArgumentError(() -> WorkspaceSetup.run(options(t.resolve("x"), t.resolve("none.zip"), List.of(), "", false, false,
                 sevenZip, t), s -> { }), "zip not found");
 
@@ -137,7 +141,7 @@ public final class WorkspaceSetupTest {
         localConfig(t, platformZip, url, sevenZip);
         System.out.println("PASS: zip paths, URL masking, platform bin extraction, modules merged from several zips (replaced"
                 + " files listed), git init/fetch/checkout into the filled root (shallow), dry run, setting errors, failed"
-                + " steps, extracted root without bin/custom (start over / git only / quit), credential CSV and git credential helper,"
+                + " steps, start menu (1 beginning with delete confirmation / 2 git step / 3 rename and file replacement, run again / 4 quit), credential CSV and git credential helper,"
                 + " local-local.properties renamed and lines added, basic-oauth.xml replaced. Fixtures: " + t);
     }
 
@@ -189,6 +193,21 @@ public final class WorkspaceSetupTest {
         WorkspaceSetup.Step last = r.steps().get(r.steps().size() - 1);
         check(!r.ok() && last.name().equals("replace basic-oauth.xml") && last.detail().startsWith("folder not found"),
                 "wrong extension: " + r.steps());
+        // Run again with the right path, choosing 3 in the menu: rename and lines not done twice, basic-oauth.xml replaced.
+        List<String> asked = new ArrayList<>();
+        r = WorkspaceSetup.run(withConfig(options(wrongExt, platformZip, List.of(), url, false, false, sevenZip, t),
+                new WorkspaceSetup.LocalConfig(List.of("x=1"), "myext", xml)), s -> { }, answers(asked, "3"));
+        check(r.ok() && r.choice() == WorkspaceSetup.Choice.CONFIG && asked.size() == 1
+                && read(wrongExt.resolve("config/local.properties")).equals("b=1\r\nc=2\r\nx=1\r\n")
+                && read(wrongExt.resolve("bin/custom/myext/web/webroot/WEB-INF/config/basic-oauth.xml")).equals("<team/>")
+                && r.steps().stream().filter(s -> s.status().equals(WorkspaceSetup.SKIPPED)).count() == 2
+                && r.steps().stream().noneMatch(s -> s.name().startsWith("git") || s.name().startsWith("check")),
+                "3 again: " + r.steps());
+        // 3 with other lines: local-local.properties gone and the lines missing -> fails with a hint.
+        r = WorkspaceSetup.run(start(withConfig(options(wrongExt, platformZip, List.of(), url, false, false, sevenZip, t),
+                new WorkspaceSetup.LocalConfig(List.of("y=2"), "", null)), WorkspaceSetup.Choice.CONFIG), s -> { }, q -> null);
+        check(!r.ok() && r.steps().get(r.steps().size() - 1).detail().contains("git checkout -- config/local-local.properties"),
+                "3 without local-local.properties: " + r.steps());
 
         // Setting errors, found before anything is changed.
         Path none = t.resolve("cfg-none");
@@ -201,9 +220,14 @@ public final class WorkspaceSetupTest {
         check(!Files.exists(none), "nothing made on setting errors");
     }
 
+    private static WorkspaceSetup.Options start(WorkspaceSetup.Options o, WorkspaceSetup.Choice c) {
+        return new WorkspaceSetup.Options(o.root(), o.platformZip(), o.moduleZips(), o.gitUrl(), o.gitBranch(), o.gitDepth(),
+                o.sevenZip(), o.git(), o.allowExistingRoot(), o.dryRun(), o.outRoot(), c, o.credential(), o.localConfig());
+    }
+
     private static WorkspaceSetup.Options withConfig(WorkspaceSetup.Options o, WorkspaceSetup.LocalConfig c) {
         return new WorkspaceSetup.Options(o.root(), o.platformZip(), o.moduleZips(), o.gitUrl(), o.gitBranch(), o.gitDepth(),
-                o.sevenZip(), o.git(), o.allowExistingRoot(), o.dryRun(), o.outRoot(), o.extractedRoot(), o.credential(), c);
+                o.sevenZip(), o.git(), o.allowExistingRoot(), o.dryRun(), o.outRoot(), o.startFrom(), o.credential(), c);
     }
 
     /**
@@ -212,16 +236,19 @@ public final class WorkspaceSetupTest {
      */
     private static void extractedRoot(Path t, Path platformZip, Path module1, String url, String sevenZip, Path bad, Path wrong)
             throws Exception {
-        check(WorkspaceSetup.Choice.parse(" 2 ") == WorkspaceSetup.Choice.RESUME_GIT
-                && WorkspaceSetup.Choice.parse("restart") == WorkspaceSetup.Choice.RESTART
-                && WorkspaceSetup.Choice.parse("4") == null, "choice parse");
-        check(WorkspaceSetup.extractedWithoutCustom(bad) && WorkspaceSetup.extractedWithoutCustom(wrong)
-                && !WorkspaceSetup.extractedWithoutCustom(t.resolve("base")), "extracted root detected");
+        check(WorkspaceSetup.Choice.parse(" 2 ") == WorkspaceSetup.Choice.GIT
+                && WorkspaceSetup.Choice.parse("config") == WorkspaceSetup.Choice.CONFIG
+                && WorkspaceSetup.Choice.parse("4") == WorkspaceSetup.Choice.EXIT
+                && WorkspaceSetup.Choice.parse("5") == null, "choice parse");
+        check(WorkspaceSetup.state(bad) == WorkspaceSetup.State.EXTRACTED && WorkspaceSetup.state(wrong) == WorkspaceSetup.State.EXTRACTED
+                && WorkspaceSetup.state(t.resolve("base")) == WorkspaceSetup.State.CHECKED_OUT
+                && WorkspaceSetup.state(t.resolve("none")) == WorkspaceSetup.State.EMPTY
+                && WorkspaceSetup.state(t.resolve("repo-work")) == WorkspaceSetup.State.CHECKED_OUT, "root state");
 
-        // 3: quit, nothing changed (after an invalid answer).
+        // 4: quit, nothing changed (after an invalid answer).
         List<String> asked = new ArrayList<>();
         WorkspaceSetup.Result r = WorkspaceSetup.run(options(bad, platformZip, List.of(), url, false, false, sevenZip, t), s -> { },
-                answers(asked, "x", "3"));
+                answers(asked, "x", "4"));
         check(r.cancelled() && r.ok() && asked.size() == 2 && r.steps().size() == 1
                 && r.steps().get(0).status().equals(WorkspaceSetup.SKIPPED) && Files.exists(bad.resolve("bin/platform/build.xml")),
                 "quit: " + r.steps());
@@ -239,24 +266,29 @@ public final class WorkspaceSetupTest {
                 "git only, dry run: " + r.steps());
         // 2: the half-made .git is set up again, extracted files kept.
         r = WorkspaceSetup.run(options(wrong, platformZip, List.of(), url, false, false, sevenZip, t), s -> { }, answers(asked, "2"));
-        check(r.ok() && r.choice() == WorkspaceSetup.Choice.RESUME_GIT && read(wrong.resolve("bin/custom/myext/a.txt")).equals("custom")
+        check(r.ok() && r.choice() == WorkspaceSetup.Choice.GIT && read(wrong.resolve("bin/custom/myext/a.txt")).equals("custom")
                 && read(wrong.resolve("bin/platform/build.xml")).equals("platform")
                 && gitOut(wrong, "rev-parse", "--abbrev-ref", "HEAD").equals("develop")
                 && r.steps().stream().noneMatch(s -> s.name().startsWith("extract")), "git only: " + r.steps());
-        check(read(r.reportDir().resolve("summary.csv")).contains("\"extracted_root_choice\",\"RESUME_GIT\""), "choice in summary");
+        check(read(r.reportDir().resolve("summary.csv")).contains("\"start_from\",\"2 GIT\""), "choice in summary");
 
-        // 1 (from the settings, no question): everything deleted and set up again.
+        // 1 (from the settings, no menu): the delete is still confirmed; everything deleted and set up again.
         write(bad.resolve("leftover.txt"), "x");
         WorkspaceSetup.Options o = options(bad, platformZip, List.of(module1), url, false, false, sevenZip, t);
         o = new WorkspaceSetup.Options(o.root(), o.platformZip(), o.moduleZips(), o.gitUrl(), o.gitBranch(), o.gitDepth(), o.sevenZip(),
-                o.git(), o.allowExistingRoot(), o.dryRun(), o.outRoot(), WorkspaceSetup.Choice.RESTART);
-        r = WorkspaceSetup.run(o, s -> { }, q -> {
-            throw new AssertionError("asked although the settings answer");
-        });
-        check(r.ok() && !Files.exists(bad.resolve("leftover.txt")) && read(bad.resolve("bin/modules/m2/sub/y.txt")).equals("module1-m2")
+                o.git(), o.allowExistingRoot(), o.dryRun(), o.outRoot(), WorkspaceSetup.Choice.FULL);
+        asked.clear();
+        r = WorkspaceSetup.run(o, s -> { }, answers(asked, "y"));
+        check(r.ok() && asked.size() == 1 && asked.get(0).contains("Delete everything") && !Files.exists(bad.resolve("leftover.txt"))
+                && read(bad.resolve("bin/modules/m2/sub/y.txt")).equals("module1-m2")
                 && read(bad.resolve("bin/custom/myext/a.txt")).equals("custom")
-                && r.steps().stream().anyMatch(s -> s.name().equals("existing root") && s.detail().startsWith("1: start over")),
+                && r.steps().stream().anyMatch(s -> s.name().equals("empty root") && s.status().equals(WorkspaceSetup.DONE)),
                 "start over: " + r.steps());
+        // 3 or 2 (from the settings) on an empty root: setting errors, nothing made.
+        for (WorkspaceSetup.Choice c : List.of(WorkspaceSetup.Choice.CONFIG, WorkspaceSetup.Choice.GIT))
+            expectArgumentError(() -> WorkspaceSetup.run(start(withConfig(options(t.resolve("none"), platformZip, List.of(), url, false,
+                    false, sevenZip, t), new WorkspaceSetup.LocalConfig(List.of(), "", null)), c), s -> { }, q -> null), c + " on an empty root");
+        check(!Files.exists(t.resolve("none")), "nothing made");
     }
 
     /** Executables: found on the PATH, by path, or in the candidate folders; otherwise a setting error that says what to set. */
