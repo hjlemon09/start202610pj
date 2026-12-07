@@ -43,6 +43,9 @@ SAP Commerce 작업 폴더를 같은 방법으로 만들어 주는 도구입니�
 | `ALLOW_EXISTING_ROOT` | `true`이면 비어 있지 않은 root도 사용 |
 | `DRY_RUN` | `true`이면 설정을 확인하고 실행할 명령만 출력(아무것도 바꾸지 않음) |
 | `EXTRACTED_ROOT_ACTION` | root가 "압축은 풀렸는데 git 단계가 안 된 상태"일 때의 동작. `""`: 콘솔에서 물어봄(기본), `"1"` / `"2"` / `"3"`: 묻지 않고 그 선택지로 진행. 아래 참고 |
+| `GIT_CREDENTIAL_CSV` | (선택) 팀의 크레덴셜 CSV 경로. `""`이면 git 기본 인증. 아래 "리포지토리 인증" 참고 |
+| `GIT_CREDENTIAL_USER_COLUMN`, `GIT_CREDENTIAL_PASSWORD_COLUMN` | CSV의 아이디 열, 비밀번호 열 이름(기본 `User Name`, `Password`. 대소문자 무시) |
+| `GIT_CREDENTIAL_USER` | CSV에 행이 여러 개일 때 쓸 아이디. `""`이면 CSV의 데이터 행이 하나여야 함 |
 | `OUT_DIR` | 결과 상위 폴더(기본 `reports`) |
 
 zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip 안의 폴더입니다. `\`와 `/` 모두 쓸 수 있습니다.
@@ -63,6 +66,8 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 | `--7zip <7z.exe>`, `--git <git>` | `SEVEN_ZIP`, `GIT` |
 | `--allow-existing-root`, `--dry-run` | `ALLOW_EXISTING_ROOT`, `DRY_RUN` |
 | `--extracted-root 1|2|3` | `EXTRACTED_ROOT_ACTION` |
+| `--git-credential-csv <csv>` | `GIT_CREDENTIAL_CSV` |
+| `--git-user-column <name>`, `--git-password-column <name>`, `--git-credential-user <user>` | `GIT_CREDENTIAL_USER_COLUMN`, `GIT_CREDENTIAL_PASSWORD_COLUMN`, `GIT_CREDENTIAL_USER` |
 | `--out <dir>` | `OUT_DIR` |
 
 ### 처음 쓸 때 권장
@@ -72,8 +77,31 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 
 ### 리포지토리 인증
 
+두 가지 방법이 있습니다.
+
+**A. 팀의 크레덴셜 CSV를 읽기 (`GIT_CREDENTIAL_CSV`)**
+
+AWS CodeCommit의 "HTTPS Git 자격 증명"처럼 아이디·비밀번호를 CSV로 보관하는 경우입니다. IAM 콘솔에서 내려받은 CSV(`User Name`, `Password` 열)는 그대로 쓸 수 있고, 열 이름이 다르면 `GIT_CREDENTIAL_USER_COLUMN`, `GIT_CREDENTIAL_PASSWORD_COLUMN`으로 지정합니다.
+
+```text
+User Name,Password
+hj-at-123456789012,xxxxxxxxxxxxxxxxxxxx
+```
+
+- 실행 처음에 CSV를 읽어 확인합니다(파일·열·행이 없거나 값이 비어 있으면 아무것도 바꾸지 않고 종료 코드 `2`). 행이 여러 개면 `GIT_CREDENTIAL_USER`로 쓸 아이디를 지정합니다.
+- UTF-8(BOM 유무 무관)과, Excel로 저장한 시스템 인코딩 CSV를 읽습니다.
+- 아이디·비밀번호는 **`git fetch`를 실행하는 동안 그 git 프로세스의 환경 변수로만** 넘깁니다. 임시 크레덴셜 헬퍼 스크립트(값은 들어 있지 않음)가 git의 질문에 그 값으로 답하고, 실행이 끝나면 지웁니다.
+- 이때는 PC에 설정된 다른 크레덴셜 헬퍼(Git Credential Manager 등)를 쓰지 않고 입력 창도 띄우지 않습니다. 아이디·비밀번호가 틀리면 바로 `git fetch` 실패로 끝납니다.
+- 값은 콘솔, 실행 명령, `steps.csv`, `summary.csv`(CSV 경로만 남음), `<root>/.git/config`, Windows 자격 증명 관리자 **어디에도 저장되지 않습니다.**
+- 그래서 설정이 끝난 root에서 나중에 `git pull` 등을 할 때는 다시 인증이 필요합니다(Git Credential Manager가 물어봄).
+- **CSV는 이 리포지토리나 root 안에 두지 마십시오.** 실수로 커밋되지 않도록 개인 폴더 등에 둡니다.
+
+**B. git 기본 인증 (`GIT_CREDENTIAL_CSV=""`)**
+
 - git의 인증 방식(Git Credential Manager, SSH 키 등)을 그대로 씁니다. 처음이면 로그인 창이 뜰 수 있습니다.
-- **URL에 비밀번호나 토큰을 넣지 마십시오.** 넣더라도 콘솔과 결과 파일에는 `https://***@...`로 가려서 남기지만, `<root>/.git/config`에는 그대로 저장됩니다.
+- 툴을 실행하기 전에 `git ls-remote <리포지토리 URL>`을 한 번 실행해 인증을 저장해 두면, 툴 실행 중에는 묻지 않습니다.
+
+어느 쪽이든 **URL에 비밀번호나 토큰을 넣지 마십시오.** 넣더라도 콘솔과 결과 파일에는 `https://***@...`로 가려서 남기지만, `<root>/.git/config`에는 그대로 저장됩니다.
 
 ### 압축은 풀렸는데 git 단계가 안 된 root
 
@@ -126,7 +154,7 @@ Choose 1, 2 or 3:
 |---|---|
 | `steps.csv` | 실행한 단계마다 한 행: 단계, 상태(`DONE` / `FAILED` / `SKIPPED` / `DRY_RUN`), 종료 코드, 걸린 시간, 상세(옮긴 파일 수 등), 실행한 명령 |
 | `overwritten-files.csv` | modules 병합 중 이미 있던 파일을 덮어쓴 경우: 덮어쓴 확장 모듈 zip, root 기준 경로 |
-| `summary.csv` | root, zip들, 리포지토리(가림 처리), 브랜치, 위 선택지에서 고른 값(`extracted_root_choice`), 옮긴 파일 수, 덮어쓴 파일 수, 걸린 시간, `complete` |
+| `summary.csv` | root, zip들, 리포지토리(가림 처리), 브랜치, 크레덴셜 CSV 경로(값은 남기지 않음), 위 선택지에서 고른 값(`extracted_root_choice`), 옮긴 파일 수, 덮어쓴 파일 수, 걸린 시간, `complete` |
 
 ## 동작 상세
 
@@ -141,7 +169,7 @@ Choose 1, 2 or 3:
 .\test.cmd
 ```
 
-임시 폴더에 zip과 git 리포지토리를 만들고, **실제 7-Zip과 git**으로 확인합니다: zip 경로 해석, URL 가림, 본체 bin만 풀기, 여러 확장 모듈의 modules 병합과 덮어쓴 파일 기록, 차 있는 root에 git 브랜치 체크아웃(얕은 이력), dry run, 설정 오류, modules가 없는 zip과 없는 브랜치의 실패 처리, 압축은 풀렸는데 `bin/custom`이 없는 root의 선택지(1: 처음부터, 2: 반쯤 만든 `.git`을 지우고 git 단계만, 3: 종료, 잘못된 입력, 입력 없음, 설정으로 지정, dry run). 7-Zip이 기본 경로에 없으면 환경 변수 `SEVEN_ZIP`으로 지정합니다(없으면 7-Zip이 필요한 테스트는 건너뜀).
+임시 폴더에 zip과 git 리포지토리를 만들고, **실제 7-Zip과 git**으로 확인합니다: zip 경로 해석, URL 가림, 본체 bin만 풀기, 여러 확장 모듈의 modules 병합과 덮어쓴 파일 기록, 차 있는 root에 git 브랜치 체크아웃(얕은 이력), dry run, 설정 오류, modules가 없는 zip과 없는 브랜치의 실패 처리, 압축은 풀렸는데 `bin/custom`이 없는 root의 선택지(1: 처음부터, 2: 반쯤 만든 `.git`을 지우고 git 단계만, 3: 종료, 잘못된 입력, 입력 없음, 설정으로 지정, dry run), 크레덴셜 CSV 읽기(BOM, 열 이름, 여러 행, 시스템 인코딩, 오류)와 크레덴셜 헬퍼가 특수문자가 든 비밀번호를 git에 그대로 넘기는지(`git credential fill`), 값이 어디에도 저장되지 않는지. 실제 HTTPS 서버 인증은 테스트하지 않습니다. 7-Zip이 기본 경로에 없으면 환경 변수 `SEVEN_ZIP`으로 지정합니다(없으면 7-Zip이 필요한 테스트는 건너뜀).
 
 ## 소스 구조
 
@@ -151,6 +179,7 @@ src/execute/
 src/com/sapcommerce/setup/
 ├── WorkspaceSetup.java          단계 실행(7-Zip, 옮기기·병합, git)
 ├── ZipSource.java               "<zip>/hybris/bin" 해석
+├── GitCredential.java           크레덴셜 CSV 읽기(값은 출력하지 않음)
 ├── ReportWriter.java            결과 CSV 출력
 └── Csv.java                     CSV 쓰기
 test/com/sapcommerce/setup/

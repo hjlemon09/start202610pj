@@ -112,9 +112,11 @@ public final class WorkspaceSetupTest {
         check(!r.ok() && r.steps().stream().anyMatch(s -> s.name().equals("git fetch") && s.status().equals(WorkspaceSetup.FAILED)),
                 "unknown branch: " + r.steps());
         extractedRoot(t, platformZip, module1, url, sevenZip, bad, wrong);
+        credentials(t, platformZip, url, sevenZip);
         System.out.println("PASS: zip paths, URL masking, platform bin extraction, modules merged from several zips (replaced"
                 + " files listed), git init/fetch/checkout into the filled root (shallow), dry run, setting errors, failed"
-                + " steps, extracted root without bin/custom (start over / git only / quit). Fixtures: " + t);
+                + " steps, extracted root without bin/custom (start over / git only / quit), credential CSV and git credential helper."
+                + " Fixtures: " + t);
     }
 
     /**
@@ -168,6 +170,67 @@ public final class WorkspaceSetupTest {
                 && read(bad.resolve("bin/custom/myext/a.txt")).equals("custom")
                 && r.steps().stream().anyMatch(s -> s.name().equals("existing root") && s.detail().startsWith("1: start over")),
                 "start over: " + r.steps());
+    }
+
+    private static final String PASSWORD = "p@ss+/=,x\"y $HOME 'q' %PATH% !a&b";
+
+    /** Credential CSV reading, the helper answering git, and a run that uses it without saving it anywhere. */
+    private static void credentials(Path t, Path platformZip, String url, String sevenZip) throws Exception {
+        Path csv = t.resolve("cred/credentials.csv");
+        write(csv, "﻿User Name,Password\r\n\"hj-at-123\",\"" + PASSWORD.replace("\"", "\"\"") + "\"\r\n");
+        GitCredential c = GitCredential.read(new GitCredential.Source(csv, null, null, null));
+        check(c.user().equals("hj-at-123") && c.password().equals(PASSWORD) && !c.toString().contains("hj-at"), "AWS CSV: " + c);
+        Path multi = t.resolve("cred/multi.csv");
+        write(multi, "name,user name,PASSWORD\nA,u1,p1\nB,u2,p2\n");
+        check(GitCredential.read(new GitCredential.Source(multi, "User Name", "password", "u2")).password().equals("p2"),
+                "row picked by user, columns ignore case");
+        expectArgumentError(() -> GitCredential.read(new GitCredential.Source(multi, null, null, "")), "several rows");
+        expectArgumentError(() -> GitCredential.read(new GitCredential.Source(multi, null, null, "u9")), "user not found");
+        expectArgumentError(() -> GitCredential.read(new GitCredential.Source(multi, "login", null, "u1")), "column missing");
+        Path empty = t.resolve("cred/empty.csv");
+        write(empty, "User Name,Password\nu1,\n");
+        expectArgumentError(() -> GitCredential.read(new GitCredential.Source(empty, null, null, null)), "empty password");
+        expectArgumentError(() -> GitCredential.read(new GitCredential.Source(t.resolve("cred/none.csv"), null, null, null)),
+                "no CSV");
+        Path sjis = t.resolve("cred/sjis.csv");
+        Files.write(sjis, "User Name,Password,メモ\nu1,p1,テスト\n".getBytes(java.nio.charset.Charset.forName("windows-31j")));
+        check(GitCredential.read(new GitCredential.Source(sjis, null, null, null)).password().equals("p1"), "non-UTF-8 CSV");
+
+        // The helper answers git's "get" with the values from the environment, special characters included.
+        Path helper = t.resolve("cred/helper.sh");
+        Files.writeString(helper, WorkspaceSetup.HELPER_SCRIPT, StandardCharsets.US_ASCII);
+        List<String> cmd = new ArrayList<>(List.of("git"));
+        cmd.addAll(WorkspaceSetup.helperArgs(helper));
+        cmd.addAll(List.of("credential", "fill"));
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+        pb.environment().putAll(Map.of(WorkspaceSetup.USER_ENV, "hj-at-123", WorkspaceSetup.PASSWORD_ENV, PASSWORD,
+                "GIT_TERMINAL_PROMPT", "0", "GCM_INTERACTIVE", "never"));
+        Process p = pb.start();
+        try (OutputStream in = p.getOutputStream()) {
+            in.write("protocol=https\nhost=git-codecommit.example.com\n\n".getBytes(StandardCharsets.UTF_8));
+        }
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        check(p.waitFor() == 0 && out.contains("username=hj-at-123\n") && out.contains("password=" + PASSWORD + "\n"),
+                "credential helper:\n" + out);
+
+        // A run with the CSV: nothing of the credential in the command lines, reports or .git/config.
+        Path root = t.resolve("withcred");
+        WorkspaceSetup.Options o = options(root, platformZip, List.of(), url, false, false, sevenZip, t);
+        o = new WorkspaceSetup.Options(o.root(), o.platformZip(), o.moduleZips(), o.gitUrl(), o.gitBranch(), o.gitDepth(),
+                o.sevenZip(), o.git(), false, false, o.outRoot(), null, new GitCredential.Source(csv, null, null, null));
+        WorkspaceSetup.Result r = WorkspaceSetup.run(o, s -> { }, q -> null);
+        check(r.ok() && read(root.resolve("bin/custom/myext/a.txt")).equals("custom"), "run with credential CSV: " + r.steps());
+        WorkspaceSetup.Step fetch = r.steps().stream().filter(s -> s.name().equals("git fetch")).findFirst().orElseThrow();
+        check(fetch.command().contains("credential.helper=") && !fetch.command().contains("p@ss"), "fetch command: " + fetch.command());
+        String reports = read(r.reportDir().resolve("steps.csv")) + read(r.reportDir().resolve("summary.csv"))
+                + read(root.resolve(".git/config"));
+        check(!reports.contains("p@ss") && !reports.contains("hj-at-123") && reports.contains("credentials.csv"),
+                "credential saved nowhere:\n" + reports);
+        String helperPath = fetch.command().replaceAll("(?s).*credential\\.helper=!sh '([^']+)'.*", "$1");
+        check(!Files.exists(Path.of(helperPath)), "helper script deleted: " + helperPath);
+        expectArgumentError(() -> WorkspaceSetup.run(new WorkspaceSetup.Options(t.resolve("x2"), ZipSource.parse(platformZip
+                + "/hybris/bin"), List.of(), "", "", 0, sevenZip, "git", false, false, t.resolve("reports"), null,
+                new GitCredential.Source(csv, null, null, null)), s -> { }, q -> null), "credential without repository");
     }
 
     private static WorkspaceSetup.Prompt answers(List<String> asked, String... lines) {

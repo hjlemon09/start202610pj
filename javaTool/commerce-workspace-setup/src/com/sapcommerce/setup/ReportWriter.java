@@ -42,6 +42,7 @@ public final class ReportWriter {
             Csv.row(out, "git_url", WorkspaceSetup.maskUrl(o.gitUrl()));
             Csv.row(out, "git_branch", o.gitBranch());
             Csv.row(out, "git_depth", o.gitDepth());
+            Csv.row(out, "git_credential_csv", o.credential() == null ? "" : o.credential().csv());
             Csv.row(out, "dry_run", o.dryRun());
             Csv.row(out, "extracted_root_choice", r.choice() == null ? "" : r.choice());
             Csv.row(out, "moved_files", r.movedFiles());

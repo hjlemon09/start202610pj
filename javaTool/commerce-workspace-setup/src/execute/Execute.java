@@ -1,5 +1,6 @@
 package execute;
 
+import com.sapcommerce.setup.GitCredential;
 import com.sapcommerce.setup.WorkspaceSetup;
 import com.sapcommerce.setup.ZipSource;
 
@@ -15,6 +16,8 @@ import java.util.List;
  * <pre>Execute --root &lt;dir&gt; --platform-zip &lt;zip&gt;/hybris/bin [--module-zip &lt;zip&gt;/hybris/bin ...]
  *         [--git-url &lt;url&gt; --branch &lt;name&gt;] [--depth &lt;n&gt;] [--7zip &lt;7z.exe&gt;] [--git &lt;git&gt;]
  *         [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3]
+ *         [--git-credential-csv &lt;csv&gt; [--git-user-column &lt;name&gt;] [--git-password-column &lt;name&gt;]
+ *          [--git-credential-user &lt;user&gt;]]
  *         [--out &lt;reports dir&gt;]</pre>
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
@@ -30,6 +33,11 @@ public final class Execute {
     static final String GIT_URL = "https://github.com/xxx/yyy.git";   // 3. 리포지토리 주소. "" 이면 git 단계 생략
     static final String GIT_BRANCH = "develop";                       //    가져올 브랜치
     static final int GIT_DEPTH = 0;                                   // 0: 이력 전체. 1 이상: 최근 N개 커밋만(빠름)
+    static final String GIT_CREDENTIAL_CSV = "";                      // (선택) 팀의 크레덴셜 CSV(아이디·비밀번호). "" 이면 git 기본 인증
+                                                                      //   (Git Credential Manager 등). 예: "C:/secure/codecommit-credentials.csv"
+    static final String GIT_CREDENTIAL_USER_COLUMN = "User Name";     //    CSV의 아이디 열 이름(대소문자 무시)
+    static final String GIT_CREDENTIAL_PASSWORD_COLUMN = "Password";  //    CSV의 비밀번호 열 이름(대소문자 무시)
+    static final String GIT_CREDENTIAL_USER = "";                     //    CSV에 행이 여러 개일 때 쓸 아이디. "" 이면 행이 하나여야 함
     static final String SEVEN_ZIP = "C:/Program Files/7-Zip/7z.exe";  // 7-Zip 실행 파일
     static final String GIT = "git";                                  // git 실행 파일
     static final boolean ALLOW_EXISTING_ROOT = false;                 // false: root가 없거나 비어 있어야 실행
@@ -62,7 +70,8 @@ public final class Execute {
             List<ZipSource> modules = new ArrayList<>();
             for (String m : MODULE_ZIPS) modules.add(ZipSource.parse(m));
             options = new WorkspaceSetup.Options(Path.of(ROOT_DIR), ZipSource.parse(PLATFORM_ZIP), modules, GIT_URL, GIT_BRANCH,
-                    GIT_DEPTH, SEVEN_ZIP, GIT, ALLOW_EXISTING_ROOT, DRY_RUN, Path.of(OUT_DIR), choice(EXTRACTED_ROOT_ACTION));
+                    GIT_DEPTH, SEVEN_ZIP, GIT, ALLOW_EXISTING_ROOT, DRY_RUN, Path.of(OUT_DIR), choice(EXTRACTED_ROOT_ACTION),
+                    credential(GIT_CREDENTIAL_CSV, GIT_CREDENTIAL_USER_COLUMN, GIT_CREDENTIAL_PASSWORD_COLUMN, GIT_CREDENTIAL_USER));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path root = null, out = Path.of("reports");
@@ -72,6 +81,7 @@ public final class Execute {
             int depth = 0;
             boolean existing = false, dry = false;
             WorkspaceSetup.Choice action = null;
+            String credCsv = "", credUserColumn = "", credPasswordColumn = "", credUser = "";
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
                     case "--root" -> root = Path.of(value(args, ++i, "--root"));
@@ -92,6 +102,10 @@ public final class Execute {
                     case "--allow-existing-root" -> existing = true;
                     case "--dry-run" -> dry = true;
                     case "--extracted-root" -> action = choice(value(args, ++i, "--extracted-root"));
+                    case "--git-credential-csv" -> credCsv = value(args, ++i, "--git-credential-csv");
+                    case "--git-user-column" -> credUserColumn = value(args, ++i, "--git-user-column");
+                    case "--git-password-column" -> credPasswordColumn = value(args, ++i, "--git-password-column");
+                    case "--git-credential-user" -> credUser = value(args, ++i, "--git-credential-user");
                     case "--out" -> out = Path.of(value(args, ++i, "--out"));
                     case "-h", "--help" -> {
                         usage();
@@ -102,10 +116,11 @@ public final class Execute {
             }
             if (root == null || platform == null) throw new IllegalArgumentException("--root and --platform-zip are required");
             options = new WorkspaceSetup.Options(root, platform, modules, url, branch, depth, sevenZip, git, existing, dry, out,
-                    action);
+                    action, credential(credCsv, credUserColumn, credPasswordColumn, credUser));
         }
         System.err.println("[info]   root=" + options.root() + ", platform-zip=" + options.platformZip() + ", module-zips="
                 + options.moduleZips() + ", git=" + WorkspaceSetup.maskUrl(options.gitUrl()) + " " + options.gitBranch()
+                + (options.credential() == null ? "" : ", git-credential-csv=" + options.credential().csv())
                 + (options.dryRun() ? ", DRY RUN" : ""));
 
         WorkspaceSetup.Result r = WorkspaceSetup.run(options, System.err::println);
@@ -127,6 +142,11 @@ public final class Execute {
         return 0;
     }
 
+    /** "" csv: none (git's own credential settings). */
+    private static GitCredential.Source credential(String csv, String userColumn, String passwordColumn, String user) {
+        return csv == null || csv.isBlank() ? null : new GitCredential.Source(Path.of(csv.trim()), userColumn, passwordColumn, user);
+    }
+
     /** "" or null: ask on the console; otherwise 1, 2, 3 (or RESTART, RESUME_GIT, EXIT). */
     private static WorkspaceSetup.Choice choice(String s) {
         if (s == null || s.isBlank()) return null;
@@ -144,6 +164,8 @@ public final class Execute {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd --root <dir> --platform-zip <zip>/hybris/bin [--module-zip <zip>/hybris/bin]..."
                 + " [--git-url <url> --branch <name>] [--depth <n>] [--7zip <7z.exe>] [--git <git>]"
-                + " [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3] [--out <reports dir>]");
+                + " [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3]"
+                + " [--git-credential-csv <csv> [--git-user-column <name>] [--git-password-column <name>]"
+                + " [--git-credential-user <user>]] [--out <reports dir>]");
     }
 }

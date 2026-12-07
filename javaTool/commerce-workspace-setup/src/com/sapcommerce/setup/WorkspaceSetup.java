@@ -42,10 +42,12 @@ public final class WorkspaceSetup {
      * @param outRoot           reports folder
      * @param extractedRoot     what to do when the root already has bin/platform and bin/modules but no bin/custom
      *                          (zips extracted, git step not done): null asks on the console
+     * @param credential        CSV with the user name and password for git over HTTPS; null: git's own credential
+     *                          settings (e.g. Git Credential Manager)
      */
     public record Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
             int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot,
-            Choice extractedRoot) {
+            Choice extractedRoot, GitCredential.Source credential) {
         public Options {
             root = root.toAbsolutePath().normalize();
             moduleZips = List.copyOf(moduleZips);
@@ -54,11 +56,25 @@ public final class WorkspaceSetup {
         }
 
         public Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
+                int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot,
+                Choice extractedRoot) {
+            this(root, platformZip, moduleZips, gitUrl, gitBranch, gitDepth, sevenZip, git, allowExistingRoot, dryRun,
+                    outRoot, extractedRoot, null);
+        }
+
+        public Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
                 int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot) {
             this(root, platformZip, moduleZips, gitUrl, gitBranch, gitDepth, sevenZip, git, allowExistingRoot, dryRun,
-                    outRoot, null);
+                    outRoot, null, null);
         }
     }
+
+    /** Environment variables that carry the credential to the git process (read by the helper script). */
+    static final String USER_ENV = "WORKSPACE_SETUP_GIT_USERNAME", PASSWORD_ENV = "WORKSPACE_SETUP_GIT_PASSWORD";
+    /** git credential helper: answers "get" from the environment, ignores "store" and "erase" (nothing is saved). */
+    static final String HELPER_SCRIPT = "#!/bin/sh\n"
+            + "test \"$1\" = get || exit 0\n"
+            + "printf 'username=%s\\npassword=%s\\n' \"$" + USER_ENV + "\" \"$" + PASSWORD_ENV + "\"\n";
 
     /** Answer for a root whose zips are extracted but which has no bin/custom (git step not done). */
     public enum Choice {
@@ -136,10 +152,12 @@ public final class WorkspaceSetup {
     private final List<Step> steps = new ArrayList<>();
     private final List<Overwrite> overwrites = new ArrayList<>();
     private long moved;
+    private final GitCredential credential;
 
-    private WorkspaceSetup(Options o, Consumer<String> log) {
+    private WorkspaceSetup(Options o, Consumer<String> log, GitCredential credential) {
         this.o = o;
         this.log = log;
+        this.credential = credential;
     }
 
     public static Result run(Options o, Consumer<String> log) throws IOException {
@@ -153,8 +171,9 @@ public final class WorkspaceSetup {
      */
     public static Result run(Options o, Consumer<String> log, Prompt prompt) throws IOException {
         validateSettings(o);
+        GitCredential credential = o.credential() == null ? null : GitCredential.read(o.credential()); // checked up front
         long start = System.currentTimeMillis();
-        WorkspaceSetup s = new WorkspaceSetup(o, log);
+        WorkspaceSetup s = new WorkspaceSetup(o, log, credential);
         Choice choice = null;
         if (extractedWithoutCustom(o.root())) {
             choice = o.extractedRoot() != null ? o.extractedRoot() : ask(o.root(), prompt, log);
@@ -266,6 +285,8 @@ public final class WorkspaceSetup {
         if (o.gitUrl().isEmpty() != o.gitBranch().isEmpty())
             throw new IllegalArgumentException("repository URL and branch must be given together");
         if (o.gitDepth() < 0) throw new IllegalArgumentException("git depth must be 0 or more: " + o.gitDepth());
+        if (o.credential() != null && o.gitUrl().isEmpty())
+            throw new IllegalArgumentException("git credential CSV given without a repository URL");
         if (Files.exists(o.root()) && !Files.isDirectory(o.root()))
             throw new IllegalArgumentException("root is not a folder: " + o.root());
     }
@@ -316,11 +337,42 @@ public final class WorkspaceSetup {
         String root = o.root().toString();
         exec("git init", List.of(o.git(), "-C", root, "init", "-q"));
         exec("git remote", List.of(o.git(), "-C", root, "remote", "add", "origin", o.gitUrl()));
-        List<String> fetch = new ArrayList<>(List.of(o.git(), "-C", root, "fetch"));
+        List<String> fetch = new ArrayList<>(List.of(o.git(), "-C", root));
+        Path helper = null;
+        java.util.Map<String, String> env = java.util.Map.of();
+        if (credential != null) {
+            // Only this git process gets the credential, through its environment; the helper replaces every configured
+            // helper (Git Credential Manager etc.) and stores nothing.
+            try {
+                helper = Files.createTempFile("workspace-setup-credential-", ".sh");
+                Files.writeString(helper, HELPER_SCRIPT, java.nio.charset.StandardCharsets.US_ASCII);
+            } catch (IOException e) {
+                fail("git fetch", "", "cannot write the credential helper: " + e);
+            }
+            fetch.addAll(helperArgs(helper));
+            env = java.util.Map.of(USER_ENV, credential.user(), PASSWORD_ENV, credential.password(),
+                    "GIT_TERMINAL_PROMPT", "0", "GCM_INTERACTIVE", "never");
+        }
+        fetch.add("fetch");
         if (o.gitDepth() > 0) fetch.add("--depth=" + o.gitDepth());
         fetch.addAll(List.of("origin", "+refs/heads/" + o.gitBranch() + ":refs/remotes/origin/" + o.gitBranch()));
-        exec("git fetch", fetch);
+        try {
+            exec("git fetch", fetch, false, env);
+        } finally {
+            if (helper != null) {
+                try {
+                    Files.deleteIfExists(helper);
+                } catch (IOException e) {
+                    log.accept("[warn] cannot delete " + helper + ": " + e.getMessage());
+                }
+            }
+        }
         exec("git checkout", List.of(o.git(), "-C", root, "checkout", "-B", o.gitBranch(), "--track", "origin/" + o.gitBranch()));
+    }
+
+    /** git options that clear the configured credential helpers and use only the helper script. */
+    static List<String> helperArgs(Path helper) {
+        return List.of("-c", "credential.helper=", "-c", "credential.helper=!sh '" + helper.toString().replace('\\', '/') + "'");
     }
 
     /** 7-Zip and git can be started. */
@@ -392,6 +444,12 @@ public final class WorkspaceSetup {
 
     /** Runs a command with the console attached (7-Zip progress, git credential prompts). */
     private void exec(String name, List<String> command, boolean evenInDryRun) throws StepFailed {
+        exec(name, command, evenInDryRun, java.util.Map.of());
+    }
+
+    /** {@code env}: added to the process environment only (never shown or saved). */
+    private void exec(String name, List<String> command, boolean evenInDryRun, java.util.Map<String, String> env)
+            throws StepFailed {
         String shown = String.join(" ", command.stream().map(WorkspaceSetup::quote).map(WorkspaceSetup::maskUrl).toList());
         if (o.dryRun() && !evenInDryRun) {
             steps.add(new Step(name, DRY_RUN, shown, 0, 0, ""));
@@ -402,9 +460,11 @@ public final class WorkspaceSetup {
         long start = System.currentTimeMillis();
         int code;
         try {
-            Process p = new ProcessBuilder(command).redirectInput(ProcessBuilder.Redirect.INHERIT)
+            ProcessBuilder pb = new ProcessBuilder(command).redirectInput(ProcessBuilder.Redirect.INHERIT)
                     .redirectOutput(evenInDryRun ? ProcessBuilder.Redirect.DISCARD : ProcessBuilder.Redirect.INHERIT) // tool checks: quiet
-                    .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+                    .redirectError(ProcessBuilder.Redirect.INHERIT);
+            pb.environment().putAll(env);
+            Process p = pb.start();
             code = p.waitFor();
         } catch (IOException e) {
             fail(name, shown, "cannot start " + command.get(0) + ": " + e.getMessage());
