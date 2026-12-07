@@ -56,6 +56,8 @@ public final class WorkspaceSetupTest {
         Path work = t.resolve("repo-work"), bare = t.resolve("repo.git");
         write(work.resolve("bin/custom/myext/a.txt"), "custom");
         write(work.resolve("config/local.properties"), "a=1");
+        write(work.resolve("config/local-local.properties"), "b=1\r\nc=2"); // CRLF, no line break at the end
+        write(work.resolve("bin/custom/myext/web/webroot/WEB-INF/config/basic-oauth.xml"), "<repo/>");
         git(work.getParent(), "init", "-q", work.toString());
         git(work, "checkout", "-q", "-b", "develop");
         git(work, "add", ".");
@@ -132,10 +134,76 @@ public final class WorkspaceSetupTest {
         git(wrong, "remote", "add", "origin", url);
         extractedRoot(t, platformZip, module1, url, sevenZip, bad, wrong);
         credentials(t, platformZip, url, sevenZip);
+        localConfig(t, platformZip, url, sevenZip);
         System.out.println("PASS: zip paths, URL masking, platform bin extraction, modules merged from several zips (replaced"
                 + " files listed), git init/fetch/checkout into the filled root (shallow), dry run, setting errors, failed"
-                + " steps, extracted root without bin/custom (start over / git only / quit), credential CSV and git credential helper."
-                + " Fixtures: " + t);
+                + " steps, extracted root without bin/custom (start over / git only / quit), credential CSV and git credential helper,"
+                + " local-local.properties renamed and lines added, basic-oauth.xml replaced. Fixtures: " + t);
+    }
+
+    /** After the checkout: local-local.properties -> local.properties with lines added, basic-oauth.xml replaced. */
+    private static void localConfig(Path t, Path platformZip, String url, String sevenZip) throws Exception {
+        Path xml = t.resolve("files/basic-oauth.xml");
+        write(xml, "<team/>");
+        WorkspaceSetup.LocalConfig c = new WorkspaceSetup.LocalConfig(WorkspaceSetup.LocalConfig.DEFAULT_LINES, "\\myext\\", xml);
+        check(c.oauthExtension().equals("myext"), "extension path cleaned: " + c.oauthExtension());
+
+        Path root = t.resolve("cfg");
+        WorkspaceSetup.Result r = WorkspaceSetup.run(withConfig(options(root, platformZip, List.of(), url, false, false, sevenZip, t), c),
+                s -> { }, q -> null);
+        check(r.ok(), "local config run: " + r.steps());
+        String expected = "b=1\r\nc=2\r\n" + String.join("\r\n", WorkspaceSetup.LocalConfig.DEFAULT_LINES) + "\r\n";
+        check(read(root.resolve("config/local.properties")).equals(expected) && !Files.exists(root.resolve("config/local-local.properties")),
+                "local.properties:\n" + read(root.resolve("config/local.properties")));
+        check(read(root.resolve("bin/custom/myext/web/webroot/WEB-INF/config/basic-oauth.xml")).equals("<team/>")
+                && read(xml).equals("<team/>"), "basic-oauth.xml replaced (copy)");
+        check(r.overwrites().stream().anyMatch(w -> w.relativePath().equals("config/local.properties"))
+                && r.overwrites().stream().anyMatch(w -> w.relativePath().endsWith("WEB-INF/config/basic-oauth.xml")),
+                "overwrites listed: " + r.overwrites());
+        List<String> names = r.steps().stream().map(WorkspaceSetup.Step::name).toList();
+        check(names.subList(names.size() - 3, names.size()).equals(List.of("rename local-local.properties",
+                "add to local.properties", "replace basic-oauth.xml")), "steps after checkout: " + names);
+        check(read(r.reportDir().resolve("summary.csv")).contains("\"oauth_extension\",\"myext\""), "summary");
+
+        // Dry run: listed, nothing changed. No lines: nothing added.
+        Path dry = t.resolve("cfg-dry");
+        r = WorkspaceSetup.run(withConfig(options(dry, platformZip, List.of(), url, false, true, sevenZip, t), c), s -> { }, q -> null);
+        check(r.ok() && !Files.exists(dry) && r.steps().stream().filter(s -> s.status().equals(WorkspaceSetup.DRY_RUN)
+                && (s.name().contains("local") || s.name().contains("oauth"))).count() == 3, "dry run: " + r.steps());
+        Path noLines = t.resolve("cfg-nolines");
+        r = WorkspaceSetup.run(withConfig(options(noLines, platformZip, List.of(), url, false, false, sevenZip, t),
+                new WorkspaceSetup.LocalConfig(List.of(), "", null)), s -> { }, q -> null);
+        check(r.ok() && read(noLines.resolve("config/local.properties")).equals("b=1\r\nc=2")
+                && read(noLines.resolve("bin/custom/myext/web/webroot/WEB-INF/config/basic-oauth.xml")).equals("<repo/>"),
+                "rename only: " + r.steps());
+        // No repository: skipped.
+        r = WorkspaceSetup.run(withConfig(options(t.resolve("cfg-nogit"), platformZip, List.of(), "", false, false, sevenZip, t), c),
+                s -> { }, q -> null);
+        check(r.ok() && r.steps().stream().anyMatch(s -> s.name().equals("local config") && s.status().equals(WorkspaceSetup.SKIPPED)),
+                "no repository: " + r.steps());
+
+        // Wrong extension path: the step fails after the checkout.
+        Path wrongExt = t.resolve("cfg-wrongext");
+        r = WorkspaceSetup.run(withConfig(options(wrongExt, platformZip, List.of(), url, false, false, sevenZip, t),
+                new WorkspaceSetup.LocalConfig(List.of("x=1"), "nosuch", xml)), s -> { }, q -> null);
+        WorkspaceSetup.Step last = r.steps().get(r.steps().size() - 1);
+        check(!r.ok() && last.name().equals("replace basic-oauth.xml") && last.detail().startsWith("folder not found"),
+                "wrong extension: " + r.steps());
+
+        // Setting errors, found before anything is changed.
+        Path none = t.resolve("cfg-none");
+        for (WorkspaceSetup.LocalConfig bad : List.of(new WorkspaceSetup.LocalConfig(List.of(), "myext", null),
+                new WorkspaceSetup.LocalConfig(List.of(), "", xml),
+                new WorkspaceSetup.LocalConfig(List.of(), "myext", t.resolve("files/none.xml")),
+                new WorkspaceSetup.LocalConfig(List.of(), "../../config", xml)))
+            expectArgumentError(() -> WorkspaceSetup.run(withConfig(options(none, platformZip, List.of(), url, false, false, sevenZip, t),
+                    bad), s -> { }, q -> null), "local config setting: " + bad);
+        check(!Files.exists(none), "nothing made on setting errors");
+    }
+
+    private static WorkspaceSetup.Options withConfig(WorkspaceSetup.Options o, WorkspaceSetup.LocalConfig c) {
+        return new WorkspaceSetup.Options(o.root(), o.platformZip(), o.moduleZips(), o.gitUrl(), o.gitBranch(), o.gitDepth(),
+                o.sevenZip(), o.git(), o.allowExistingRoot(), o.dryRun(), o.outRoot(), o.extractedRoot(), o.credential(), c);
     }
 
     /**

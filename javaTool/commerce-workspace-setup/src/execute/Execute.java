@@ -18,7 +18,10 @@ import java.util.List;
  *         [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3]
  *         [--git-credential-csv &lt;csv&gt; [--git-user-column &lt;name&gt;] [--git-password-column &lt;name&gt;]
  *          [--git-credential-user &lt;user&gt;]]
+ *         [--local-property &lt;key=value&gt; ... | --no-local-properties]
+ *         [--oauth-extension &lt;path under bin/custom&gt; --basic-oauth-xml &lt;file&gt;]
  *         [--out &lt;reports dir&gt;]</pre>
+ * Without {@code --local-property} the default lines (LocalConfig.DEFAULT_LINES) are added to local.properties.
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
 public final class Execute {
@@ -38,6 +41,21 @@ public final class Execute {
     static final String GIT_CREDENTIAL_USER_COLUMN = "User Name";     //    CSV의 아이디 열 이름(대소문자 무시)
     static final String GIT_CREDENTIAL_PASSWORD_COLUMN = "Password";  //    CSV의 비밀번호 열 이름(대소문자 무시)
     static final String GIT_CREDENTIAL_USER = "";                     //    CSV에 행이 여러 개일 때 쓸 아이디. "" 이면 행이 하나여야 함
+    // 4. git 클론 뒤: <root>/config/local-local.properties 를 local.properties 로 이름 변경(git 단계가 있을 때 항상)
+    // 5. 그 local.properties 끝에 줄바꿈과 아래 줄들을 추가. {} 이면 추가하지 않음
+    static final String[] LOCAL_PROPERTIES_LINES = {
+            "initialpassword.admin=nimda",
+            "cache.clear.enabled=false",
+            "paid.api.access.username=username",
+            "paid.api.access.password=password",
+            "default.password.encoding=argon2",
+            "system.setup.create.data.fail.on.error=false",
+            "authserver.authorizationCode.absolute.redirect.uri.check=false",
+    };
+    // 6. <root>/bin/custom/<OAUTH_EXTENSION>/web/webroot/WEB-INF/config/basic-oauth.xml 을 BASIC_OAUTH_XML 로 대체.
+    //    둘 다 "" 이면 생략
+    static final String OAUTH_EXTENSION = "";                         //    bin/custom 아래 확장 경로. 예: "myproject/myprojectoauth2"
+    static final String BASIC_OAUTH_XML = "";                         //    대체할 파일. 예: "C:/work/files/basic-oauth.xml"
     static final String SEVEN_ZIP = "C:/Program Files/7-Zip/7z.exe";  // 7-Zip 실행 파일
     static final String GIT = "git";                                  // git 실행 파일
     static final boolean ALLOW_EXISTING_ROOT = false;                 // false: root가 없거나 비어 있어야 실행
@@ -71,7 +89,8 @@ public final class Execute {
             for (String m : MODULE_ZIPS) modules.add(ZipSource.parse(m));
             options = new WorkspaceSetup.Options(Path.of(ROOT_DIR), ZipSource.parse(PLATFORM_ZIP), modules, GIT_URL, GIT_BRANCH,
                     GIT_DEPTH, SEVEN_ZIP, GIT, ALLOW_EXISTING_ROOT, DRY_RUN, Path.of(OUT_DIR), choice(EXTRACTED_ROOT_ACTION),
-                    credential(GIT_CREDENTIAL_CSV, GIT_CREDENTIAL_USER_COLUMN, GIT_CREDENTIAL_PASSWORD_COLUMN, GIT_CREDENTIAL_USER));
+                    credential(GIT_CREDENTIAL_CSV, GIT_CREDENTIAL_USER_COLUMN, GIT_CREDENTIAL_PASSWORD_COLUMN, GIT_CREDENTIAL_USER),
+                    localConfig(List.of(LOCAL_PROPERTIES_LINES), OAUTH_EXTENSION, BASIC_OAUTH_XML));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path root = null, out = Path.of("reports");
@@ -82,6 +101,9 @@ public final class Execute {
             boolean existing = false, dry = false;
             WorkspaceSetup.Choice action = null;
             String credCsv = "", credUserColumn = "", credPasswordColumn = "", credUser = "";
+            List<String> lines = new ArrayList<>(WorkspaceSetup.LocalConfig.DEFAULT_LINES);
+            boolean linesGiven = false;
+            String oauthExtension = "", oauthXml = "";
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
                     case "--root" -> root = Path.of(value(args, ++i, "--root"));
@@ -106,6 +128,17 @@ public final class Execute {
                     case "--git-user-column" -> credUserColumn = value(args, ++i, "--git-user-column");
                     case "--git-password-column" -> credPasswordColumn = value(args, ++i, "--git-password-column");
                     case "--git-credential-user" -> credUser = value(args, ++i, "--git-credential-user");
+                    case "--local-property" -> { // replaces the default lines; repeat for several
+                        if (!linesGiven) lines.clear();
+                        linesGiven = true;
+                        lines.add(value(args, ++i, "--local-property"));
+                    }
+                    case "--no-local-properties" -> {
+                        lines.clear();
+                        linesGiven = true;
+                    }
+                    case "--oauth-extension" -> oauthExtension = value(args, ++i, "--oauth-extension");
+                    case "--basic-oauth-xml" -> oauthXml = value(args, ++i, "--basic-oauth-xml");
                     case "--out" -> out = Path.of(value(args, ++i, "--out"));
                     case "-h", "--help" -> {
                         usage();
@@ -116,18 +149,22 @@ public final class Execute {
             }
             if (root == null || platform == null) throw new IllegalArgumentException("--root and --platform-zip are required");
             options = new WorkspaceSetup.Options(root, platform, modules, url, branch, depth, sevenZip, git, existing, dry, out,
-                    action, credential(credCsv, credUserColumn, credPasswordColumn, credUser));
+                    action, credential(credCsv, credUserColumn, credPasswordColumn, credUser),
+                    localConfig(lines, oauthExtension, oauthXml));
         }
         System.err.println("[info]   root=" + options.root() + ", platform-zip=" + options.platformZip() + ", module-zips="
                 + options.moduleZips() + ", git=" + WorkspaceSetup.maskUrl(options.gitUrl()) + " " + options.gitBranch()
                 + (options.credential() == null ? "" : ", git-credential-csv=" + options.credential().csv())
+                + ", local.properties lines=" + options.localConfig().propertiesLines().size()
+                + (options.localConfig().basicOauthXml() == null ? "" : ", basic-oauth.xml=" + options.localConfig().basicOauthXml()
+                        + " -> bin/custom/" + options.localConfig().oauthExtension())
                 + (options.dryRun() ? ", DRY RUN" : ""));
 
         WorkspaceSetup.Result r = WorkspaceSetup.run(options, System.err::println);
         for (WorkspaceSetup.Step s : r.steps())
             System.out.println("[" + s.status() + "] " + s.name() + (s.detail().isEmpty() ? "" : " : " + s.detail()));
         if (!r.overwrites().isEmpty())
-            System.out.println("files replaced while merging modules: " + r.overwrites().size() + " (overwritten-files.csv)");
+            System.out.println("files replaced (modules merge, local.properties, basic-oauth.xml): " + r.overwrites().size() + " (overwritten-files.csv)");
         System.out.println("report: " + r.reportDir());
         if (r.cancelled()) {
             System.out.println("quit: nothing changed");
@@ -145,6 +182,13 @@ public final class Execute {
     /** "" csv: none (git's own credential settings). */
     private static GitCredential.Source credential(String csv, String userColumn, String passwordColumn, String user) {
         return csv == null || csv.isBlank() ? null : new GitCredential.Source(Path.of(csv.trim()), userColumn, passwordColumn, user);
+    }
+
+    /** Blank lines dropped; "" xml: no basic-oauth.xml step. */
+    private static WorkspaceSetup.LocalConfig localConfig(List<String> lines, String oauthExtension, String basicOauthXml) {
+        List<String> kept = lines.stream().map(String::strip).filter(s -> !s.isEmpty()).toList();
+        return new WorkspaceSetup.LocalConfig(kept, oauthExtension,
+                basicOauthXml == null || basicOauthXml.isBlank() ? null : Path.of(basicOauthXml.trim()));
     }
 
     /** "" or null: ask on the console; otherwise 1, 2, 3 (or RESTART, RESUME_GIT, EXIT). */
@@ -166,6 +210,7 @@ public final class Execute {
                 + " [--git-url <url> --branch <name>] [--depth <n>] [--7zip <7z.exe>] [--git <git>]"
                 + " [--allow-existing-root] [--dry-run] [--extracted-root 1|2|3]"
                 + " [--git-credential-csv <csv> [--git-user-column <name>] [--git-password-column <name>]"
-                + " [--git-credential-user <user>]] [--out <reports dir>]");
+                + " [--git-credential-user <user>]] [--local-property <key=value>]... [--no-local-properties]"
+                + " [--oauth-extension <path under bin/custom> --basic-oauth-xml <file>] [--out <reports dir>]");
     }
 }

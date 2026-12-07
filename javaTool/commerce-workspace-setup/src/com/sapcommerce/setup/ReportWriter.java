@@ -29,7 +29,7 @@ public final class ReportWriter {
                 Csv.row(out, ++i, s.name(), s.status(), s.exitCode(), s.millis() / 1000, s.detail(), s.command());
         }
         try (BufferedWriter out = Csv.writer(dir.resolve("overwritten-files.csv"))) {
-            Csv.row(out, "module_zip", "relative_path");
+            Csv.row(out, "source", "relative_path"); // module zip, local-local.properties or the basic-oauth.xml given
             for (WorkspaceSetup.Overwrite w : r.overwrites()) Csv.row(out, w.module(), w.relativePath());
         }
         WorkspaceSetup.Options o = r.options();
@@ -43,6 +43,10 @@ public final class ReportWriter {
             Csv.row(out, "git_branch", o.gitBranch());
             Csv.row(out, "git_depth", o.gitDepth());
             Csv.row(out, "git_credential_csv", o.credential() == null ? "" : o.credential().csv());
+            WorkspaceSetup.LocalConfig c = o.localConfig();
+            Csv.row(out, "local_properties_lines", c == null ? "" : String.join(" / ", c.propertiesLines()));
+            Csv.row(out, "oauth_extension", c == null ? "" : c.oauthExtension());
+            Csv.row(out, "basic_oauth_xml", c == null || c.basicOauthXml() == null ? "" : c.basicOauthXml());
             Csv.row(out, "dry_run", o.dryRun());
             Csv.row(out, "extracted_root_choice", r.choice() == null ? "" : r.choice());
             Csv.row(out, "moved_files", r.movedFiles());

@@ -20,7 +20,9 @@ import java.util.stream.Stream;
  * <li>the platform zip's {@code hybris/bin} is extracted to {@code <root>/bin};</li>
  * <li>the {@code hybris/bin/modules} folder of each module zip is merged into {@code <root>/bin/modules};</li>
  * <li>the branch of the repository is checked out in {@code <root>} (git init, fetch, checkout, since the folder is no
- * longer empty).</li>
+ * longer empty);</li>
+ * <li>{@code config/local-local.properties} is renamed to {@code local.properties} and lines are added to it, and
+ * {@code basic-oauth.xml} of an extension is replaced ({@link LocalConfig}).</li>
  * </ol>
  * Zips are extracted with 7-Zip into a staging folder inside the root, then moved (renamed) into place.
  */
@@ -44,15 +46,23 @@ public final class WorkspaceSetup {
      *                          (zips extracted, git step not done): null asks on the console
      * @param credential        CSV with the user name and password for git over HTTPS; null: git's own credential
      *                          settings (e.g. Git Credential Manager)
+     * @param localConfig       steps after the git step (local.properties, basic-oauth.xml); null: none
      */
     public record Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
             int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot,
-            Choice extractedRoot, GitCredential.Source credential) {
+            Choice extractedRoot, GitCredential.Source credential, LocalConfig localConfig) {
         public Options {
             root = root.toAbsolutePath().normalize();
             moduleZips = List.copyOf(moduleZips);
             gitUrl = gitUrl == null ? "" : gitUrl.trim().replaceAll("/+$", ""); // ".../v1/repos/abcd/" -> ".../v1/repos/abcd"
             gitBranch = gitBranch == null ? "" : gitBranch.trim();
+        }
+
+        public Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
+                int gitDepth, String sevenZip, String git, boolean allowExistingRoot, boolean dryRun, Path outRoot,
+                Choice extractedRoot, GitCredential.Source credential) {
+            this(root, platformZip, moduleZips, gitUrl, gitBranch, gitDepth, sevenZip, git, allowExistingRoot, dryRun,
+                    outRoot, extractedRoot, credential, null);
         }
 
         public Options(Path root, ZipSource platformZip, List<ZipSource> moduleZips, String gitUrl, String gitBranch,
@@ -68,6 +78,39 @@ public final class WorkspaceSetup {
                     outRoot, null, null);
         }
     }
+
+    /**
+     * Steps run after the git step:
+     * <ol>
+     * <li>{@code <root>/config/local-local.properties} is renamed to {@code local.properties};</li>
+     * <li>a line break and {@code propertiesLines} are added at the end of it (empty list: nothing added);</li>
+     * <li>{@code <root>/bin/custom/<oauthExtension>/web/webroot/WEB-INF/config/basic-oauth.xml} is replaced with
+     * {@code basicOauthXml} (both empty/null: skipped).</li>
+     * </ol>
+     */
+    public record LocalConfig(List<String> propertiesLines, String oauthExtension, Path basicOauthXml) {
+        public static final List<String> DEFAULT_LINES = List.of(
+                "initialpassword.admin=nimda",
+                "cache.clear.enabled=false",
+                "paid.api.access.username=username",
+                "paid.api.access.password=password",
+                "default.password.encoding=argon2",
+                "system.setup.create.data.fail.on.error=false",
+                "authserver.authorizationCode.absolute.redirect.uri.check=false");
+
+        public LocalConfig {
+            propertiesLines = propertiesLines == null ? List.of() : List.copyOf(propertiesLines);
+            oauthExtension = oauthExtension == null ? "" : oauthExtension.trim().replace('\\', '/').replaceAll("^/+|/+$", "");
+            basicOauthXml = basicOauthXml == null ? null : basicOauthXml.toAbsolutePath().normalize();
+        }
+
+        /** {@code <root>/bin/custom/<oauthExtension>/web/webroot/WEB-INF/config/basic-oauth.xml} */
+        public Path oauthTarget(Path root) {
+            return root.resolve("bin/custom").resolve(oauthExtension).resolve("web/webroot/WEB-INF/config/basic-oauth.xml");
+        }
+    }
+
+    static final String LOCAL_LOCAL = "config/local-local.properties", LOCAL = "config/local.properties";
 
     /** Environment variables that carry the credential to the git process (read by the helper script). */
     static final String USER_ENV = "WORKSPACE_SETUP_GIT_USERNAME", PASSWORD_ENV = "WORKSPACE_SETUP_GIT_PASSWORD";
@@ -202,7 +245,7 @@ public final class WorkspaceSetup {
         String sevenZip = Tools.resolve(o.sevenZip(), Tools.sevenZipCandidates(), "SEVEN_ZIP", log);
         String git = o.gitUrl().isEmpty() ? o.git() : Tools.resolve(o.git(), Tools.gitCandidates(), "GIT", log);
         return new Options(o.root(), o.platformZip(), o.moduleZips(), o.gitUrl(), o.gitBranch(), o.gitDepth(), sevenZip, git,
-                o.allowExistingRoot(), o.dryRun(), o.outRoot(), o.extractedRoot(), o.credential());
+                o.allowExistingRoot(), o.dryRun(), o.outRoot(), o.extractedRoot(), o.credential(), o.localConfig());
     }
 
     /** bin/platform and bin/modules exist, bin/custom does not: the zips were extracted but the git step was not done. */
@@ -298,6 +341,19 @@ public final class WorkspaceSetup {
             throw new IllegalArgumentException("git credential CSV given without a repository URL");
         if (Files.exists(o.root()) && !Files.isDirectory(o.root()))
             throw new IllegalArgumentException("root is not a folder: " + o.root());
+        LocalConfig c = o.localConfig();
+        if (c != null) {
+            if (c.oauthExtension().isEmpty() != (c.basicOauthXml() == null))
+                throw new IllegalArgumentException("basic-oauth.xml: extension path and replacement file must be given together");
+            if (c.basicOauthXml() != null) {
+                if (!Files.isRegularFile(c.basicOauthXml()))
+                    throw new IllegalArgumentException("replacement basic-oauth.xml not found: " + c.basicOauthXml());
+                Path custom = o.root().resolve("bin/custom");
+                if (java.util.Arrays.asList(c.oauthExtension().split("/")).contains("..")
+                        || !c.oauthTarget(o.root()).normalize().startsWith(custom))
+                    throw new IllegalArgumentException("extension path must be a folder under bin/custom: " + c.oauthExtension());
+            }
+        }
     }
 
     /** The root must be missing or empty (unless allowed), and not a git repository yet. */
@@ -337,10 +393,12 @@ public final class WorkspaceSetup {
         gitSteps();
     }
 
-    /** (3) repository -> root. */
+    /** (3) repository -> root, then the local configuration steps. */
     private void gitSteps() throws StepFailed {
         if (o.gitUrl().isEmpty()) {
             steps.add(new Step("git", SKIPPED, "", 0, 0, "no repository given"));
+            if (o.localConfig() != null)
+                steps.add(new Step("local config", SKIPPED, "", 0, 0, "no repository given (config comes from the repository)"));
             return;
         }
         String root = o.root().toString();
@@ -351,6 +409,78 @@ public final class WorkspaceSetup {
         fetch.addAll(List.of("origin", "+refs/heads/" + o.gitBranch() + ":refs/remotes/origin/" + o.gitBranch()));
         remoteGit("git fetch", List.of("-C", root), fetch, false);
         exec("git checkout", List.of(o.git(), "-C", root, "checkout", "-B", o.gitBranch(), "--track", "origin/" + o.gitBranch()));
+        if (o.localConfig() != null) localConfigSteps(o.localConfig());
+    }
+
+    /** (4) local-local.properties -> local.properties, (5) lines added to it, (6) basic-oauth.xml replaced. */
+    private void localConfigSteps(LocalConfig c) throws StepFailed {
+        Path from = o.root().resolve(LOCAL_LOCAL), to = o.root().resolve(LOCAL);
+        String rename = "rename " + from + " -> " + to.getFileName();
+        String append = "add " + c.propertiesLines().size() + " lines to " + to;
+        Path oauth = c.basicOauthXml() == null ? null : c.oauthTarget(o.root());
+        String replace = oauth == null ? "" : "replace " + oauth + " with " + c.basicOauthXml();
+        if (o.dryRun()) {
+            dryRun("rename local-local.properties", rename);
+            if (c.propertiesLines().isEmpty()) steps.add(new Step("add to local.properties", SKIPPED, "", 0, 0, "no lines given"));
+            else dryRun("add to local.properties", append);
+            if (oauth == null) steps.add(new Step("replace basic-oauth.xml", SKIPPED, "", 0, 0, "not configured"));
+            else dryRun("replace basic-oauth.xml", replace);
+            return;
+        }
+
+        // (4) The checked-out local-local.properties becomes local.properties (one already there is replaced).
+        if (!Files.isRegularFile(from)) fail("rename local-local.properties", rename, "not found in the repository: " + from);
+        boolean existed = Files.exists(to);
+        log.accept("[info] rename local-local.properties: " + rename);
+        try {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            fail("rename local-local.properties", rename, "rename failed: " + e);
+        }
+        if (existed) overwrites.add(new Overwrite(LOCAL_LOCAL, LOCAL));
+        steps.add(new Step("rename local-local.properties", DONE, rename, 0, 0,
+                existed ? "local.properties already there: replaced" : ""));
+
+        // (5) A line break, then the lines, in the file's own line break style.
+        if (c.propertiesLines().isEmpty()) {
+            steps.add(new Step("add to local.properties", SKIPPED, "", 0, 0, "no lines given"));
+        } else {
+            log.accept("[info] add to local.properties: " + append);
+            try {
+                byte[] old = Files.readAllBytes(to);
+                String nl = new String(old, java.nio.charset.StandardCharsets.ISO_8859_1).contains("\r\n") || old.length == 0
+                        ? "\r\n" : "\n";
+                StringBuilder sb = new StringBuilder(nl);
+                for (String line : c.propertiesLines()) sb.append(line).append(nl);
+                Files.write(to, sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        java.nio.file.StandardOpenOption.APPEND);
+            } catch (IOException e) {
+                fail("add to local.properties", append, "write failed: " + e);
+            }
+            steps.add(new Step("add to local.properties", DONE, append, 0, 0, String.join(" / ", c.propertiesLines())));
+        }
+
+        // (6) basic-oauth.xml of the extension.
+        if (oauth == null) {
+            steps.add(new Step("replace basic-oauth.xml", SKIPPED, "", 0, 0, "not configured"));
+            return;
+        }
+        if (!Files.isDirectory(oauth.getParent()))
+            fail("replace basic-oauth.xml", replace, "folder not found (check the extension path): " + oauth.getParent());
+        boolean was = Files.exists(oauth);
+        log.accept("[info] replace basic-oauth.xml: " + replace);
+        try {
+            Files.copy(c.basicOauthXml(), oauth, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            fail("replace basic-oauth.xml", replace, "copy failed: " + e);
+        }
+        if (was) overwrites.add(new Overwrite(c.basicOauthXml().toString(), o.root().relativize(oauth).toString().replace('\\', '/')));
+        steps.add(new Step("replace basic-oauth.xml", DONE, replace, 0, 0, was ? "" : "basic-oauth.xml was not there: added"));
+    }
+
+    private void dryRun(String name, String command) {
+        steps.add(new Step(name, DRY_RUN, command, 0, 0, ""));
+        log.accept("[dry-run] " + command);
     }
 
     /**
