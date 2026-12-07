@@ -2,6 +2,7 @@
 
 SAP Commerce 작업 폴더를 같은 방법으로 만들어 주는 도구입니다. 여러 사람이 같은 순서·같은 결과로 폴더를 준비할 수 있게 합니다.
 
+0. **시작 확인**: 아무것도 바꾸기 전에 7-Zip과 git이 실행되는지, **리포지토리에 접근할 수 있고 브랜치가 있는지**(`git ls-remote`) 확인합니다. 인증이 필요하면 이때 묻습니다. 실패하면 압축 해제 전에 멈추므로 오래 기다린 뒤 실패하는 일이 없습니다.
 1. **본체 zip**의 `hybris/bin`을 7-Zip으로 풀어 `<root>/bin`을 만듭니다.
 2. **확장 모듈 zip**(여러 개 가능)마다 `hybris/bin/modules` 아래의 모든 파일·폴더를 `<root>/bin/modules`에 병합합니다. 이미 있는 파일은 덮어쓰고 `overwritten-files.csv`에 남깁니다.
 3. **리포지토리**의 지정 브랜치를 `<root>`에 가져옵니다. 1, 2에서 폴더가 이미 차 있어서 `git clone` 대신 아래 순서로 합니다.
@@ -41,7 +42,7 @@ SAP Commerce 작업 폴더를 같은 방법으로 만들어 주는 도구입니�
 | `SEVEN_ZIP` | 7-Zip 실행 파일(기본 `C:/Program Files/7-Zip/7z.exe`) |
 | `GIT` | git 실행 파일(기본 `git`) |
 | `ALLOW_EXISTING_ROOT` | `true`이면 비어 있지 않은 root도 사용 |
-| `DRY_RUN` | `true`이면 설정을 확인하고 실행할 명령만 출력(아무것도 바꾸지 않음) |
+| `DRY_RUN` | `true`이면 설정을 확인하고 실행할 명령만 출력(아무것도 바꾸지 않음. 시작 확인(7-Zip, git, 리포지토리·브랜치)은 실행) |
 | `EXTRACTED_ROOT_ACTION` | root가 "압축은 풀렸는데 git 단계가 안 된 상태"일 때의 동작. `""`: 콘솔에서 물어봄(기본), `"1"` / `"2"` / `"3"`: 묻지 않고 그 선택지로 진행. 아래 참고 |
 | `GIT_CREDENTIAL_CSV` | (선택) 팀의 크레덴셜 CSV 경로. `""`이면 git 기본 인증. 아래 "리포지토리 인증" 참고 |
 | `GIT_CREDENTIAL_USER_COLUMN`, `GIT_CREDENTIAL_PASSWORD_COLUMN` | CSV의 아이디 열, 비밀번호 열 이름(기본 `User Name`, `Password`. 대소문자 무시) |
@@ -72,7 +73,7 @@ zip 경로는 `.zip`(대소문자 무관)까지가 zip 파일, 그 뒤가 zip �
 
 ### 처음 쓸 때 권장
 
-1. `DRY_RUN=true`로 한 번 실행해서 경로와 명령을 확인합니다(7-Zip, git이 실행되는지도 확인).
+1. `DRY_RUN=true`로 한 번 실행해서 경로와 명령을 확인합니다(7-Zip, git이 실행되는지, 리포지토리 접근과 브랜치도 확인).
 2. `DRY_RUN=false`로 실행합니다.
 
 ### 리포지토리 인증
@@ -99,7 +100,7 @@ hj-at-123456789012,xxxxxxxxxxxxxxxxxxxx
 **B. git 기본 인증 (`GIT_CREDENTIAL_CSV=""`)**
 
 - git의 인증 방식(Git Credential Manager, SSH 키 등)을 그대로 씁니다. 처음이면 로그인 창이 뜰 수 있습니다.
-- 툴을 실행하기 전에 `git ls-remote <리포지토리 URL>`을 한 번 실행해 인증을 저장해 두면, 툴 실행 중에는 묻지 않습니다.
+- 인증이 필요하면 시작 확인(`check repository`) 때 묻습니다. 미리 `git ls-remote <리포지토리 URL>`을 한 번 실행해 인증을 저장해 두면 툴 실행 중에는 묻지 않습니다.
 
 어느 쪽이든 **URL에 비밀번호나 토큰을 넣지 마십시오.** 넣더라도 콘솔과 결과 파일에는 `https://***@...`로 가려서 남기지만, `<root>/.git/config`에는 그대로 저장됩니다.
 
@@ -119,7 +120,7 @@ Choose 1, 2 or 3:
 
 | 선택 | 동작 |
 |---|---|
-| `1` | root 안의 **모든 파일·폴더를 지우고**(root 폴더 자체는 남김) 처음부터 다시 실행. 지우기 전에 7-Zip·git이 실행되는지 먼저 확인합니다 |
+| `1` | root 안의 **모든 파일·폴더를 지우고**(root 폴더 자체는 남김) 처음부터 다시 실행. 지우기 전에 7-Zip·git 실행과 리포지토리 접근·브랜치를 먼저 확인합니다 |
 | `2` | 압축 해제한 파일은 그대로 두고 **git 단계만** 실행. 이전 실행이 남긴 `.git`(git 단계 도중 실패한 것)과 임시 폴더는 지우고 다시 만듭니다. 리포지토리를 지정하지 않았으면 설정 오류 |
 | `3` | 아무것도 바꾸지 않고 종료(종료 코드 `3`) |
 
@@ -143,7 +144,9 @@ Choose 1, 2 or 3:
 
 자주 있는 원인:
 - `folder hybris/bin not found in ...`: zip 안의 폴더 경로가 다름. 7-Zip으로 zip을 열어 실제 경로를 확인
-- `git fetch` 실패: 브랜치 이름, 접근 권한, 네트워크
+- `check repository` 실패(`branch '...' not found in the repository`): 브랜치 이름이 틀림
+- `check repository` 실패(`cannot read the repository ...`): URL, 인증(크레덴셜 CSV의 값 포함), 네트워크. 콘솔의 git 메시지를 확인
+- `git fetch` 실패: 시작 확인 뒤에 접근 권한이나 네트워크가 바뀐 경우
 - `git checkout` 실패(`would be overwritten by checkout`): 리포지토리의 파일이 zip에서 푼 파일과 같은 경로에 있음. 이 경우 리포지토리 쪽 파일이 덮어쓰지 않도록 git이 멈춘 것이므로, 어떤 파일인지 메시지를 보고 판단
 
 ## 결과 파일
@@ -169,7 +172,7 @@ Choose 1, 2 or 3:
 .\test.cmd
 ```
 
-임시 폴더에 zip과 git 리포지토리를 만들고, **실제 7-Zip과 git**으로 확인합니다: zip 경로 해석, URL 가림, 본체 bin만 풀기, 여러 확장 모듈의 modules 병합과 덮어쓴 파일 기록, 차 있는 root에 git 브랜치 체크아웃(얕은 이력), dry run, 설정 오류, modules가 없는 zip과 없는 브랜치의 실패 처리, 압축은 풀렸는데 `bin/custom`이 없는 root의 선택지(1: 처음부터, 2: 반쯤 만든 `.git`을 지우고 git 단계만, 3: 종료, 잘못된 입력, 입력 없음, 설정으로 지정, dry run), 크레덴셜 CSV 읽기(BOM, 열 이름, 여러 행, 시스템 인코딩, 오류)와 크레덴셜 헬퍼가 특수문자가 든 비밀번호를 git에 그대로 넘기는지(`git credential fill`), 값이 어디에도 저장되지 않는지. 실제 HTTPS 서버 인증은 테스트하지 않습니다. 7-Zip이 기본 경로에 없으면 환경 변수 `SEVEN_ZIP`으로 지정합니다(없으면 7-Zip이 필요한 테스트는 건너뜀).
+임시 폴더에 zip과 git 리포지토리를 만들고, **실제 7-Zip과 git**으로 확인합니다: zip 경로 해석, URL 가림, 본체 bin만 풀기, 여러 확장 모듈의 modules 병합과 덮어쓴 파일 기록, 차 있는 root에 git 브랜치 체크아웃(얕은 이력), dry run, 설정 오류, modules가 없는 zip과 없는 브랜치의 실패 처리, 압축은 풀렸는데 `bin/custom`이 없는 root의 선택지(1: 처음부터, 2: 반쯤 만든 `.git`을 지우고 git 단계만, 3: 종료, 잘못된 입력, 입력 없음, 설정으로 지정, dry run), 크레덴셜 CSV 읽기(BOM, 열 이름, 여러 행, 시스템 인코딩, 오류)와 시작 시 리포지토리·브랜치 확인(없는 브랜치, 없는 리포지토리, dry run에서도 확인, 압축 해제 전에 멈춤), 크레덴셜 헬퍼가 특수문자가 든 비밀번호를 git에 그대로 넘기는지(`git credential fill`), 값이 어디에도 저장되지 않는지. 실제 HTTPS 서버 인증은 테스트하지 않습니다. 7-Zip이 기본 경로에 없으면 환경 변수 `SEVEN_ZIP`으로 지정합니다(없으면 7-Zip이 필요한 테스트는 건너뜀).
 
 ## 소스 구조
 

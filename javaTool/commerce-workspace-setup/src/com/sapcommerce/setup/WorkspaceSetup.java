@@ -337,27 +337,46 @@ public final class WorkspaceSetup {
         String root = o.root().toString();
         exec("git init", List.of(o.git(), "-C", root, "init", "-q"));
         exec("git remote", List.of(o.git(), "-C", root, "remote", "add", "origin", o.gitUrl()));
-        List<String> fetch = new ArrayList<>(List.of(o.git(), "-C", root));
+        List<String> fetch = new ArrayList<>(List.of("fetch"));
+        if (o.gitDepth() > 0) fetch.add("--depth=" + o.gitDepth());
+        fetch.addAll(List.of("origin", "+refs/heads/" + o.gitBranch() + ":refs/remotes/origin/" + o.gitBranch()));
+        remoteGit("git fetch", List.of("-C", root), fetch, false);
+        exec("git checkout", List.of(o.git(), "-C", root, "checkout", "-B", o.gitBranch(), "--track", "origin/" + o.gitBranch()));
+    }
+
+    /**
+     * Checks at the start, before anything is extracted, that the repository can be read (sign-in asked here when git
+     * asks for it) and that the branch exists. Also runs in a dry run.
+     */
+    private void checkRepository() throws StepFailed {
+        remoteGit("check repository", List.of(),
+                List.of("ls-remote", "--exit-code", "--heads", o.gitUrl(), "refs/heads/" + o.gitBranch()), true);
+    }
+
+    /**
+     * Runs a git command that talks to the repository. With a credential CSV, only this git process gets the user name
+     * and password, through its environment; the helper script replaces every configured helper (Git Credential
+     * Manager etc.), stores nothing and is deleted afterwards.
+     */
+    private void remoteGit(String name, List<String> before, List<String> args, boolean evenInDryRun) throws StepFailed {
+        List<String> command = new ArrayList<>(List.of(o.git()));
+        command.addAll(before);
         Path helper = null;
         java.util.Map<String, String> env = java.util.Map.of();
         if (credential != null) {
-            // Only this git process gets the credential, through its environment; the helper replaces every configured
-            // helper (Git Credential Manager etc.) and stores nothing.
             try {
                 helper = Files.createTempFile("workspace-setup-credential-", ".sh");
                 Files.writeString(helper, HELPER_SCRIPT, java.nio.charset.StandardCharsets.US_ASCII);
             } catch (IOException e) {
-                fail("git fetch", "", "cannot write the credential helper: " + e);
+                fail(name, "", "cannot write the credential helper: " + e);
             }
-            fetch.addAll(helperArgs(helper));
+            command.addAll(helperArgs(helper));
             env = java.util.Map.of(USER_ENV, credential.user(), PASSWORD_ENV, credential.password(),
                     "GIT_TERMINAL_PROMPT", "0", "GCM_INTERACTIVE", "never");
         }
-        fetch.add("fetch");
-        if (o.gitDepth() > 0) fetch.add("--depth=" + o.gitDepth());
-        fetch.addAll(List.of("origin", "+refs/heads/" + o.gitBranch() + ":refs/remotes/origin/" + o.gitBranch()));
+        command.addAll(args);
         try {
-            exec("git fetch", fetch, false, env);
+            exec(name, command, evenInDryRun, env);
         } finally {
             if (helper != null) {
                 try {
@@ -367,7 +386,6 @@ public final class WorkspaceSetup {
                 }
             }
         }
-        exec("git checkout", List.of(o.git(), "-C", root, "checkout", "-B", o.gitBranch(), "--track", "origin/" + o.gitBranch()));
     }
 
     /** git options that clear the configured credential helpers and use only the helper script. */
@@ -375,10 +393,12 @@ public final class WorkspaceSetup {
         return List.of("-c", "credential.helper=", "-c", "credential.helper=!sh '" + helper.toString().replace('\\', '/') + "'");
     }
 
-    /** 7-Zip and git can be started. */
+    /** Checks before anything is changed: 7-Zip and git can be started, the repository and its branch can be read. */
     private void tools() throws StepFailed {
         exec("check 7-Zip", List.of(o.sevenZip(), "i"), true);
-        if (!o.gitUrl().isEmpty()) exec("check git", List.of(o.git(), "--version"), true);
+        if (o.gitUrl().isEmpty()) return;
+        exec("check git", List.of(o.git(), "--version"), true);
+        checkRepository();
     }
 
     private void extract(String name, ZipSource z, Path out) throws StepFailed {
@@ -476,8 +496,12 @@ public final class WorkspaceSetup {
         }
         // 7-Zip: 1 is a warning (e.g. a locked file skipped) and still counts as a failure here.
         if (code != 0) {
-            steps.add(new Step(name, FAILED, shown, code, System.currentTimeMillis() - start, "exit code " + code));
-            throw new StepFailed(name + " failed (exit code " + code + "): " + shown);
+            String detail = "exit code " + code;
+            if (name.equals("check repository"))
+                detail = code == 2 ? "branch '" + o.gitBranch() + "' not found in the repository"
+                        : "cannot read the repository (URL, sign-in or network; see the git message above), exit code " + code;
+            steps.add(new Step(name, FAILED, shown, code, System.currentTimeMillis() - start, detail));
+            throw new StepFailed(name + " failed: " + detail + ": " + shown);
         }
         steps.add(new Step(name, DONE, shown, 0, System.currentTimeMillis() - start, ""));
     }

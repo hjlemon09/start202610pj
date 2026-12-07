@@ -105,12 +105,27 @@ public final class WorkspaceSetupTest {
         check(!r.ok() && r.steps().get(r.steps().size() - 1).status().equals(WorkspaceSetup.FAILED)
                 && Files.exists(bad.resolve("bin/platform/build.xml")), "missing modules folder: " + r.steps());
 
-        // Wrong branch: git fetch fails.
+        // Wrong branch or repository: found by the check at the start, before anything is extracted (also in a dry run).
         Path wrong = t.resolve("wrong");
-        r = WorkspaceSetup.run(new WorkspaceSetup.Options(wrong, ZipSource.parse(platformZip + "/hybris/bin"), List.of(), url, "nobranch",
-                0, sevenZip, "git", false, false, t.resolve("reports")), s -> { });
-        check(!r.ok() && r.steps().stream().anyMatch(s -> s.name().equals("git fetch") && s.status().equals(WorkspaceSetup.FAILED)),
-                "unknown branch: " + r.steps());
+        for (boolean dryRun : List.of(false, true)) {
+            r = WorkspaceSetup.run(new WorkspaceSetup.Options(wrong, ZipSource.parse(platformZip + "/hybris/bin"), List.of(), url,
+                    "nobranch", 0, sevenZip, "git", false, dryRun, t.resolve("reports")), s -> { });
+            WorkspaceSetup.Step last = r.steps().get(r.steps().size() - 1);
+            check(!r.ok() && last.name().equals("check repository") && last.exitCode() == 2
+                    && last.detail().equals("branch 'nobranch' not found in the repository") && !Files.exists(wrong),
+                    "unknown branch (dry run " + dryRun + "): " + r.steps());
+        }
+        r = WorkspaceSetup.run(new WorkspaceSetup.Options(wrong, ZipSource.parse(platformZip + "/hybris/bin"), List.of(),
+                t.resolve("no-such-repo.git").toUri().toString(), "develop", 0, sevenZip, "git", false, false,
+                t.resolve("reports")), s -> { });
+        check(!r.ok() && r.steps().get(r.steps().size() - 1).detail().startsWith("cannot read the repository")
+                && !Files.exists(wrong), "unknown repository: " + r.steps());
+        check(read(t.resolve("base").resolve(".git/HEAD")).contains("develop"), "base still fine");
+        // A root whose git step failed half way: zips extracted, a .git without the checkout.
+        r = WorkspaceSetup.run(options(wrong, platformZip, List.of(), "", false, false, sevenZip, t), s -> { });
+        check(r.ok(), "extracted without git");
+        git(wrong, "init", "-q");
+        git(wrong, "remote", "add", "origin", url);
         extractedRoot(t, platformZip, module1, url, sevenZip, bad, wrong);
         credentials(t, platformZip, url, sevenZip);
         System.out.println("PASS: zip paths, URL masking, platform bin extraction, modules merged from several zips (replaced"
