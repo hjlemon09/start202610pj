@@ -15,8 +15,8 @@ import java.util.function.Consumer;
 
 /**
  * Runs a build command (a .bat file) in the after folder before the folders are compared. The bat gets the after
- * folder as {@code %1} and in {@code BUILD_ROOT}, the before folder in {@code BUILD_BEFORE_ROOT}, and runs with the
- * after folder as its current folder. Its output goes to the console and to build-output.log; the console input stays
+ * folder as {@code %1} and in {@code BUILD_ROOT} and {@code EXECUTE_HYBRIS_ROOT} (read by otherTool/execute_template.bat),
+ * the before folder in {@code BUILD_BEFORE_ROOT}, and runs with the after folder as its current folder. Its output goes to the console and to build-output.log; the console input stays
  * attached, so a question of ant can be answered.
  */
 public final class BuildStep {
@@ -80,6 +80,7 @@ public final class BuildStep {
             ProcessBuilder pb = new ProcessBuilder(command(bat, after)).directory(after.toFile())
                     .redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.INHERIT);
             pb.environment().put("BUILD_ROOT", after.toString());
+            pb.environment().put("EXECUTE_HYBRIS_ROOT", after.toString()); // otherTool/execute_template.bat
             pb.environment().put("BUILD_BEFORE_ROOT", before.toString());
             Process p = pb.start();
             copy(p.getInputStream(), System.out, file, failed);

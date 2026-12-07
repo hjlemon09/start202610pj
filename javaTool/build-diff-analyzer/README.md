@@ -46,21 +46,25 @@ Run a build command in the after folder before comparing?
 .bat는 이렇게 실행됩니다.
 
 - 현재 폴더: after 폴더(`AFTER_DIR`)
-- `%1`과 환경 변수 `BUILD_ROOT`: after 폴더, 환경 변수 `BUILD_BEFORE_ROOT`: before 폴더
+- `%1`과 환경 변수 `BUILD_ROOT`, `EXECUTE_HYBRIS_ROOT`: after 폴더, 환경 변수 `BUILD_BEFORE_ROOT`: before 폴더
 - 출력은 콘솔과 결과 폴더의 `build-output.log`에 함께 남습니다. 콘솔 입력도 연결되어 있어서, ant가 무언가를 물으면 답할 수 있습니다.
 - **성공 판정:** 종료 코드가 0이고, 출력에 `BUILD FAILED`(ant의 실패 표시)가 없으면 성공입니다.
 - **실패하면** `The build failed. Compare the folders anyway? [y/N]`라고 묻습니다. `y`이면 비교하고, 그 밖에는 비교하지 않고 `summary.csv`와 `build-output.log`만 남깁니다. 어느 쪽이든 종료 코드는 `1`입니다.
 
-.bat 예 (commerce-workspace-setup으로 만든 root: `<root>/bin/platform`):
+**팀의 템플릿 [otherTool/execute_template.bat](../../otherTool/execute_template.bat)을 그대로 쓸 수 있습니다.** 템플릿은 `EXECUTE_HYBRIS_ROOT`가 이미 설정되어 있으면 EDIT HERE의 값(`C:\hybris`)으로 덮어쓰지 않으므로, 이 도구에서 실행하면 after 폴더를 빌드합니다. `EXECUTE_COMMAND`만 명령에 맞게 바꾼 복사본(예: `clean_all.bat`, `initialize.bat`)을 만들어 두고 경로를 입력하면 됩니다. 템플릿 자체 로그(`EXECUTE_LOG_DIRECTORY`)도 그대로 남습니다.
+
+> 템플릿을 혼자 실행할 때는 지금처럼 EDIT HERE의 `EXECUTE_HYBRIS_ROOT`가 쓰입니다. 다만 그 명령 프롬프트에 `EXECUTE_HYBRIS_ROOT`가 이미 설정되어 있으면 그 값이 쓰입니다.
+
+직접 짤 때의 .bat 예 (commerce-workspace-setup으로 만든 root: `<root>/bin/platform`):
 
 ```bat
 @echo off
 cd /d "%~1\bin\platform" || exit /b 1
-call setantenv.bat
+call .\setantenv.bat
 call ant clean all
 ```
 
-`ant reinstall_addons`나 `ant initialize`도 마지막 줄만 바꾸면 됩니다. 여러 명령을 이어서 실행해도 됩니다(예: `call ant reinstall_addons` 다음 줄에 `call ant clean all`).
+`ant reinstall_addons`나 `ant initialize`도 마지막 줄만 바꾸면 됩니다. 여러 명령을 이어서 실행해도 됩니다(예: `call ant reinstall_addons` 다음 줄에 `call ant clean all`). `setantenv.bat` 앞의 `.\`는 Windows 설정(`NoDefaultCurrentDirectoryInExePath`)에 따라 현재 폴더를 찾지 않는 경우에도 동작하게 하기 위한 것입니다.
 
 ## 동작
 
@@ -151,7 +155,7 @@ call ant clean all
 .\test.cmd
 ```
 
-임시 폴더에 전·후 폴더를 만들어 확인합니다: 생성·삭제·크기가 다른 갱신·크기가 같고 내용이 다른 갱신·변경 없음(수정 시각만 다름), 폴더 생성·삭제(빈 폴더 포함), `extensioninfo.xml`로 extension 찾기, `web/addonsrc` 복사본의 원본 찾기, 제외 폴더, `SCOPE`, `INCLUDE_UNCHANGED`, 인자 오류, CSV 내용. 빌드 명령: 공백과 괄호가 든 경로의 .bat를 after 폴더에서 실행(현재 폴더, `%1`, `BUILD_ROOT`, `BUILD_BEFORE_ROOT`), 실행 결과 비교, 출력의 `BUILD FAILED` 감지, 종료 코드 실패, 실패 후 비교함/안 함, 입력 경로의 따옴표.
+임시 폴더에 전·후 폴더를 만들어 확인합니다: 생성·삭제·크기가 다른 갱신·크기가 같고 내용이 다른 갱신·변경 없음(수정 시각만 다름), 폴더 생성·삭제(빈 폴더 포함), `extensioninfo.xml`로 extension 찾기, `web/addonsrc` 복사본의 원본 찾기, 제외 폴더, `SCOPE`, `INCLUDE_UNCHANGED`, 인자 오류, CSV 내용. 빌드 명령: 공백과 괄호가 든 경로의 .bat를 after 폴더에서 실행(현재 폴더, `%1`, `BUILD_ROOT`, `BUILD_BEFORE_ROOT`), 실행 결과 비교, 출력의 `BUILD FAILED` 감지, 종료 코드 실패, 실패 후 비교함/안 함, 입력 경로의 따옴표, `otherTool/execute_template.bat`(로그 폴더만 바꾼 복사본)이 `EXECUTE_HYBRIS_ROOT`로 after 폴더를 빌드하는지(가짜 `setantenv.bat`·`ant.bat`).
 
 ## 소스 구조
 

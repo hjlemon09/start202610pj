@@ -95,7 +95,10 @@ public final class BuildDiffAnalyzerTest {
                 root.resolve("reports")), s -> { }), "same folder");
         expectArgumentError(() -> BuildDiffAnalyzer.run(new BuildDiffAnalyzer.Options(base, root.resolve("none"), "", "x", Set.of(),
                 false, true, 0, root.resolve("reports")), s -> { }), "missing folder");
-        if (java.io.File.separatorChar == '\\') build(root);
+        if (java.io.File.separatorChar == '\\') {
+            build(root);
+            template(root);
+        }
         System.out.println("PASS: created/modified (size and SHA-256)/deleted/unchanged files, created and deleted folders,"
                 + " extensions from extensioninfo.xml, copies found in before, excluded folders, scope, CSVs, build command"
                 + " (.bat) before comparing. Fixtures: " + root);
@@ -153,6 +156,43 @@ public final class BuildDiffAnalyzerTest {
         r = BuildDiffAnalyzer.run(o, s -> { }, exit3, () -> true);
         check(r.compared() && !r.complete() && r.build().exitCode() == 3 && r.build().detail().equals("exit code 3")
                 && Files.exists(r.reportDir().resolve("clean_all_result.csv")), "compared after a failed build: " + r.build());
+    }
+
+    /**
+     * otherTool/execute_template.bat (copied, its log folder moved into the fixtures) builds the after folder given in
+     * EXECUTE_HYBRIS_ROOT, not its own default C:\hybris. setantenv.bat and ant.bat are stubs in bin/platform.
+     */
+    private static void template(Path root) throws Exception {
+        Path source = Path.of("../../otherTool/execute_template.bat");
+        if (!Files.isRegularFile(source)) {
+            System.out.println("SKIP: " + source.toAbsolutePath().normalize() + " not found");
+            return;
+        }
+        Path base = root.resolve("tpl base"), after = root.resolve("tpl after");
+        for (Path p : List.of(base, after)) { // like the real setantenv.bat, the stub puts ant on the PATH
+            write(p, "bin/platform/build.xml", "platform");
+            bat(p.resolve("bin/platform/setantenv.bat"), "@echo off", "echo setantenv",
+                    "set \"PATH=%~dp0apache-ant\\bin;%PATH%\"");
+            bat(p.resolve("bin/platform/apache-ant/bin/ant.bat"), "@echo off", "echo ant %*", "echo built> \"%CD%\\..\\custom\\built.txt\"",
+                    "echo BUILD SUCCESSFUL", "exit /b 0");
+            Files.createDirectories(p.resolve("bin/custom"));
+        }
+        String text = Files.readString(source, StandardCharsets.US_ASCII);
+        check(text.contains("if not defined EXECUTE_HYBRIS_ROOT set \"EXECUTE_HYBRIS_ROOT="), "template keeps a given root");
+        Path logs = root.resolve("tpl logs");
+        Path copy = root.resolve("tpl bat/execute_template.bat");
+        Files.createDirectories(copy.getParent());
+        Files.writeString(copy, text.replaceFirst("set \"EXECUTE_LOG_DIRECTORY=[^\"]*\"",
+                java.util.regex.Matcher.quoteReplacement("set \"EXECUTE_LOG_DIRECTORY=" + logs + "\"")), StandardCharsets.US_ASCII);
+        BuildDiffAnalyzer.Result r = BuildDiffAnalyzer.run(new BuildDiffAnalyzer.Options(base, after, "", "tpl", Set.of(), false,
+                true, 0, root.resolve("reports")), s -> { }, copy, () -> false);
+        String log = read(r.reportDir().resolve(BuildStep.LOG));
+        check(r.build().ok() && r.compared() && r.count("CREATED") == 1 && read(after.resolve("bin/custom/built.txt")).trim()
+                .equals("built") && log.contains("ant reinstall_addons") && log.contains("BUILD SUCCESSFUL"),
+                "template build in the after folder: " + r.build() + "\n" + log);
+        try (var s = Files.list(logs)) {
+            check(s.anyMatch(p -> p.getFileName().toString().startsWith("execute_template_")), "template log written");
+        }
     }
 
     private static void bat(Path file, String... lines) throws Exception {

@@ -5,7 +5,8 @@ rem ======================= EDIT HERE =======================
 rem Log output directory (created automatically if missing).
 set "EXECUTE_LOG_DIRECTORY=C:\hybris_logs"
 rem Hybris root directory; \bin\platform is appended automatically.
-set "EXECUTE_HYBRIS_ROOT=C:\hybris"
+rem Kept when EXECUTE_HYBRIS_ROOT is already set (build-diff-analyzer sets it to the after folder).
+if not defined EXECUTE_HYBRIS_ROOT set "EXECUTE_HYBRIS_ROOT=C:\hybris"
 rem Command to run after setantenv.bat; do not add CALL here.
 set "EXECUTE_COMMAND=ant reinstall_addons -Dtarget.storefront=mstorefront"
 rem Examples: set "EXECUTE_COMMAND=ant clean all"
@@ -28,7 +29,8 @@ endlocal & exit /b %EXECUTE_TEMPLATE_EXIT_CODE%
 cd /d "%EXECUTE_HYBRIS_ROOT%\bin\platform"
 if errorlevel 1 exit /b %ERRORLEVEL%
 
-call setantenv.bat
+rem .\ : also found when NoDefaultCurrentDirectoryInExePath is set (current folder not searched).
+call .\setantenv.bat
 if errorlevel 1 exit /b %ERRORLEVEL%
 
 setlocal DisableDelayedExpansion
