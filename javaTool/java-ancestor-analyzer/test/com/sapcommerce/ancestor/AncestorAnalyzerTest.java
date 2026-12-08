@@ -141,7 +141,7 @@ public final class AncestorAnalyzerTest {
                 && extRoots.containsKey("facades|java.lang.Throwable") && !extRoots.containsKey("core|com.acme.core.Color")
                 && extRoots.size() == 5 + 7,"per-extension rows: " + extRoots.keySet());
         String dup = Files.readString(r.reportDir().resolve("duplicate-types.csv"), StandardCharsets.UTF_8);
-        check(dup.contains("\"com.acme.core.BaseService\",\"true\",\"core\"") && dup.contains("\"com.acme.core.BaseService\",\"false\",\"copy\""),
+        check(dup.contains("\"com.acme.core.BaseService\",\"1\",\"core\"") && dup.contains("\"com.acme.core.BaseService\",\"2\",\"copy\""),
                 "duplicates: " + dup);
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"core\",\"FOUND\",\"12\",\"10\",\"1\"") && targets.contains("\"nothere\",\"NOT_IN_REPORT\""),
@@ -171,9 +171,11 @@ public final class AncestorAnalyzerTest {
         check(r.targets().size() == 3 && r.files().size() == 20, "all extensions");
 
         jars(root, report);
+        addonCopies(root);
         System.out.println("PASS: declaration parser (comments, strings, text blocks, generics, annotations, nested/local/"
                 + "anonymous classes), name resolution (imports, same package, wildcards, JDK, java.lang, member types),"
-                + " chains across extensions, interfaces, cycles, duplicates, statuses, jar-decompiler output (class file"
+                + " chains across extensions, interfaces, cycles, duplicates (chosen by extension and requires-extension"
+                + " from dependencies.csv or extensioninfo.xml), statuses, jar-decompiler output (class file"
                 + " headers, chains through jars back to sources and the JDK, duplicates), CSVs. Fixtures: " + root);
     }
 
@@ -325,6 +327,106 @@ public final class AncestorAnalyzerTest {
         check(outer.members().stream().map(m -> m.kind() + ":" + m.fqn()).toList()
                 .equals(List.of("interface:a.b.Outer.Inner", "record:a.b.Outer.R", "enum:a.b.Outer.E")), "member types");
         check(outer.members().get(0).extendsNames().equals(List.of("K", "L")), "interface extends list");
+    }
+
+    private static final String PAID = "com.sap.cx.booster.paidaddon.controllers.validator.PaidMembershipAccountValidator";
+    private static final String PAID_REL = "com/sap/cx/booster/paidaddon/controllers/validator/PaidMembershipAccountValidator.java";
+    private static final String MPAID_REL = "com/melectric/mb2baddon/paidMember/validation/MPaidMembershipAccountValidator.java";
+
+    /**
+     * An addon class and its copy in a storefront's web/addonsrc: each child takes the parent of its own extension, else
+     * of the nearest required extension; with no dependency path the first one in resource-files.csv order is used.
+     * requires-extension comes from extension-analyzer's dependencies.csv, then (second run) from extensioninfo.xml.
+     */
+    private static void addonCopies(Path root) throws Exception {
+        Path hybris = root.resolve("addon-hybris");
+        List<String[]> rows = new ArrayList<>();
+        String paid = "package com.sap.cx.booster.paidaddon.controllers.validator;\n"
+                + "public class PaidMembershipAccountValidator extends BaseValidator {}\n";
+        String base = "package com.sap.cx.booster.paidaddon.controllers.validator;\npublic class BaseValidator {}\n";
+        String mpaid = "package com.melectric.mb2baddon.paidMember.validation;\n"
+                + "import " + PAID + ";\npublic class MPaidMembershipAccountValidator extends PaidMembershipAccountValidator {}\n";
+        // The storefront copies come first, so resource-files.csv order alone would pick them for the addon too.
+        src(hybris, rows, "mstorefront", "web/addonsrc/paidaddon/" + PAID_REL, paid);
+        src(hybris, rows, "mstorefront", "web/addonsrc/paidaddon/com/sap/cx/booster/paidaddon/controllers/validator/BaseValidator.java", base);
+        src(hybris, rows, "mstorefront", "web/addonsrc/mb2baddon/" + MPAID_REL, mpaid);
+        src(hybris, rows, "mb2baddon", "acceleratoraddon/web/src/" + MPAID_REL, mpaid);
+        src(hybris, rows, "paidaddon", "acceleratoraddon/web/src/" + PAID_REL, paid);
+        src(hybris, rows, "paidaddon", "acceleratoraddon/web/src/com/sap/cx/booster/paidaddon/controllers/validator/BaseValidator.java", base);
+        src(hybris, rows, "mfacades", "src/com/melectric/facades/Indirect.java", "package com.melectric.facades;\n"
+                + "public class Indirect extends " + PAID + " {}\n");
+        src(hybris, rows, "lonely", "src/com/melectric/lonely/Lonely.java", "package com.melectric.lonely;\n"
+                + "public class Lonely extends " + PAID + " {}\n");
+        String[][] requires = {{"mstorefront", "mb2baddon"}, {"mb2baddon", "paidaddon"}, {"mfacades", "mb2baddon"}};
+
+        // 1) dependencies.csv of extension-analyzer, found through extensions_csv of the resource report's summary.csv.
+        Path extReport = root.resolve("ext-reports/20261208_100000_1");
+        Files.createDirectories(extReport);
+        Files.writeString(extReport.resolve("extensions.csv"), "﻿\"extension\"\r\n", StandardCharsets.UTF_8);
+        StringBuilder deps = new StringBuilder("﻿\"source_extension\",\"source_relative_dir\",\"source_selection_status\","
+                + "\"dependency_extension\",\"dependency_relative_dir\",\"status\",\"cycle_group\"\r\n");
+        for (String[] d : requires)
+            deps.append(q(d[0])).append(",\"\",\"EXPLICIT\",").append(q(d[1])).append(",\"\",\"FOUND\",\"0\"\r\n");
+        Files.writeString(extReport.resolve("dependencies.csv"), deps, StandardCharsets.UTF_8);
+        Path report = root.resolve("addon-reports/20261208_110000_1");
+        report(report, hybris, rows);
+        Files.writeString(report.resolve("summary.csv"), "﻿\"metric\",\"value\"\r\n\"scan_complete\",\"true\"\r\n"
+                + "\"extensions_csv\"," + q(extReport.resolve("extensions.csv").toString()) + "\r\n", StandardCharsets.UTF_8);
+        AncestorAnalyzer.Result r = AncestorAnalyzer.run(new AncestorAnalyzer.Options(report, List.of(), Set.of(),
+                root.resolve("addon-out")), s -> { });
+        check(r.dependencies().source().endsWith("dependencies.csv") && r.dependencies().edgeCount() == 3,
+                "dependencies.csv used: " + r.dependencies());
+        checkAddonCopies(r, hybris);
+
+        // 2) No extensions_csv: requires-extension from extensioninfo.xml of each extension folder.
+        for (String[] d : requires)
+            Files.writeString(hybris.resolve("bin/custom/" + d[0] + "/extensioninfo.xml"), "<extensioninfo><extension name=\""
+                    + d[0] + "\">\n<!-- <requires-extension name=\"lonely\"/> -->\n<requires-extension name=\"" + d[1]
+                    + "\" />\n</extension></extensioninfo>\n", StandardCharsets.UTF_8);
+        report = root.resolve("addon-reports/20261208_120000_1");
+        report(report, hybris, rows);
+        r = AncestorAnalyzer.run(new AncestorAnalyzer.Options(report, List.of(), Set.of(), root.resolve("addon-out")), s -> { });
+        check(r.dependencies().source().equals("extensioninfo.xml") && r.dependencies().edgeCount() == 3,
+                "extensioninfo.xml used (commented-out requires ignored): " + r.dependencies());
+        checkAddonCopies(r, hybris);
+    }
+
+    private static void checkAddonCopies(AncestorAnalyzer.Result r, Path hybris) throws Exception {
+        java.util.function.Function<String, String> file = p -> hybris.resolve("bin/custom/" + p).toAbsolutePath().normalize().toString();
+        String storefrontPaid = file.apply("mstorefront/web/addonsrc/paidaddon/" + PAID_REL);
+        String addonPaid = file.apply("paidaddon/acceleratoraddon/web/src/" + PAID_REL);
+        Map<String, Map<String, String>> rows = Csv.read(r.reportDir().resolve("java-ancestors.csv"), "fqn")
+                .stream().collect(Collectors.toMap(m -> m.get("extension") + "|" + m.get("relative_path"), m -> m));
+        String[][] expected = {
+                {"mstorefront|web/addonsrc/mb2baddon/" + MPAID_REL, storefrontPaid, "SAME_EXTENSION", "mstorefront"},
+                {"mb2baddon|acceleratoraddon/web/src/" + MPAID_REL, addonPaid, "REQUIRED_EXTENSION", "paidaddon"},
+                {"mfacades|src/com/melectric/facades/Indirect.java", addonPaid, "REQUIRED_EXTENSION", "paidaddon"},
+                {"lonely|src/com/melectric/lonely/Lonely.java", storefrontPaid, "REPORT_ORDER", "mstorefront"}};
+        for (String[] e : expected) {
+            Map<String, String> m = rows.get(e[0]);
+            check(m != null && m.get("direct_parent").equals(PAID) && m.get("direct_parent_file_path").equals(e[1])
+                    && m.get("direct_parent_selected_by").equals(e[2]) && m.get("root_ancestor_extension").equals(e[3])
+                    && m.get("chain").endsWith("PaidMembershipAccountValidator > com.sap.cx.booster.paidaddon.controllers.validator.BaseValidator")
+                    && m.get("depth").equals("2"), e[0] + ": " + m);
+        }
+        // The copied PaidMembershipAccountValidator extends the copied BaseValidator; the original the original.
+        check(rows.get("paidaddon|acceleratoraddon/web/src/" + PAID_REL).get("direct_parent_selected_by").equals("SAME_EXTENSION")
+                && rows.get("paidaddon|acceleratoraddon/web/src/" + PAID_REL).get("root_ancestor_extension").equals("paidaddon")
+                && rows.get("mstorefront|web/addonsrc/paidaddon/" + PAID_REL).get("root_ancestor_extension").equals("mstorefront"),
+                "copies extend copies");
+        // Same name, different files: two rows in root-ancestors.csv.
+        List<Map<String, String>> roots = Csv.read(r.reportDir().resolve("root-ancestors.csv"), "root_ancestor");
+        check(roots.size() == 2 && roots.stream().allMatch(m -> m.get("descendant_files").equals("3"))
+                && roots.stream().map(m -> m.get("root_ancestor_extension")).sorted().toList().equals(List.of("mstorefront", "paidaddon")),
+                "BaseValidator roots per file: " + roots);
+        String tree = Files.readString(r.reportDir().resolve("ancestor_tree.txt"), StandardCharsets.UTF_8);
+        check(tree.contains("* " + PAID + "  [SOURCE | class | mstorefront]  " + storefrontPaid + "\r\n")
+                && tree.contains("* " + PAID + "  [SOURCE | class | paidaddon]  " + addonPaid + "\r\n"),
+                "both PaidMembershipAccountValidator files in the tree:\n" + tree);
+        String summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
+        check(summary.contains("\"direct_parent_selected_by.SAME_EXTENSION\",\"3\"")
+                && summary.contains("\"direct_parent_selected_by.REQUIRED_EXTENSION\",\"2\"")
+                && summary.contains("\"direct_parent_selected_by.REPORT_ORDER\",\"1\""), "summary: " + summary);
     }
 
     private static Map<String, String> expect(Map<String, Map<String, String>> rows, String path, String kind, String parent,

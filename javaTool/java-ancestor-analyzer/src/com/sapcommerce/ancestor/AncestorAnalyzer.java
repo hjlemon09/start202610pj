@@ -71,7 +71,8 @@ public final class AncestorAnalyzer {
 
     public record Result(Path reportDir, Path resourceFilesCsv, Map<String, String> sourceSummary, Options options,
             List<Target> targets, List<FileResult> files, int indexedFiles, int indexedTypes, int readErrors,
-            Map<String, List<JavaSourceParser.TypeDecl>> duplicates, JarClassIndex jars, List<String> warnings) {
+            Map<String, List<JavaSourceParser.TypeDecl>> duplicates, JarClassIndex jars, Dependencies dependencies,
+            List<String> warnings) {
         public long count(String status) {
             return files.stream().filter(f -> f.status().equals(status)).count();
         }
@@ -106,8 +107,13 @@ public final class AncestorAnalyzer {
         Map<String, long[]> perExtension = new LinkedHashMap<>(); // {report files, java files, excluded java files}
         List<JavaFile> all = new ArrayList<>();
         List<JavaFile> reported = new ArrayList<>();
+        Map<String, Path> extensionDirs = new LinkedHashMap<>(); // for extensioninfo.xml when dependencies.csv is missing
         Csv.stream(csv, r -> {
             String ext = r.get("extension");
+            if (!extensionDirs.containsKey(ext)) {
+                Path dir = extensionDir(r.getOrDefault("file_path", ""), r.getOrDefault("relative_path", ""));
+                if (dir != null) extensionDirs.put(ext, dir);
+            }
             boolean target = wanted.isEmpty() || wanted.contains(ext);
             long[] c = target ? perExtension.computeIfAbsent(ext, k -> new long[3]) : null;
             if (c != null) c[0]++;
@@ -149,8 +155,17 @@ public final class AncestorAnalyzer {
                 warnings.add(jars.walkErrors() + " files or folders under the jar output folders could not be listed");
         }
 
+        Dependencies deps = Dependencies.load(summary, csv, extensionDirs);
+        if (deps.source().isEmpty())
+            warnings.add("requires-extension not found (no dependencies.csv of extension-analyzer next to the extensions_csv"
+                    + " of " + summaryFile + ", and no extensioninfo.xml read); a type declared in several files is taken"
+                    + " from the same extension, else from the first in resource-files.csv order");
+        warnings.addAll(deps.warnings());
+        progress.accept("[info] requires-extension: " + (deps.source().isEmpty() ? "(none)" : deps.source()) + " ("
+                + deps.edgeCount() + " edges)");
+
         // Read and index every .java file of the report (parents may live in other extensions).
-        TypeResolver resolver = new TypeResolver(jars);
+        TypeResolver resolver = new TypeResolver(jars, deps.requires());
         Map<JavaFile, JavaSourceParser.SourceFile> parsed = new java.util.IdentityHashMap<>();
         Map<JavaFile, String> errors = new java.util.IdentityHashMap<>();
         int done = 0;
@@ -158,7 +173,7 @@ public final class AncestorAnalyzer {
             try {
                 JavaSourceParser.SourceFile s = JavaSourceParser.parse(read(Path.of(f.filePath())));
                 parsed.put(f, s);
-                resolver.add(s, f);
+                resolver.add(s, f, f.extension());
             } catch (IOException | RuntimeException e) {
                 errors.put(f, e.toString());
             }
@@ -168,8 +183,9 @@ public final class AncestorAnalyzer {
             warnings.add(errors.size() + " .java files could not be read (status READ_ERROR in java-ancestors.csv for"
                     + " reported ones; unreadable files cannot be followed as parents)");
         if (!resolver.duplicates().isEmpty())
-            warnings.add(resolver.duplicates().size() + " type names are declared in more than one file; the first"
-                    + " (resource-files.csv order) is used, see duplicate-types.csv");
+            warnings.add(resolver.duplicates().size() + " type names are declared in more than one file; the one in the"
+                    + " referring file's extension, else in its nearest required extension, else the first in"
+                    + " resource-files.csv order is used (direct_parent_selected_by), see duplicate-types.csv");
 
         reported.sort(Comparator.comparing(JavaFile::extension).thenComparing(JavaFile::relativePath));
         List<FileResult> results = new ArrayList<>();
@@ -199,9 +215,79 @@ public final class AncestorAnalyzer {
         }
         Path dir = ReportWriter.createDirectory(options.outRoot());
         Result result = new Result(dir, csv, summary, options, List.copyOf(targets), List.copyOf(results), all.size(),
-                resolver.typeCount(), errors.size(), resolver.duplicates(), jars, List.copyOf(warnings));
+                resolver.typeCount(), errors.size(), resolver.duplicates(), jars, deps, List.copyOf(warnings));
         ReportWriter.write(dir, result);
         return result;
+    }
+
+    /** Extension folder of a resource-files.csv row: file_path without its relative_path, or null. */
+    static Path extensionDir(String filePath, String relativePath) {
+        if (filePath.isEmpty() || relativePath.isEmpty()) return null;
+        try {
+            Path file = Path.of(filePath).toAbsolutePath().normalize();
+            Path rel = Path.of(relativePath);
+            if (!file.endsWith(rel)) return null;
+            Path dir = file;
+            for (int i = 0; i < rel.getNameCount(); i++) dir = dir.getParent();
+            return dir;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * requires-extension of every extension: extension-analyzer's dependencies.csv next to the extensions.csv that
+     * extension-resource-analyzer used (its summary.csv extensions_csv), else the extensioninfo.xml of each extension
+     * folder in resource-files.csv. {@code source}: the dependencies.csv path, "extensioninfo.xml", or "" when none.
+     */
+    public record Dependencies(Map<String, List<String>> requires, String source, int edgeCount, List<String> warnings) {
+        private static final Pattern COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
+        private static final Pattern REQUIRES = Pattern.compile(
+                "<requires-extension\\b[^>]*?\\bname\\s*=\\s*[\"']([^\"']+)[\"']");
+
+        static Dependencies load(Map<String, String> summary, Path resourceFilesCsv, Map<String, Path> extensionDirs)
+                throws IOException {
+            List<String> warnings = new ArrayList<>();
+            String extensionsCsv = summary.getOrDefault("extensions_csv", "");
+            if (!extensionsCsv.isBlank()) {
+                Path deps = resourceFilesCsv.resolveSibling(Path.of(extensionsCsv)).resolveSibling("dependencies.csv")
+                        .toAbsolutePath().normalize();
+                if (Files.isRegularFile(deps)) {
+                    Map<String, List<String>> requires = new LinkedHashMap<>();
+                    int[] edges = {0};
+                    Csv.stream(deps, r -> {
+                        requires.computeIfAbsent(r.get("source_extension"), k -> new ArrayList<>()).add(r.get("dependency_extension"));
+                        edges[0]++;
+                    }, "source_extension", "dependency_extension");
+                    return new Dependencies(requires, deps.toString(), edges[0], warnings);
+                }
+                warnings.add("dependencies.csv not found next to " + extensionsCsv + "; requires-extension read from"
+                        + " extensioninfo.xml of the extensions in resource-files.csv");
+            }
+            Map<String, List<String>> requires = new LinkedHashMap<>();
+            int edges = 0, read = 0, missing = 0;
+            for (Map.Entry<String, Path> e : extensionDirs.entrySet()) {
+                Path xml = e.getValue().resolve("extensioninfo.xml");
+                if (!Files.isRegularFile(xml)) {
+                    missing++;
+                    continue;
+                }
+                read++;
+                String text = COMMENT.matcher(read(xml)).replaceAll("");
+                var m = REQUIRES.matcher(text);
+                while (m.find()) {
+                    requires.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(m.group(1).trim());
+                    edges++;
+                }
+            }
+            if (missing > 0)
+                warnings.add(missing + " extension folders of resource-files.csv have no extensioninfo.xml; their"
+                        + " requires-extension is unknown");
+            if (read > 0)
+                warnings.add("requires-extension read from extensioninfo.xml (" + read + " extensions); extensions not in"
+                        + " resource-files.csv are not followed, so indirect dependencies through them are missed");
+            return new Dependencies(requires, read > 0 ? "extensioninfo.xml" : "", edges, warnings);
+        }
     }
 
     /** UTF-8, or ISO-8859-1 when the file is not valid UTF-8 (only declarations are read, so the text stays usable). */

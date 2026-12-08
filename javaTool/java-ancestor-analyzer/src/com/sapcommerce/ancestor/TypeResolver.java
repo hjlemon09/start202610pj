@@ -17,6 +17,11 @@ import java.util.Set;
  * same file and single-type imports, the same package, on-demand ({@code .*}) imports, then {@code java.lang}.
  * Types outside the analyzed sources are checked against the running JDK only (java.*, javax.* …); for other
  * outside types the name is decided from the imports when that is certain, and is UNRESOLVED otherwise.
+ * <p>
+ * When a fully qualified name is declared in several analyzed files (an addon's {@code acceleratoraddon/web/src} and
+ * its copy in a storefront's {@code web/addonsrc}, for example), the declaration closest to the referring file is used:
+ * the one in the same extension, else the one in the nearest extension reached through {@code requires-extension}
+ * (direct dependencies first), else the first one in resource-files.csv order.
  */
 public final class TypeResolver {
     /** How a type name was found. */
@@ -35,8 +40,24 @@ public final class TypeResolver {
         CYCLE
     }
 
-    /** A resolved type name; {@code decl} is set for SOURCE. {@code candidates}: possible names when UNRESOLVED. */
-    public record Ref(String name, Status status, JavaSourceParser.TypeDecl decl, List<String> candidates) {
+    /** How one of several declarations of the same name was chosen (see {@link #findSource}). */
+    public static final String SAME_EXTENSION = "SAME_EXTENSION", REQUIRED_EXTENSION = "REQUIRED_EXTENSION",
+            REPORT_ORDER = "REPORT_ORDER";
+
+    /**
+     * A resolved type name; {@code decl} is set for SOURCE. {@code candidates}: possible names when UNRESOLVED.
+     * {@code selectedBy}: for a name declared in several analyzed files, how the declaration was chosen
+     * (SAME_EXTENSION, REQUIRED_EXTENSION or REPORT_ORDER); empty otherwise.
+     */
+    public record Ref(String name, Status status, JavaSourceParser.TypeDecl decl, List<String> candidates, String selectedBy) {
+        public Ref(String name, Status status, JavaSourceParser.TypeDecl decl, List<String> candidates) {
+            this(name, status, decl, candidates, "");
+        }
+
+        /** Identity of the type: its name, plus its file when it is an analyzed declaration (names may repeat). */
+        public String key() {
+            return decl == null ? name : name + '\u0000' + decl.owner;
+        }
     }
 
     /**
@@ -49,8 +70,9 @@ public final class TypeResolver {
         }
     }
 
-    /** Context of a declaration: its file's package and imports. */
-    record Context(String packageName, List<String> imports, List<String> wildcardImports, List<JavaSourceParser.TypeDecl> fileTypes) {
+    /** Context of a declaration: its file's extension, package and imports. */
+    record Context(String extension, String packageName, List<String> imports, List<String> wildcardImports,
+            List<JavaSourceParser.TypeDecl> fileTypes) {
     }
 
     private final Map<String, JavaSourceParser.TypeDecl> index = new LinkedHashMap<>();
@@ -60,18 +82,29 @@ public final class TypeResolver {
     private final Map<String, Optional<Class<?>>> jdk = new HashMap<>();
     private final Map<String, Ancestry> jarMemo = new HashMap<>();
     private final JarClassIndex jars; // null: jar-decompiler output not used
+    private final Map<String, List<String>> requires; // extension -> its requires-extension names
+    private final Map<String, Map<String, Integer>> distances = new HashMap<>();
 
     public TypeResolver() {
         this(null);
     }
 
     public TypeResolver(JarClassIndex jars) {
-        this.jars = jars;
+        this(jars, Map.of());
     }
 
-    /** Adds every type of a parsed file (member types included). The first declaration of a name wins. */
-    void add(JavaSourceParser.SourceFile file, Object owner) {
-        Context c = new Context(file.packageName(), file.imports(), file.wildcardImports(), file.types());
+    /** {@code requires}: requires-extension of each extension; used to choose among declarations of the same name. */
+    public TypeResolver(JarClassIndex jars, Map<String, List<String>> requires) {
+        this.jars = jars;
+        this.requires = requires;
+    }
+
+    /**
+     * Adds every type of a parsed file (member types included) of {@code extension}. The first declaration of a name is
+     * the default; the others are kept in {@link #duplicates()} and chosen by extension (see {@link #findSource}).
+     */
+    void add(JavaSourceParser.SourceFile file, Object owner, String extension) {
+        Context c = new Context(extension, file.packageName(), file.imports(), file.wildcardImports(), file.types());
         for (JavaSourceParser.TypeDecl d : file.types()) add(d, c, owner);
     }
 
@@ -83,7 +116,7 @@ public final class TypeResolver {
         for (JavaSourceParser.TypeDecl m : d.members) add(m, c, owner);
     }
 
-    /** Fully qualified names declared more than once, with every declaration (the first one is used). */
+    /** Fully qualified names declared more than once, with every declaration in resource-files.csv order. */
     public Map<String, List<JavaSourceParser.TypeDecl>> duplicates() {
         return duplicates;
     }
@@ -151,7 +184,7 @@ public final class TypeResolver {
         void add(Ancestry a) {
             for (int i = 0; i < a.roots().size(); i++) {
                 Ref r = a.roots().get(i);
-                if (roots.stream().anyMatch(x -> x.name().equals(r.name()))) continue; // first path found is kept
+                if (roots.stream().anyMatch(x -> x.key().equals(r.key()))) continue; // first path found is kept
                 roots.add(r);
                 List<Ref> p = new ArrayList<>();
                 p.add(self);
@@ -219,11 +252,61 @@ public final class TypeResolver {
         return result;
     }
 
-    /** A canonical name: analyzed sources, JDK, jars, else EXTERNAL. */
+    /**
+     * A canonical name read from a jar class: analyzed sources, JDK, jars, else EXTERNAL. A jar class belongs to no
+     * extension, so of several declarations in the sources the first one (resource-files.csv order) is used.
+     */
     private Ref resolveQualified(String fqn) {
-        JavaSourceParser.TypeDecl hit = index.get(fqn);
-        if (hit != null) return source(hit);
-        return external(fqn);
+        Ref hit = findSource(fqn, null);
+        return hit != null ? hit : external(fqn);
+    }
+
+    /**
+     * The analyzed declaration of a fully qualified name as seen from {@code from} (null: no referring declaration), or
+     * null when it is not in the analyzed sources. Of several declarations: the one in from's extension, else the one in
+     * the extension nearest to it along requires-extension (fewest steps), else the first in resource-files.csv order.
+     * Several declarations at the same nearest distance are decided by resource-files.csv order too.
+     */
+    Ref findSource(String fqn, JavaSourceParser.TypeDecl from) {
+        JavaSourceParser.TypeDecl first = index.get(fqn);
+        if (first == null) return null;
+        List<JavaSourceParser.TypeDecl> all = duplicates.get(fqn);
+        if (all == null) return source(first);
+        Map<String, Integer> dist = from == null ? Map.of() : distances(contexts.get(from).extension());
+        JavaSourceParser.TypeDecl best = null;
+        int bestDistance = Integer.MAX_VALUE;
+        boolean tie = false;
+        for (JavaSourceParser.TypeDecl d : all) {
+            Integer x = dist.get(contexts.get(d).extension());
+            if (x == null) continue;
+            if (x < bestDistance) {
+                best = d;
+                bestDistance = x;
+                tie = false;
+            } else if (x == bestDistance) {
+                tie = true;
+            }
+        }
+        if (best == null) return source(first, REPORT_ORDER);
+        return source(best, tie ? REPORT_ORDER : bestDistance == 0 ? SAME_EXTENSION : REQUIRED_EXTENSION);
+    }
+
+    /** Steps from {@code extension} to every extension it requires, directly or not (itself: 0). Breadth first. */
+    private Map<String, Integer> distances(String extension) {
+        return distances.computeIfAbsent(extension, start -> {
+            Map<String, Integer> out = new HashMap<>();
+            out.put(start, 0);
+            java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(List.of(start));
+            while (!queue.isEmpty()) {
+                String e = queue.poll();
+                for (String next : requires.getOrDefault(e, List.of())) {
+                    if (out.containsKey(next)) continue;
+                    out.put(next, out.get(e) + 1);
+                    queue.add(next);
+                }
+            }
+            return out;
+        });
     }
 
     /** A name not in the analyzed sources: JDK, then the jars, else EXTERNAL. */
@@ -250,8 +333,8 @@ public final class TypeResolver {
         String first = dot < 0 ? written : written.substring(0, dot);
         String rest = dot < 0 ? "" : written.substring(dot);
         if (dot > 0 && Character.isLowerCase(first.charAt(0))) { // fully qualified (package names are lower case)
-            JavaSourceParser.TypeDecl hit = index.get(written);
-            return hit != null ? new Ref(written, Status.SOURCE, hit, List.of()) : new Ref(written, Status.EXTERNAL, null, List.of());
+            Ref hit = findSource(written, d);
+            return hit != null ? hit : new Ref(written, Status.EXTERNAL, null, List.of());
         }
         Ref base = resolveSimple(first, d, c);
         if (rest.isEmpty() || base.status() == Status.UNRESOLVED) {
@@ -262,8 +345,8 @@ public final class TypeResolver {
             return base;
         }
         String fqn = base.name() + rest;
-        JavaSourceParser.TypeDecl hit = index.get(fqn);
-        if (hit != null) return new Ref(fqn, Status.SOURCE, hit, List.of());
+        Ref hit = findSource(fqn, d);
+        if (hit != null) return hit;
         // Outer type in the sources but the member type is not (inherited member type, or not declared): keep the name.
         return new Ref(fqn, base.status() == Status.SOURCE ? Status.UNRESOLVED : Status.EXTERNAL, null,
                 base.status() == Status.SOURCE ? List.of(fqn) : List.of());
@@ -278,17 +361,17 @@ public final class TypeResolver {
         // 2) Types of the same file, then single-type imports.
         for (JavaSourceParser.TypeDecl top : c.fileTypes()) if (top.name.equals(s)) return source(top);
         for (String imp : c.imports()) {
-            if (imp.equals(s) || imp.endsWith("." + s)) return known(imp);
+            if (imp.equals(s) || imp.endsWith("." + s)) return known(imp, d);
         }
         // 3) Same package.
         String samePackage = c.packageName().isEmpty() ? s : c.packageName() + "." + s;
-        JavaSourceParser.TypeDecl hit = index.get(samePackage);
-        if (hit != null) return source(hit);
+        Ref hit = findSource(samePackage, d);
+        if (hit != null) return hit;
         if (inJars(samePackage)) return new Ref(samePackage, Status.EXTERNAL, null, List.of()); // same package in a jar
         // 4) On-demand imports, 5) java.lang.
         for (String w : c.wildcardImports()) {
-            hit = index.get(w + "." + s);
-            if (hit != null) return source(hit);
+            hit = findSource(w + "." + s, d);
+            if (hit != null) return hit;
         }
         for (String w : c.wildcardImports())
             if (inJdk(w + "." + s)) return new Ref(w + "." + s, Status.EXTERNAL, null, List.of());
@@ -304,12 +387,16 @@ public final class TypeResolver {
     }
 
     private Ref source(JavaSourceParser.TypeDecl d) {
-        return new Ref(d.fqn, Status.SOURCE, d, List.of());
+        return source(d, "");
     }
 
-    private Ref known(String fqn) {
-        JavaSourceParser.TypeDecl hit = index.get(fqn);
-        return hit != null ? source(hit) : new Ref(fqn, Status.EXTERNAL, null, List.of());
+    private Ref source(JavaSourceParser.TypeDecl d, String selectedBy) {
+        return new Ref(d.fqn, Status.SOURCE, d, List.of(), selectedBy);
+    }
+
+    private Ref known(String fqn, JavaSourceParser.TypeDecl from) {
+        Ref hit = findSource(fqn, from);
+        return hit != null ? hit : new Ref(fqn, Status.EXTERNAL, null, List.of());
     }
 
     /** Whether the running JDK has this class (java.*, javax.* …); application classes are never loaded. */

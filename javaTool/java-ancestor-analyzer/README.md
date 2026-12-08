@@ -38,6 +38,32 @@ Java 언어 규칙과 같은 순서입니다.
 - JDK에도 jar에도 없고 `.*` import가 없으면, 남는 가능성은 "같은 패키지의, 소스 밖(jar) 클래스"뿐이므로 `패키지.이름`으로 정합니다.
 - `.*` import가 있으면 어느 쪽인지 정할 수 없으므로 `UNRESOLVED`로 두고 후보를 `unresolved_candidates`에 적습니다.
 
+### 같은 완전한 이름이 여러 파일에 있을 때
+
+addon의 `acceleratoraddon/web/src`와 storefront의 `web/addonsrc/<addon>`에 복사된 파일처럼, 같은 완전한 이름(FQN)이 여러 `.java`에 선언돼 있으면 **그 이름을 쓰는 파일(자식)에서 가까운 선언**을 부모로 씁니다.
+
+1. 자식과 **같은 extension**에 있는 것 → `SAME_EXTENSION`
+2. 자식의 extension이 `requires-extension`으로 의존하는 extension 중 **가장 가까운 것**(직접 의존이 1단계, 그 의존이 2단계 …) → `REQUIRED_EXTENSION`
+3. 의존 경로에 하나도 없거나, 가장 가까운 단계에 여러 개면 `resource-files.csv`에서 먼저 나온 것 → `REPORT_ORDER`
+
+어떤 규칙으로 골랐는지는 `java-ancestors.csv`의 `direct_parent_selected_by`에 적힙니다. 부모의 부모도 같은 규칙으로, 이번에는 그 부모 파일의 extension을 기준으로 고릅니다.
+
+```text
+mstorefront\web\addonsrc\mb2baddon\...\MPaidMembershipAccountValidator.java
+  └ mstorefront\web\addonsrc\paidaddon\...\PaidMembershipAccountValidator.java   (SAME_EXTENSION)
+mb2baddon\acceleratoraddon\web\src\...\MPaidMembershipAccountValidator.java
+  └ paidaddon\acceleratoraddon\web\src\...\PaidMembershipAccountValidator.java   (REQUIRED_EXTENSION: mb2baddon → paidaddon)
+```
+
+`requires-extension`은 다음 순서로 찾습니다. 어디서 읽었는지는 `summary.csv`의 `extension_dependencies_source`에 적힙니다.
+
+1. extension-resource-analyzer의 `summary.csv`에 적힌 `extensions_csv` 옆의 **extension-analyzer `dependencies.csv`**(선택되지 않은 extension의 의존까지 들어 있음)
+2. 없으면 `resource-files.csv`에 나오는 extension 폴더마다 `extensioninfo.xml`의 `<requires-extension name="…"/>`(주석 안의 것은 무시). 이때는 리포트에 없는 extension을 거치는 간접 의존은 따라가지 못합니다.
+3. 둘 다 없으면 1번(같은 extension)과 3번(`resource-files.csv` 순서) 규칙만 씁니다.
+
+- jar 클래스의 부모가 소스로 돌아오는 경우는 jar 클래스가 어느 extension에도 속하지 않으므로 `REPORT_ORDER`로 고릅니다.
+- 같은 이름이라도 파일이 다르면 다른 타입으로 봅니다. `root-ancestors.csv`, `extension-root-ancestors.csv`, `ancestor_tree.txt`에서도 따로 나옵니다(경로 열로 구분).
+
 ### 상태 값
 
 | 값 | 의미 |
@@ -133,6 +159,7 @@ static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-dec
 | `package`, `type_name`, `fqn`, `kind` | 대표 타입. `kind`: `class` / `interface` / `enum` / `record` / `annotation` |
 | `direct_parent`, `direct_parent_status` | `extends`한 타입의 완전한 이름과 상태(인터페이스는 여러 개, `;` 구분) |
 | `direct_parent_file_path` | 직접 부모의 파일 경로: `SOURCE`이면 그 `.java`, `JAR`이면 디컴파일한 `.java`(없으면 `.class`). 그 밖에는 비어 있음 |
+| `direct_parent_selected_by` | 직접 부모의 이름이 여러 파일에 선언돼 있을 때 고른 규칙: `SAME_EXTENSION`, `REQUIRED_EXTENSION`, `REPORT_ORDER`([같은 완전한 이름이 여러 파일에 있을 때](#같은-완전한-이름이-여러-파일에-있을-때)). 중복이 없으면 비어 있음 |
 | `direct_interfaces` | `implements`한 타입(`;` 구분) |
 | `root_ancestor`, `root_ancestor_status` | **최종 부모**와 그 상태. `extends`가 없으면 자기 자신과 `SELF` |
 | `root_ancestor_kind` | 최종 부모의 종류. `SOURCE`/`SELF`/`JAR`일 때만 |
@@ -150,10 +177,10 @@ static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-dec
 | `root-ancestors.csv` | 최종 부모마다 한 행: 상태, (소스·`JAR`이면) 종류·extension 또는 jar·경로·파일 경로, 자손 파일 수, 자손이 있는 extension 수와 목록, 최대 `depth`, 타입 이름 예(최대 5개). 자손이 많은 순. `SELF`(자손 없음)는 나오지 않음 |
 | `extension-root-ancestors.csv` | `root-ancestors.csv`를 **extension별로** 나눈 것. 아래 참고 |
 | `ancestor_tree.txt` | 최종 부모마다 자손들을 트리로 그린 텍스트. 아래 참고 |
-| `duplicate-types.csv` | 같은 완전한 이름이 여러 파일에 선언된 경우 그 파일들. `used=true`인 것(resource-files.csv에서 먼저 나온 것)으로 추적 |
+| `duplicate-types.csv` | 같은 완전한 이름이 여러 파일에 선언된 경우 그 파일들과 `report_order`(resource-files.csv 순서, 1부터). 어느 것을 쓸지는 자식마다 다르므로 `java-ancestors.csv`의 `direct_parent_file_path`, `direct_parent_selected_by`를 봅니다 |
 | `jar-duplicate-classes.csv` | (jar-decompiler 결과를 줬을 때) 여러 jar에 있는 클래스와 그 jar들. `used=true`인 것으로 추적. 부모 추적 중에 찾아본 클래스만 나옴 |
 | `targets.csv` | extension마다 `status`(`FOUND`, `NO_JAVA_FILES`, `NOT_IN_REPORT`), resource-files.csv 행 수, `.java` 수, 제외 폴더로 뺀 `.java` 수 |
-| `summary.csv` | 사용한 resource-files.csv, 원본의 `scan_complete`, 색인한 `.java`·타입 수, 읽기 오류 수, 중복 이름 수, 상태별 수, `root_ancestor_status`별 수, jar 관련 수(`jars_indexed`, `jars_skipped`, `jar_package_folders`, `jar_classes_found`, `jar_duplicate_classes`, `jar_class_read_errors`), 최대 `depth`, `complete`, 경고 |
+| `summary.csv` | 사용한 resource-files.csv, 원본의 `scan_complete`, 색인한 `.java`·타입 수, 읽기 오류 수, 중복 이름 수, `requires-extension`을 읽은 곳(`extension_dependencies_source`)과 의존 수, `direct_parent_selected_by.*`별 파일 수, 상태별 수, `root_ancestor_status`별 수, jar 관련 수(`jars_indexed`, `jars_skipped`, `jar_package_folders`, `jar_classes_found`, `jar_duplicate_classes`, `jar_class_read_errors`), 최대 `depth`, `complete`, 경고 |
 
 ### `extension-root-ancestors.csv` (extension별 통계)
 
@@ -195,7 +222,7 @@ static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-dec
 
 - 컴파일러가 아니라 선언부만 읽는 간이 파서입니다. 문법 오류가 있는 파일은 잘못 읽을 수 있습니다.
 - 상속받은 멤버 타입(`extends Parent.Inner`에서 `Inner`가 `Parent`의 부모에 선언된 경우)은 찾지 못하고 `UNRESOLVED`가 됩니다.
-- 같은 이름이 여러 파일에 있으면 하나만 씁니다(`duplicate-types.csv`).
+- 같은 이름이 여러 파일에 있으면 자식 파일의 extension과 `requires-extension`으로 하나를 고릅니다. 실제 빌드의 클래스패스를 재현하는 것은 아니며, 정할 수 없으면 `resource-files.csv` 순서로 고릅니다(`REPORT_ORDER`).
 - JDK 클래스는 **이 도구를 실행한 JDK(21)** 기준입니다.
 - jar 압축해제 폴더를 처음에 모두 훑으므로, SAP Commerce 전체를 압축해제한 결과라면 그 단계에 시간이 걸립니다.
 
@@ -209,6 +236,7 @@ static final String JAR_DECOMPILER_REPORT = null;   // (선택) 예: "../jar-dec
 - 파서: 주석, 문자열, 텍스트 블록, 제네릭, 어노테이션, 멤버/로컬/익명 클래스
 - 이름 찾기: import, 같은 패키지, `.*`, JDK, `java.lang`, 멤버 타입
 - extension을 넘는 체인, 인터페이스(부모 여러 개), JDK 부모를 끝까지 추적, jar 부모(`EXTERNAL`), `UNRESOLVED` 후보, 순환, 중복, `package-info`, 읽기 오류, 제외 폴더
+- addon 복사본: storefront `web/addonsrc`의 복사본은 같은 extension의 복사본을, addon 원본은 `requires-extension`으로 이어진 원본을 부모로 고르는지(간접 의존, 의존 경로 없음 포함). `dependencies.csv`와 `extensioninfo.xml`(주석 무시) 두 경우
 - jar-decompiler 결과: `javac`로 만든 클래스를 jar-decompiler와 같은 폴더 구조로 놓고, jar 두 개를 넘는 체인, jar → JDK, jar → 소스로 돌아오는 체인, `.*` import와 같은 패키지의 jar 클래스, 멤버 타입(`$`), 인터페이스 헤더, 여러 jar에 있는 클래스, `META-INF/versions` 제외, `DONE`이 아닌 jar 제외
 - CSV, `ancestor_tree.txt`(중간 타입이 소스·JDK·jar인 트리, 부모가 여러 개인 인터페이스, 순환)
 
