@@ -33,13 +33,18 @@ public final class AncestorGroupAnalyzerTest {
         eq(CamelCase.lastWord("package-info", c), "info");
     }
 
+
     private static void helpers() {
         eq(AncestorGroupAnalyzer.className("C:\\hybris\\x\\AaaBbbController.java"), "AaaBbbController");
         eq(AncestorGroupAnalyzer.className("/a/b/AbcAdapter.java"), "AbcAdapter");
+        eq(AncestorGroupAnalyzer.fileName("C:\\hybris\\x\\AaaBbbController.java"), "AaaBbbController.java");
         eq(AncestorGroupAnalyzer.route("a.MyListController > b.AbstractPageController > c.AbstractController", "OK"),
                 "b.AbstractPageController > c.AbstractController");
-        eq(AncestorGroupAnalyzer.route("a.Foo", "OK"), AncestorGroupAnalyzer.NO_PARENT);
+        eq(AncestorGroupAnalyzer.route("a.Foo", "OK"), "a.Foo");
         eq(AncestorGroupAnalyzer.route("", "NO_TYPE"), "(NO_TYPE)");
+        eq(AncestorGroupAnalyzer.rootAncestor("C:/h/A.java", "x.A", "OK"), "C:/h/A.java");
+        eq(AncestorGroupAnalyzer.rootAncestor("", "x.A", "OK"), "x.A");
+        eq(AncestorGroupAnalyzer.rootAncestor("", "", "READ_ERROR"), "(READ_ERROR)");
     }
 
     private static void analyzer() throws Exception {
@@ -49,57 +54,90 @@ public final class AncestorGroupAnalyzerTest {
         Path newDir = reports.resolve("20260202_000000_new");
         Files.createDirectories(oldDir);
         Files.createDirectories(newDir);
-        String header = "\uFEFF\"extension\",\"file_path\",\"status\",\"chain\"\r\n";
+        String header = "\uFEFF\"extension\",\"file_path\",\"status\",\"chain\",\"root_ancestor\",\"root_ancestor_file_path\"\r\n";
         Files.writeString(oldDir.resolve("java-ancestors.csv"), header, StandardCharsets.UTF_8);
         String r = "x.AbstractPageController > y.AbstractController";
+        String abs = "C:/h/AbstractController.java";
+        String auth = "C:/h/AuthenticationController.java";
         Files.writeString(newDir.resolve("java-ancestors.csv"), header
-                + line("store", "C:/h/MyPageController.java", "OK", "a.MyPageController > " + r)
-                + line("store", "C:/h/MyPage2Controller.java", "OK", "a.MyPage2Controller > " + r)
-                + line("store", "C:/h/HomeController.java", "OK", "a.HomeController > y.AbstractController")
-                + line("store", "C:/h/AbcAdapter.java", "OK", "a.AbcAdapter")
-                + line("store", "C:/h/AbbAdapter.java", "OK", "a.AbbAdapter > " + r)
-                + line("store", "C:/h/AaaAdapter.java", "OK", "a.AaaAdapter")
-                + line("store", "C:/h/package-info.java", "NO_TYPE", "")
-                + line("other", "C:/h/OtherController.java", "OK", "o.OtherController > " + r),
+                + line("store", "C:/h/MyPageController.java", "OK", "a.MyPageController > " + r, "y.AbstractController", abs)
+                + line("store", "C:/h/MyPage2Controller.java", "OK", "a.MyPage2Controller > " + r, "y.AbstractController", abs)
+                + line("store", "C:/h/HomeController.java", "OK", "a.HomeController > y.AbstractController", "y.AbstractController", abs)
+                + line("store", auth, "OK", "a.AuthenticationController", "a.AuthenticationController", auth)
+                + line("store", "C:/h/AbbAdapter.java", "OK", "a.AbbAdapter > j.ServletAdapter", "j.ServletAdapter", "")
+                + line("store", "C:/h/package-info.java", "NO_TYPE", "", "", "")
+                + line("other", "C:/h/OtherController.java", "OK", "o.OtherController > " + r, "y.AbstractController", abs),
                 StandardCharsets.UTF_8);
 
         AncestorGroupAnalyzer.Result res = AncestorGroupAnalyzer.run(
                 new AncestorGroupAnalyzer.Options(reports, "store", List.of("LogIn"), tmp.resolve("out")));
         eq(res.inputCsv(), newDir.resolve("java-ancestors.csv"));
-        eq(res.rows().size(), 7);
-        eq(res.nameGroups().stream().map(g -> g.key() + "=" + g.count()).toList(),
-                List.of("Adapter=3", "Controller=3", "info=1"));
-        eq(res.routeGroups().stream().map(g -> g.key() + "=" + g.count()).toList(),
-                List.of(r + "=3", "(no parent)=2", "(NO_TYPE)=1", "y.AbstractController=1"));
+        eq(res.rows().size(), 6);
+        eq(res.rootAncestorGroupCount(), 4L);
+        eq(res.routeGroupCount(), 5L);
 
-        List<String> name = Files.readAllLines(res.reportDir().resolve("name-groups.csv"), StandardCharsets.UTF_8);
-        eq(name.get(0), "\uFEFF\"file_path\",\"group\",\"count\",\"agg_flag\"");
-        eq(name.get(1), "\"C:/h/AaaAdapter.java\",\"Adapter\",\"\",\"0\"");
-        eq(name.get(4), "\"\",\"Adapter\",\"3\",\"1\"");
-        eq(name.size(), 1 + 7 + 3);
+        eq(read(res, "name-groups.csv"), List.of(
+                q("group", "count"),
+                q("Controller", "4"),
+                q("Adapter", "1"),
+                q("info", "1")));
 
-        List<String> route = Files.readAllLines(res.reportDir().resolve("route-groups.csv"), StandardCharsets.UTF_8);
-        eq(route.get(1), "\"C:/h/AbbAdapter.java\",\"" + r + "\",\"\",\"0\"");
-        eq(route.get(4), "\"\",\"" + r + "\",\"3\",\"1\"");
-        eq(route.size(), 1 + 7 + 4);
+        eq(read(res, "name-ra-groups.csv"), List.of(
+                q("group_name", "group_ra", "count_name", "count_ra", "agg_flg_name", "agg_flg_ra"),
+                q("Controller", abs, "", "3", "0", "1"),
+                q("Controller", auth, "", "1", "0", "1"),
+                q("Controller", "", "4", "", "1", "0"),
+                q("Adapter", "j.ServletAdapter", "", "1", "0", "1"),
+                q("Adapter", "", "1", "", "1", "0"),
+                q("info", "(NO_TYPE)", "", "1", "0", "1"),
+                q("info", "", "1", "", "1", "0")));
 
-        List<String> nr = Files.readAllLines(res.reportDir().resolve("name-route-groups.csv"), StandardCharsets.UTF_8);
-        eq(nr.get(0), "\uFEFF\"file_path\",\"name_group\",\"route_group\",\"name_count\",\"route_count\","
-                + "\"name_agg_flag\",\"route_agg_flag\"");
-        eq(nr.get(1), "\"C:/h/AaaAdapter.java\",\"Adapter\",\"(no parent)\",\"\",\"\",\"0\",\"0\"");
-        eq(nr.get(2), "\"C:/h/AbcAdapter.java\",\"Adapter\",\"(no parent)\",\"\",\"\",\"0\",\"0\"");
-        eq(nr.get(3), "\"\",\"Adapter\",\"(no parent)\",\"\",\"2\",\"0\",\"1\"");
-        eq(nr.get(4), "\"C:/h/AbbAdapter.java\",\"Adapter\",\"" + r + "\",\"\",\"\",\"0\",\"0\"");
-        eq(nr.get(5), "\"\",\"Adapter\",\"" + r + "\",\"\",\"1\",\"0\",\"1\"");
-        eq(nr.get(6), "\"\",\"Adapter\",\"\",\"3\",\"\",\"1\",\"0\"");
-        // 7 files + 5 route aggregates (Adapter 2, Controller 2, info 1) + 3 name aggregates
-        eq(nr.size(), 1 + 7 + 5 + 3);
-        eq(nr.get(nr.size() - 1), "\"\",\"info\",\"\",\"1\",\"\",\"1\",\"0\"");
+        eq(read(res, "name-ra-route-groups.csv"), List.of(
+                q("group_name", "group_ra", "group_rt", "count_name", "count_ra", "count_rt",
+                        "agg_flg_name", "agg_flg_ra", "agg_flg_rt"),
+                q("Controller", abs, r, "", "", "2", "0", "0", "1"),
+                q("Controller", abs, "y.AbstractController", "", "", "1", "0", "0", "1"),
+                q("Controller", abs, "", "", "3", "", "0", "1", "0"),
+                q("Controller", auth, "a.AuthenticationController", "", "", "1", "0", "0", "1"),
+                q("Controller", auth, "", "", "1", "", "0", "1", "0"),
+                q("Controller", "", "", "4", "", "", "1", "0", "0"),
+                q("Adapter", "j.ServletAdapter", "j.ServletAdapter", "", "", "1", "0", "0", "1"),
+                q("Adapter", "j.ServletAdapter", "", "", "1", "", "0", "1", "0"),
+                q("Adapter", "", "", "1", "", "", "1", "0", "0"),
+                q("info", "(NO_TYPE)", "(NO_TYPE)", "", "", "1", "0", "0", "1"),
+                q("info", "(NO_TYPE)", "", "", "1", "", "0", "1", "0"),
+                q("info", "", "", "1", "", "", "1", "0", "0")));
+
+        List<String> files = read(res, "name-ra-route-files.csv");
+        eq(files.get(0), q("file_name", "group_name", "group_ra", "group_rt", "count_name", "count_ra", "count_rt",
+                "agg_flg_name", "agg_flg_ra", "agg_flg_rt", "file_path"));
+        eq(files.get(1), q("MyPage2Controller.java", "Controller", abs, r, "", "", "", "0", "0", "0", "C:/h/MyPage2Controller.java"));
+        eq(files.get(2), q("MyPageController.java", "Controller", abs, r, "", "", "", "0", "0", "0", "C:/h/MyPageController.java"));
+        eq(files.get(3), q("", "Controller", abs, r, "", "", "2", "0", "0", "1", ""));
+        eq(files.get(4), q("HomeController.java", "Controller", abs, "y.AbstractController", "", "", "", "0", "0", "0", "C:/h/HomeController.java"));
+        eq(files.get(5), q("", "Controller", abs, "y.AbstractController", "", "", "1", "0", "0", "1", ""));
+        eq(files.get(6), q("", "Controller", abs, "", "", "3", "", "0", "1", "0", ""));
+        // 6 files + 5 route + 4 root-ancestor + 3 name aggregates
+        eq(files.size(), 1 + 6 + 5 + 4 + 3);
+        eq(files.get(files.size() - 1), q("", "info", "", "", "1", "", "", "1", "0", "0", ""));
 
         expectFail(() -> AncestorGroupAnalyzer.run(
                 new AncestorGroupAnalyzer.Options(reports, "", List.of(), tmp.resolve("out"))), "empty extension");
         expectFail(() -> AncestorGroupAnalyzer.run(
                 new AncestorGroupAnalyzer.Options(reports, "nope", List.of(), tmp.resolve("out"))), "unknown extension");
+    }
+
+    private static List<String> read(AncestorGroupAnalyzer.Result res, String file) throws Exception {
+        List<String> lines = Files.readAllLines(res.reportDir().resolve(file), StandardCharsets.UTF_8);
+        lines.set(0, lines.get(0).replace("\uFEFF", ""));
+        return lines;
+    }
+
+    /** One CSV line, every value quoted. */
+    private static String q(String... v) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < v.length; i++) b.append(i > 0 ? "," : "").append('"').append(v[i]).append('"');
+        return b.toString();
     }
 
     private static String line(String... v) {

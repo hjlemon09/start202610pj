@@ -1,10 +1,10 @@
 # java-ancestor-group-analyzer
 
-java-ancestor-analyzer의 결과(`java-ancestors.csv`)를 입력으로, **extension 하나** 안의 `.java` 파일을
-1. 파일 이름의 **마지막 카멜케이스 단어**(`AaaBbbController` → `Controller`)로 그룹화하고,
-2. **조상까지의 route 패턴**(chain에서 자기 자신을 뺀 것)으로 그룹화해서
+java-ancestor-analyzer의 결과(`java-ancestors.csv`)를 입력으로, **extension 하나** 안의 `.java` 파일을 다음 세 단계로 그룹화하고 그룹별 파일 수를 CSV로 출력합니다.
 
-그룹별 파일 수를 CSV로 출력합니다.
+1. **name**: 파일 이름의 마지막 카멜케이스 단어(`AaaBbbController` → `Controller`)
+2. **ra(root ancestor)**: 최종 부모
+3. **rt(route)**: 최종 부모까지의 경로(chain에서 자기 자신을 뺀 것)
 
 ```text
 extension-resource-analyzer ──▶ java-ancestor-analyzer ──(java-ancestors.csv)──▶ java-ancestor-group-analyzer
@@ -14,7 +14,7 @@ extension-resource-analyzer ──▶ java-ancestor-analyzer ──(java-ancesto
 
 ## 그룹화 방식
 
-### 1. 이름 그룹(`name-groups.csv`)
+### 1. name 그룹
 
 `file_path`의 파일 이름에서 `.java`를 뺀 이름을 카멜케이스로 나누고 **마지막 단어**를 그룹으로 씁니다.
 
@@ -26,21 +26,24 @@ extension-resource-analyzer ──▶ java-ancestor-analyzer ──(java-ancesto
 | `COMPOUND_WORDS`의 말은 한 단어(기본 `LogIn`) | `UserLogIn` → `User` `LogIn` (마지막 단어 `LogIn`) |
 | 영문자·숫자 이외(`_`, `-`, `$`)는 구분자 | `package-info` → `package` `info` |
 
-### 2. route 그룹(`route-groups.csv`)
+### 2. ra(root ancestor) 그룹
+
+`java-ancestors.csv`의 `root_ancestor_file_path`(최종 부모의 파일 경로)를 씁니다.
+- 파일 경로가 없으면(`JDK`, `EXTERNAL`, `UNRESOLVED` 등) `root_ancestor`(완전한 이름)를 씁니다.
+- `extends`가 없는 타입(`SELF`)은 자기 자신의 파일 경로가 됩니다.
+- 타입을 읽지 못한 파일은 `(status)` 예: `(NO_TYPE)`, `(READ_ERROR)`.
+
+### 3. rt(route) 그룹
 
 `chain`(자신부터 최종 부모까지, ` > ` 구분)에서 **첫 요소(자기 자신)를 뺀 나머지**가 route 패턴입니다.
 
 ```text
-chain : aa.bb.cc.MyListController > ab.ac.av.AbstractPageController > sd.sf.we.AbastractController
-route :                             ab.ac.av.AbstractPageController > sd.sf.we.AbastractController
+chain : aa.bb.MyController > dw.sd.AbstractPageController > sd.fw.AbstractController
+route :                      dw.sd.AbstractPageController > sd.fw.AbstractController
 ```
 
-- `extends`가 없는 타입(chain이 자기 자신뿐)은 `(no parent)`.
-- 타입을 읽지 못한 파일(chain이 빈 값)은 `(status)` 예: `(NO_TYPE)`, `(READ_ERROR)`.
-
-### 3. 이름 그룹 × route(`name-route-groups.csv`)
-
-이름 그룹마다 그 안을 다시 route 패턴으로 나누고, route 집계와 이름 그룹 집계를 한 표에 씁니다(3·5를 종합).
+- `extends`가 없는 타입(chain이 자기 자신뿐)은 chain 그대로(자기 자신의 완전한 이름).
+- 타입을 읽지 못한 파일(chain이 빈 값)은 `(status)`.
 
 ## 실행
 
@@ -87,42 +90,77 @@ static final String OUT_DIR = "reports";
 ## 결과 파일
 
 실행마다 `reports/yyyyMMdd_HHmmss_고유값/` 폴더에 만듭니다. CSV는 UTF-8(BOM), CRLF, 모든 값에 따옴표를 붙입니다.
-그룹은 `count` 내림차순(같으면 그룹 이름순), 그룹 안의 파일은 경로순입니다. 그룹마다 파일 행(`count` 빈 값, `agg_flag=0`) 다음에 집계 행(`file_path` 빈 값, `agg_flag=1`)이 옵니다.
+각 단계의 그룹은 파일 수 내림차순(같으면 그룹 이름순)입니다. 즉 name → ra → rt 순으로 `count_name` desc, `count_ra` desc, `count_rt` desc입니다. 집계 행은 그 그룹의 하위 행 다음(마지막)에 옵니다.
 
-### `name-groups.csv`, `route-groups.csv`
+| 파일 | 내용 |
+|---|---|
+| `name-groups.csv` | name 그룹별 파일 수 |
+| `name-ra-groups.csv` | name → ra 그룹별 파일 수 |
+| `name-ra-route-groups.csv` | name → ra → rt 그룹별 파일 수 |
+| `name-ra-route-files.csv` | `name-ra-route-groups.csv`에 파일 행까지 넣은 전체 표 |
+| `summary.csv` | 입력 CSV, extension, 입력 행 수, extension 행 수, 단계별 그룹 수 |
 
-```text
-file_path,group,count,agg_flag
-C:/hybris/…/AbcAdapter.java,Adapter,,0
-C:/hybris/…/AbbAdapter.java,Adapter,,0
-,Adapter,2,1
-```
-
-### `name-route-groups.csv`
-
-`name-groups.csv`와 `route-groups.csv`를 종합한 표입니다. 이름 그룹 안을 route 패턴으로 나누고, route 집계 행과 이름 그룹 집계 행을 함께 씁니다.
+### `name-groups.csv`
 
 ```text
-file_path,name_group,route_group,name_count,route_count,name_agg_flag,route_agg_flag
-C:/hybris/…/MyPageController.java,Controller,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,,0,0
-C:/hybris/…/MyPage2Controller.java,Controller,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,,0,0
-,Controller,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,2,0,1
-C:/hybris/…/MyController.java,Controller,sd.sf.we.AbastractController,,,0,0
-,Controller,sd.sf.we.AbastractController,,1,0,1
-,Controller,,3,,1,0
+group,count
+Controller,4
+Adapter,1
 ```
 
-| 행 | `file_path` | `route_group` | `name_count` | `route_count` | `name_agg_flag` | `route_agg_flag` |
+### `name-ra-groups.csv`
+
+```text
+group_name,group_ra,count_name,count_ra,agg_flg_name,agg_flg_ra
+Controller,C:/hybris/…/AbstractController.java,,3,0,1
+Controller,C:/hybris/…/AuthenticationController.java,,1,0,1
+Controller,,4,,1,0
+Adapter,C:/hybris/…/DefaultServletAdapter.java,,1,0,1
+Adapter,,1,,1,0
+```
+
+| 행 | `group_ra` | `count_name` | `count_ra` | `agg_flg_name` | `agg_flg_ra` |
+|---|---|---|---|---|---|
+| ra 집계(name 그룹 안에서) | ra | 빈 값 | 파일 수 | `0` | `1` |
+| name 집계 | 빈 값 | 파일 수 | 빈 값 | `1` | `0` |
+
+### `name-ra-route-groups.csv`
+
+```text
+group_name,group_ra,group_rt,count_name,count_ra,count_rt,agg_flg_name,agg_flg_ra,agg_flg_rt
+Controller,C:/hybris/…/AbstractController.java,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,,2,0,0,1
+Controller,C:/hybris/…/AbstractController.java,sd.sf.we.AbastractController,,,1,0,0,1
+Controller,C:/hybris/…/AbstractController.java,,,3,,0,1,0
+Controller,C:/hybris/…/AuthenticationController.java,re.we.AuthenticationController,,,1,0,0,1
+Controller,C:/hybris/…/AuthenticationController.java,,,1,,0,1,0
+Controller,,,4,,,1,0,0
+Adapter,C:/hybris/…/DefaultServletAdapter.java,sd.fd.DefaultServletAdapter,,,1,0,0,1
+Adapter,C:/hybris/…/DefaultServletAdapter.java,,,1,,0,1,0
+Adapter,,,1,,,1,0,0
+```
+
+| 행 | `group_ra` | `group_rt` | `count_name` | `count_ra` | `count_rt` | flag(name, ra, rt) |
 |---|---|---|---|---|---|---|
-| 파일 | 경로 | route | 빈 값 | 빈 값 | `0` | `0` |
-| route 집계(이름 그룹 안에서) | 빈 값 | route | 빈 값 | 파일 수 | `0` | `1` |
-| 이름 그룹 집계 | 빈 값 | 빈 값 | 파일 수 | 빈 값 | `1` | `0` |
+| rt 집계 | ra | rt | 빈 값 | 빈 값 | 파일 수 | `0,0,1` |
+| ra 집계 | ra | 빈 값 | 빈 값 | 파일 수 | 빈 값 | `0,1,0` |
+| name 집계 | 빈 값 | 빈 값 | 파일 수 | 빈 값 | 빈 값 | `1,0,0` |
 
-이름 그룹은 `name_count` 내림차순, 그 안의 route는 `route_count` 내림차순(같으면 이름순)입니다. 이름 그룹 집계 행은 그 그룹의 마지막에 옵니다.
+### `name-ra-route-files.csv` (전체 표)
 
-### `summary.csv`
+`name-ra-route-groups.csv`의 맨 앞에 `file_name`, 맨 뒤에 `file_path` 열을 붙이고, 각 rt 집계 행 앞에 그 그룹의 **파일 행**(파일 경로순)을 넣은 표입니다. 분석 데이터 전체와 name·ra·rt 그룹 통계가 한 표에 모두 나옵니다.
 
-입력 CSV, extension, 입력 행 수, extension 행 수, 그룹 수.
+```text
+file_name,group_name,group_ra,group_rt,count_name,count_ra,count_rt,agg_flg_name,agg_flg_ra,agg_flg_rt,file_path
+MyPage2Controller.java,Controller,C:/…/AbstractController.java,ab…AbstractPageController > sd…AbastractController,,,,0,0,0,C:/…/MyPage2Controller.java
+MyPageController.java,Controller,C:/…/AbstractController.java,ab…AbstractPageController > sd…AbastractController,,,,0,0,0,C:/…/MyPageController.java
+,Controller,C:/…/AbstractController.java,ab…AbstractPageController > sd…AbastractController,,,2,0,0,1,
+…
+,Controller,,,4,,,1,0,0,
+```
+
+- 파일 행: `file_name`(예: `MyPageController.java`), `count_*`는 모두 빈 값, `agg_flg_*`는 모두 `0`, `file_path`는 전체 경로.
+- 집계 행: `file_name`, `file_path`가 빈 값이고 나머지는 `name-ra-route-groups.csv`와 같음.
+- 엑셀에서 `agg_flg_name`·`agg_flg_ra`·`agg_flg_rt`가 모두 `0`인 행으로 거르면 파일 목록, 하나가 `1`인 행으로 거르면 그 단계의 통계가 됩니다.
 
 ## 테스트
 
@@ -130,7 +168,7 @@ C:/hybris/…/MyController.java,Controller,sd.sf.we.AbastractController,,,0,0
 .\test.cmd
 ```
 
-카멜케이스(약어, `LogIn`), 파일 이름·route 추출, 최신 결과 폴더 선택, 그룹 정렬, CSV 형식, extension 미지정/없음을 확인합니다.
+카멜케이스(약어, `LogIn`), 파일 이름·ra·route 추출, 최신 결과 폴더 선택, 3단계 그룹 정렬, 각 CSV의 행 구성, extension 미지정/없음을 확인합니다.
 
 ## 소스 구조
 

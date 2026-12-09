@@ -82,13 +82,11 @@ public final class Execute {
         AncestorGroupAnalyzer.Result r = AncestorGroupAnalyzer.run(options);
         System.out.println("java-ancestors.csv : " + r.inputCsv().toAbsolutePath().normalize());
         System.out.println("extension " + r.extension() + " : " + r.rows().size() + " files, " + r.nameGroups().size()
-                + " name groups, " + r.routeGroups().size() + " route groups");
+                + " name groups, " + r.rootAncestorGroupCount() + " name/root-ancestor groups, "
+                + r.routeGroupCount() + " name/root-ancestor/route groups");
         System.out.println("top name groups:");
         for (AncestorGroupAnalyzer.Group g : r.nameGroups().stream().limit(10).toList())
-            System.out.println("  " + g.key() + " : " + g.count());
-        System.out.println("top route groups:");
-        for (AncestorGroupAnalyzer.Group g : r.routeGroups().stream().limit(10).toList())
-            System.out.println("  " + g.key() + " : " + g.count());
+            System.out.println("  " + g.key() + " : " + g.count() + " (root ancestors: " + g.children().size() + ")");
         System.out.println("report: " + r.reportDir().toAbsolutePath().normalize());
         return 0;
     }

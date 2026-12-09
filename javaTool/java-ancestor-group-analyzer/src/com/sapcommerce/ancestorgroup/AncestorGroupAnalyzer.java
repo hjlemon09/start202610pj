@@ -12,21 +12,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
- * Groups the rows of one extension in java-ancestor-analyzer's {@code java-ancestors.csv}
+ * Groups the rows of one extension in java-ancestor-analyzer's {@code java-ancestors.csv} in three levels:
  * <ol>
- * <li>by the last camel-case word of the file name ({@code AaaBbbController.java -> Controller}) and</li>
- * <li>by the route to the root ancestor: the {@code chain} without the file's own type
- * ({@code a.MyListController > b.AbstractPageController > c.AbstractController -> b.AbstractPageController > c.AbstractController}).</li>
+ * <li>name: the last camel-case word of the file name ({@code AaaBbbController.java -> Controller})</li>
+ * <li>root ancestor (ra): {@code root_ancestor_file_path}, or {@code root_ancestor} when it has no file</li>
+ * <li>route (rt): the {@code chain} without the file's own type
+ * ({@code a.MyController > b.AbstractPageController > c.AbstractController -> b.AbstractPageController > c.AbstractController});
+ * the chain itself when the type has no parent</li>
  * </ol>
  */
 public final class AncestorGroupAnalyzer {
     public static final String INPUT_FILE = "java-ancestors.csv";
     public static final String CHAIN_SEPARATOR = " > ";
-    /** Route label of a file whose type has no {@code extends}. */
-    public static final String NO_PARENT = "(no parent)";
 
     private AncestorGroupAnalyzer() {
     }
@@ -35,22 +36,26 @@ public final class AncestorGroupAnalyzer {
     }
 
     /** One java-ancestors.csv row of the target extension. */
-    public record Row(String filePath, String nameGroup, String route) {
+    public record Row(String filePath, String fileName, String name, String rootAncestor, String route) {
     }
 
-    /** One group: its key and its rows (sorted by file path). */
-    public record Group(String key, List<Row> rows) {
+    /** One group: its key, its rows (sorted by file path) and its sub-groups (empty at the last level). */
+    public record Group(String key, List<Row> rows, List<Group> children) {
         public int count() {
             return rows.size();
         }
     }
 
-    /** Groups of one name group, by route. */
-    public record NameRouteGroup(Group nameGroup, List<Group> routeGroups) {
-    }
-
+    /** {@code nameGroups}: name groups, each with root-ancestor groups, each with route groups. */
     public record Result(Path inputCsv, String extension, int inputRows, List<Row> rows, List<Group> nameGroups,
-                         List<Group> routeGroups, List<NameRouteGroup> nameRouteGroups, Path reportDir) {
+                         Path reportDir) {
+        public long rootAncestorGroupCount() {
+            return nameGroups.stream().mapToLong(g -> g.children().size()).sum();
+        }
+
+        public long routeGroupCount() {
+            return nameGroups.stream().flatMap(g -> g.children().stream()).mapToLong(g -> g.children().size()).sum();
+        }
     }
 
     public static Result run(Options o) throws IOException {
@@ -66,49 +71,64 @@ public final class AncestorGroupAnalyzer {
             inputRows[0]++;
             if (!extension.equals(v.get("extension"))) return;
             String filePath = v.get("file_path");
-            rows.add(new Row(filePath, CamelCase.lastWord(className(filePath), o.compoundWords()),
-                    route(v.get("chain"), v.get("status"))));
-        }, "extension", "file_path", "chain");
+            String className = className(filePath);
+            String status = v.get("status");
+            rows.add(new Row(filePath, fileName(filePath), CamelCase.lastWord(className, o.compoundWords()),
+                    rootAncestor(v.getOrDefault("root_ancestor_file_path", ""), v.get("root_ancestor"), status),
+                    route(v.get("chain"), status)));
+        }, "extension", "file_path", "chain", "root_ancestor");
         if (rows.isEmpty())
             throw new IllegalStateException("Extension '" + extension + "' has no rows in " + csv);
         rows.sort(Comparator.comparing(Row::filePath));
 
-        List<Group> nameGroups = group(rows, Row::nameGroup);
-        List<Group> routeGroups = group(rows, Row::route);
-        List<NameRouteGroup> nameRoute = new ArrayList<>();
-        for (Group g : nameGroups) nameRoute.add(new NameRouteGroup(g, group(g.rows(), Row::route)));
+        List<Group> nameGroups = group(rows, List.of(Row::name, Row::rootAncestor, Row::route));
 
         Path dir = o.outRoot().resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + "_"
                 + UUID.randomUUID().toString().substring(0, 8));
         Files.createDirectories(dir);
-        Result r = new Result(csv, extension, inputRows[0], rows, nameGroups, routeGroups, nameRoute, dir);
+        Result r = new Result(csv, extension, inputRows[0], rows, nameGroups, dir);
         write(r);
         return r;
     }
 
+    /** {@code C:\...\AaaBbbController.java -> AaaBbbController.java}. */
+    public static String fileName(String filePath) {
+        String name = filePath == null ? "" : filePath;
+        return name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
+    }
+
     /** {@code C:\...\AaaBbbController.java -> AaaBbbController}. */
     public static String className(String filePath) {
-        String name = filePath == null ? "" : filePath;
-        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
-        name = name.substring(slash + 1);
+        String name = fileName(filePath);
         if (name.toLowerCase().endsWith(".java")) name = name.substring(0, name.length() - 5);
         return name;
     }
 
-    /** The chain without its first element (the file's own type). */
-    public static String route(String chain, String status) {
-        if (chain == null || chain.isBlank())
-            return "(" + (status == null || status.isBlank() ? "no chain" : status) + ")";
-        int i = chain.indexOf(CHAIN_SEPARATOR);
-        return i < 0 ? NO_PARENT : chain.substring(i + CHAIN_SEPARATOR.length()).trim();
+    /** The root ancestor's file path; its name when it has none (JDK, EXTERNAL ...); {@code (status)} without a type. */
+    public static String rootAncestor(String rootFilePath, String rootAncestor, String status) {
+        if (rootFilePath != null && !rootFilePath.isBlank()) return rootFilePath;
+        if (rootAncestor != null && !rootAncestor.isBlank()) return rootAncestor;
+        return noType(status);
     }
 
-    /** Groups by key; larger groups first, then key order. */
-    static List<Group> group(List<Row> rows, java.util.function.Function<Row, String> key) {
+    /** The chain without its first element (the file's own type); the chain itself when it has one element. */
+    public static String route(String chain, String status) {
+        if (chain == null || chain.isBlank()) return noType(status);
+        int i = chain.indexOf(CHAIN_SEPARATOR);
+        return i < 0 ? chain.trim() : chain.substring(i + CHAIN_SEPARATOR.length()).trim();
+    }
+
+    private static String noType(String status) {
+        return "(" + (status == null || status.isBlank() ? "no chain" : status) + ")";
+    }
+
+    /** Nested groups by the given keys; at each level larger groups first, then key order. */
+    static List<Group> group(List<Row> rows, List<Function<Row, String>> keys) {
+        if (keys.isEmpty()) return List.of();
         Map<String, List<Row>> map = new LinkedHashMap<>();
-        for (Row r : rows) map.computeIfAbsent(key.apply(r), k -> new ArrayList<>()).add(r);
+        for (Row r : rows) map.computeIfAbsent(keys.get(0).apply(r), k -> new ArrayList<>()).add(r);
         List<Group> out = new ArrayList<>();
-        map.forEach((k, v) -> out.add(new Group(k, v)));
+        map.forEach((k, v) -> out.add(new Group(k, v, group(v, keys.subList(1, keys.size())))));
         out.sort(Comparator.comparingInt(Group::count).reversed().thenComparing(Group::key));
         return out;
     }
@@ -128,25 +148,30 @@ public final class AncestorGroupAnalyzer {
     }
 
     private static void write(Result r) throws IOException {
+        // 3. name groups
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("name-groups.csv"))) {
-            Csv.row(out, "file_path", "group", "count", "agg_flag");
-            for (Group g : r.nameGroups()) groupRows(out, g);
+            Csv.row(out, "group", "count");
+            for (Group n : r.nameGroups()) Csv.row(out, n.key(), n.count());
         }
-        try (BufferedWriter out = Csv.writer(r.reportDir().resolve("route-groups.csv"))) {
-            Csv.row(out, "file_path", "group", "count", "agg_flag");
-            for (Group g : r.routeGroups()) groupRows(out, g);
-        }
-        try (BufferedWriter out = Csv.writer(r.reportDir().resolve("name-route-groups.csv"))) {
-            Csv.row(out, "file_path", "name_group", "route_group", "name_count", "route_count", "name_agg_flag",
-                    "route_agg_flag");
-            for (NameRouteGroup n : r.nameRouteGroups()) {
-                String name = n.nameGroup().key();
-                for (Group g : n.routeGroups()) {
-                    for (Row row : g.rows()) Csv.row(out, row.filePath(), name, g.key(), "", "", 0, 0);
-                    Csv.row(out, "", name, g.key(), "", g.count(), 0, 1);
-                }
-                Csv.row(out, "", name, "", n.nameGroup().count(), "", 1, 0);
+        // 4-1. name > root ancestor
+        try (BufferedWriter out = Csv.writer(r.reportDir().resolve("name-ra-groups.csv"))) {
+            Csv.row(out, "group_name", "group_ra", "count_name", "count_ra", "agg_flg_name", "agg_flg_ra");
+            for (Group n : r.nameGroups()) {
+                for (Group ra : n.children()) Csv.row(out, n.key(), ra.key(), "", ra.count(), 0, 1);
+                Csv.row(out, n.key(), "", n.count(), "", 1, 0);
             }
+        }
+        // 4-2. name > root ancestor > route
+        try (BufferedWriter out = Csv.writer(r.reportDir().resolve("name-ra-route-groups.csv"))) {
+            Csv.row(out, "group_name", "group_ra", "group_rt", "count_name", "count_ra", "count_rt",
+                    "agg_flg_name", "agg_flg_ra", "agg_flg_rt");
+            tree(out, r, false);
+        }
+        // 5. 4-2 with every file
+        try (BufferedWriter out = Csv.writer(r.reportDir().resolve("name-ra-route-files.csv"))) {
+            Csv.row(out, "file_name", "group_name", "group_ra", "group_rt", "count_name", "count_ra", "count_rt",
+                    "agg_flg_name", "agg_flg_ra", "agg_flg_rt", "file_path");
+            tree(out, r, true);
         }
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("summary.csv"))) {
             Csv.row(out, "key", "value");
@@ -155,14 +180,31 @@ public final class AncestorGroupAnalyzer {
             Csv.row(out, "input_rows", r.inputRows());
             Csv.row(out, "extension_rows", r.rows().size());
             Csv.row(out, "name_groups", r.nameGroups().size());
-            Csv.row(out, "route_groups", r.routeGroups().size());
-            Csv.row(out, "name_route_groups", r.nameRouteGroups().stream().mapToInt(n -> n.routeGroups().size()).sum());
+            Csv.row(out, "name_ra_groups", r.rootAncestorGroupCount());
+            Csv.row(out, "name_ra_route_groups", r.routeGroupCount());
         }
     }
 
-    /** One row per file (count empty, agg_flag 0), then the group's aggregate row (file_path empty, agg_flag 1). */
-    private static void groupRows(BufferedWriter out, Group g) throws IOException {
-        for (Row row : g.rows()) Csv.row(out, row.filePath(), g.key(), "", 0);
-        Csv.row(out, "", g.key(), g.count(), 1);
+    /** Route rows, then the root-ancestor aggregate, then the name aggregate; with files, file rows before each route row. */
+    private static void tree(BufferedWriter out, Result r, boolean files) throws IOException {
+        for (Group n : r.nameGroups()) {
+            for (Group ra : n.children()) {
+                for (Group rt : ra.children()) {
+                    if (files)
+                        for (Row row : rt.rows())
+                            line(out, files, row.fileName(), n.key(), ra.key(), rt.key(), "", "", "", 0, 0, 0, row.filePath());
+                    line(out, files, "", n.key(), ra.key(), rt.key(), "", "", rt.count(), 0, 0, 1, "");
+                }
+                line(out, files, "", n.key(), ra.key(), "", "", ra.count(), "", 0, 1, 0, "");
+            }
+            line(out, files, "", n.key(), "", "", n.count(), "", "", 1, 0, 0, "");
+        }
+    }
+
+    private static void line(BufferedWriter out, boolean files, String fileName, String name, String ra, String rt,
+                             Object countName, Object countRa, Object countRt, int flgName, int flgRa, int flgRt,
+                             String filePath) throws IOException {
+        if (files) Csv.row(out, fileName, name, ra, rt, countName, countRa, countRt, flgName, flgRa, flgRt, filePath);
+        else Csv.row(out, name, ra, rt, countName, countRa, countRt, flgName, flgRa, flgRt);
     }
 }
