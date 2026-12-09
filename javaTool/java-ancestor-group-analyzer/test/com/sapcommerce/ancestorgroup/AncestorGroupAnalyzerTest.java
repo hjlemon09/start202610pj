@@ -84,9 +84,17 @@ public final class AncestorGroupAnalyzerTest {
         eq(route.size(), 1 + 7 + 4);
 
         List<String> nr = Files.readAllLines(res.reportDir().resolve("name-route-groups.csv"), StandardCharsets.UTF_8);
-        eq(nr.get(0), "\uFEFF\"file_path\",\"name_group\",\"name_group_count\",\"group\",\"count\",\"agg_flag\"");
-        eq(nr.get(1), "\"C:/h/AaaAdapter.java\",\"Adapter\",\"3\",\"(no parent)\",\"\",\"0\"");
-        eq(nr.get(3), "\"\",\"Adapter\",\"3\",\"(no parent)\",\"2\",\"1\"");
+        eq(nr.get(0), "\uFEFF\"file_path\",\"name_group\",\"route_group\",\"name_count\",\"route_count\","
+                + "\"name_agg_flag\",\"route_agg_flag\"");
+        eq(nr.get(1), "\"C:/h/AaaAdapter.java\",\"Adapter\",\"(no parent)\",\"\",\"\",\"0\",\"0\"");
+        eq(nr.get(2), "\"C:/h/AbcAdapter.java\",\"Adapter\",\"(no parent)\",\"\",\"\",\"0\",\"0\"");
+        eq(nr.get(3), "\"\",\"Adapter\",\"(no parent)\",\"\",\"2\",\"0\",\"1\"");
+        eq(nr.get(4), "\"C:/h/AbbAdapter.java\",\"Adapter\",\"" + r + "\",\"\",\"\",\"0\",\"0\"");
+        eq(nr.get(5), "\"\",\"Adapter\",\"" + r + "\",\"\",\"1\",\"0\",\"1\"");
+        eq(nr.get(6), "\"\",\"Adapter\",\"\",\"3\",\"\",\"1\",\"0\"");
+        // 7 files + 5 route aggregates (Adapter 2, Controller 2, info 1) + 3 name aggregates
+        eq(nr.size(), 1 + 7 + 5 + 3);
+        eq(nr.get(nr.size() - 1), "\"\",\"info\",\"\",\"1\",\"\",\"1\",\"0\"");
 
         expectFail(() -> AncestorGroupAnalyzer.run(
                 new AncestorGroupAnalyzer.Options(reports, "", List.of(), tmp.resolve("out"))), "empty extension");

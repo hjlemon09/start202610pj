@@ -40,7 +40,7 @@ route :                             ab.ac.av.AbstractPageController > sd.sf.we.A
 
 ### 3. 이름 그룹 × route(`name-route-groups.csv`)
 
-이름 그룹마다 그 안을 다시 route 패턴으로 나눈 것입니다(예: `Controller` 그룹이 어떤 상속 경로들로 이루어지는지).
+이름 그룹마다 그 안을 다시 route 패턴으로 나누고, route 집계와 이름 그룹 집계를 한 표에 씁니다(3·5를 종합).
 
 ## 실행
 
@@ -100,14 +100,25 @@ C:/hybris/…/AbbAdapter.java,Adapter,,0
 
 ### `name-route-groups.csv`
 
-| 열 | 내용 |
-|---|---|
-| `file_path` | 파일 경로(집계 행은 빈 값) |
-| `name_group`, `name_group_count` | 이름 그룹과 그 파일 수 |
-| `group`, `count` | route 패턴과 (이름 그룹 안에서의) 파일 수(파일 행은 빈 값) |
-| `agg_flag` | 파일 행 `0`, 집계 행 `1` |
+`name-groups.csv`와 `route-groups.csv`를 종합한 표입니다. 이름 그룹 안을 route 패턴으로 나누고, route 집계 행과 이름 그룹 집계 행을 함께 씁니다.
 
-이름 그룹은 `name_group_count` 내림차순, 그 안의 route는 `count` 내림차순입니다.
+```text
+file_path,name_group,route_group,name_count,route_count,name_agg_flag,route_agg_flag
+C:/hybris/…/MyPageController.java,Controller,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,,0,0
+C:/hybris/…/MyPage2Controller.java,Controller,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,,0,0
+,Controller,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,2,0,1
+C:/hybris/…/MyController.java,Controller,sd.sf.we.AbastractController,,,0,0
+,Controller,sd.sf.we.AbastractController,,1,0,1
+,Controller,,3,,1,0
+```
+
+| 행 | `file_path` | `route_group` | `name_count` | `route_count` | `name_agg_flag` | `route_agg_flag` |
+|---|---|---|---|---|---|---|
+| 파일 | 경로 | route | 빈 값 | 빈 값 | `0` | `0` |
+| route 집계(이름 그룹 안에서) | 빈 값 | route | 빈 값 | 파일 수 | `0` | `1` |
+| 이름 그룹 집계 | 빈 값 | 빈 값 | 파일 수 | 빈 값 | `1` | `0` |
+
+이름 그룹은 `name_count` 내림차순, 그 안의 route는 `route_count` 내림차순(같으면 이름순)입니다. 이름 그룹 집계 행은 그 그룹의 마지막에 옵니다.
 
 ### `summary.csv`
 

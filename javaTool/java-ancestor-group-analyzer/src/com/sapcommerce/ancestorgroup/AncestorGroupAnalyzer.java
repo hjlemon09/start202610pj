@@ -130,16 +130,23 @@ public final class AncestorGroupAnalyzer {
     private static void write(Result r) throws IOException {
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("name-groups.csv"))) {
             Csv.row(out, "file_path", "group", "count", "agg_flag");
-            for (Group g : r.nameGroups()) groupRows(out, g, null);
+            for (Group g : r.nameGroups()) groupRows(out, g);
         }
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("route-groups.csv"))) {
             Csv.row(out, "file_path", "group", "count", "agg_flag");
-            for (Group g : r.routeGroups()) groupRows(out, g, null);
+            for (Group g : r.routeGroups()) groupRows(out, g);
         }
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("name-route-groups.csv"))) {
-            Csv.row(out, "file_path", "name_group", "name_group_count", "group", "count", "agg_flag");
-            for (NameRouteGroup n : r.nameRouteGroups())
-                for (Group g : n.routeGroups()) groupRows(out, g, n.nameGroup());
+            Csv.row(out, "file_path", "name_group", "route_group", "name_count", "route_count", "name_agg_flag",
+                    "route_agg_flag");
+            for (NameRouteGroup n : r.nameRouteGroups()) {
+                String name = n.nameGroup().key();
+                for (Group g : n.routeGroups()) {
+                    for (Row row : g.rows()) Csv.row(out, row.filePath(), name, g.key(), "", "", 0, 0);
+                    Csv.row(out, "", name, g.key(), "", g.count(), 0, 1);
+                }
+                Csv.row(out, "", name, "", n.nameGroup().count(), "", 1, 0);
+            }
         }
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("summary.csv"))) {
             Csv.row(out, "key", "value");
@@ -154,12 +161,8 @@ public final class AncestorGroupAnalyzer {
     }
 
     /** One row per file (count empty, agg_flag 0), then the group's aggregate row (file_path empty, agg_flag 1). */
-    private static void groupRows(BufferedWriter out, Group g, Group nameGroup) throws IOException {
-        for (Row row : g.rows()) {
-            if (nameGroup == null) Csv.row(out, row.filePath(), g.key(), "", 0);
-            else Csv.row(out, row.filePath(), nameGroup.key(), nameGroup.count(), g.key(), "", 0);
-        }
-        if (nameGroup == null) Csv.row(out, "", g.key(), g.count(), 1);
-        else Csv.row(out, "", nameGroup.key(), nameGroup.count(), g.key(), g.count(), 1);
+    private static void groupRows(BufferedWriter out, Group g) throws IOException {
+        for (Row row : g.rows()) Csv.row(out, row.filePath(), g.key(), "", 0);
+        Csv.row(out, "", g.key(), g.count(), 1);
     }
 }
