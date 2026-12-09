@@ -90,7 +90,13 @@ static final String OUT_DIR = "reports";
 ## 결과 파일
 
 실행마다 `reports/yyyyMMdd_HHmmss_고유값/` 폴더에 만듭니다. CSV는 UTF-8(BOM), CRLF, 모든 값에 따옴표를 붙입니다.
-각 단계의 그룹은 파일 수 내림차순(같으면 그룹 이름순)입니다. 즉 name → ra → rt 순으로 `count_name` desc, `count_ra` desc, `count_rt` desc입니다. 집계 행은 그 그룹의 하위 행 다음(마지막)에 옵니다.
+정렬 순서는 다음과 같습니다. 집계 행은 그 그룹의 하위 행 다음(마지막)에 옵니다.
+
+| 단계 | 정렬 |
+|---|---|
+| name | `count_name` 내림차순, 같으면 이름순 |
+| ra | `count_ra` 내림차순, 같으면 이름순 |
+| rt | **`group_rt`가 짧은 순**(route에 들어 있는 타입 수. `a > b`는 2), 같으면 `count_rt` 내림차순, 그다음 이름순 |
 
 | 파일 | 내용 |
 |---|---|
@@ -128,8 +134,8 @@ Adapter,,1,,1,0
 
 ```text
 group_name,group_ra,group_rt,count_name,count_ra,count_rt,agg_flg_name,agg_flg_ra,agg_flg_rt
-Controller,C:/hybris/…/AbstractController.java,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,,2,0,0,1
 Controller,C:/hybris/…/AbstractController.java,sd.sf.we.AbastractController,,,1,0,0,1
+Controller,C:/hybris/…/AbstractController.java,ab.ac.av.AbstractPageController > sd.sf.we.AbastractController,,,2,0,0,1
 Controller,C:/hybris/…/AbstractController.java,,,3,,0,1,0
 Controller,C:/hybris/…/AuthenticationController.java,re.we.AuthenticationController,,,1,0,0,1
 Controller,C:/hybris/…/AuthenticationController.java,,,1,,0,1,0

@@ -41,6 +41,8 @@ public final class AncestorGroupAnalyzerTest {
         eq(AncestorGroupAnalyzer.route("a.MyListController > b.AbstractPageController > c.AbstractController", "OK"),
                 "b.AbstractPageController > c.AbstractController");
         eq(AncestorGroupAnalyzer.route("a.Foo", "OK"), "a.Foo");
+        eq(AncestorGroupAnalyzer.routeLength("a.Foo"), 1);
+        eq(AncestorGroupAnalyzer.routeLength("b.A > c.B"), 2);
         eq(AncestorGroupAnalyzer.route("", "NO_TYPE"), "(NO_TYPE)");
         eq(AncestorGroupAnalyzer.rootAncestor("C:/h/A.java", "x.A", "OK"), "C:/h/A.java");
         eq(AncestorGroupAnalyzer.rootAncestor("", "x.A", "OK"), "x.A");
@@ -63,6 +65,7 @@ public final class AncestorGroupAnalyzerTest {
                 + line("store", "C:/h/MyPageController.java", "OK", "a.MyPageController > " + r, "y.AbstractController", abs)
                 + line("store", "C:/h/MyPage2Controller.java", "OK", "a.MyPage2Controller > " + r, "y.AbstractController", abs)
                 + line("store", "C:/h/HomeController.java", "OK", "a.HomeController > y.AbstractController", "y.AbstractController", abs)
+                + line("store", "C:/h/LoginController.java", "OK", "a.LoginController > z.BaseController > y.AbstractController", "y.AbstractController", abs)
                 + line("store", auth, "OK", "a.AuthenticationController", "a.AuthenticationController", auth)
                 + line("store", "C:/h/AbbAdapter.java", "OK", "a.AbbAdapter > j.ServletAdapter", "j.ServletAdapter", "")
                 + line("store", "C:/h/package-info.java", "NO_TYPE", "", "", "")
@@ -72,21 +75,21 @@ public final class AncestorGroupAnalyzerTest {
         AncestorGroupAnalyzer.Result res = AncestorGroupAnalyzer.run(
                 new AncestorGroupAnalyzer.Options(reports, "store", List.of("LogIn"), tmp.resolve("out")));
         eq(res.inputCsv(), newDir.resolve("java-ancestors.csv"));
-        eq(res.rows().size(), 6);
+        eq(res.rows().size(), 7);
         eq(res.rootAncestorGroupCount(), 4L);
-        eq(res.routeGroupCount(), 5L);
+        eq(res.routeGroupCount(), 6L);
 
         eq(read(res, "name-groups.csv"), List.of(
                 q("group", "count"),
-                q("Controller", "4"),
+                q("Controller", "5"),
                 q("Adapter", "1"),
                 q("info", "1")));
 
         eq(read(res, "name-ra-groups.csv"), List.of(
                 q("group_name", "group_ra", "count_name", "count_ra", "agg_flg_name", "agg_flg_ra"),
-                q("Controller", abs, "", "3", "0", "1"),
+                q("Controller", abs, "", "4", "0", "1"),
                 q("Controller", auth, "", "1", "0", "1"),
-                q("Controller", "", "4", "", "1", "0"),
+                q("Controller", "", "5", "", "1", "0"),
                 q("Adapter", "j.ServletAdapter", "", "1", "0", "1"),
                 q("Adapter", "", "1", "", "1", "0"),
                 q("info", "(NO_TYPE)", "", "1", "0", "1"),
@@ -95,12 +98,13 @@ public final class AncestorGroupAnalyzerTest {
         eq(read(res, "name-ra-route-groups.csv"), List.of(
                 q("group_name", "group_ra", "group_rt", "count_name", "count_ra", "count_rt",
                         "agg_flg_name", "agg_flg_ra", "agg_flg_rt"),
-                q("Controller", abs, r, "", "", "2", "0", "0", "1"),
                 q("Controller", abs, "y.AbstractController", "", "", "1", "0", "0", "1"),
-                q("Controller", abs, "", "", "3", "", "0", "1", "0"),
+                q("Controller", abs, r, "", "", "2", "0", "0", "1"),
+                q("Controller", abs, "z.BaseController > y.AbstractController", "", "", "1", "0", "0", "1"),
+                q("Controller", abs, "", "", "4", "", "0", "1", "0"),
                 q("Controller", auth, "a.AuthenticationController", "", "", "1", "0", "0", "1"),
                 q("Controller", auth, "", "", "1", "", "0", "1", "0"),
-                q("Controller", "", "", "4", "", "", "1", "0", "0"),
+                q("Controller", "", "", "5", "", "", "1", "0", "0"),
                 q("Adapter", "j.ServletAdapter", "j.ServletAdapter", "", "", "1", "0", "0", "1"),
                 q("Adapter", "j.ServletAdapter", "", "", "1", "", "0", "1", "0"),
                 q("Adapter", "", "", "1", "", "", "1", "0", "0"),
@@ -111,14 +115,16 @@ public final class AncestorGroupAnalyzerTest {
         List<String> files = read(res, "name-ra-route-files.csv");
         eq(files.get(0), q("file_name", "group_name", "group_ra", "group_rt", "count_name", "count_ra", "count_rt",
                 "agg_flg_name", "agg_flg_ra", "agg_flg_rt", "file_path"));
-        eq(files.get(1), q("MyPage2Controller.java", "Controller", abs, r, "", "", "", "0", "0", "0", "C:/h/MyPage2Controller.java"));
-        eq(files.get(2), q("MyPageController.java", "Controller", abs, r, "", "", "", "0", "0", "0", "C:/h/MyPageController.java"));
-        eq(files.get(3), q("", "Controller", abs, r, "", "", "2", "0", "0", "1", ""));
-        eq(files.get(4), q("HomeController.java", "Controller", abs, "y.AbstractController", "", "", "", "0", "0", "0", "C:/h/HomeController.java"));
-        eq(files.get(5), q("", "Controller", abs, "y.AbstractController", "", "", "1", "0", "0", "1", ""));
-        eq(files.get(6), q("", "Controller", abs, "", "", "3", "", "0", "1", "0", ""));
-        // 6 files + 5 route + 4 root-ancestor + 3 name aggregates
-        eq(files.size(), 1 + 6 + 5 + 4 + 3);
+        eq(files.get(1), q("HomeController.java", "Controller", abs, "y.AbstractController", "", "", "", "0", "0", "0", "C:/h/HomeController.java"));
+        eq(files.get(2), q("", "Controller", abs, "y.AbstractController", "", "", "1", "0", "0", "1", ""));
+        eq(files.get(3), q("MyPage2Controller.java", "Controller", abs, r, "", "", "", "0", "0", "0", "C:/h/MyPage2Controller.java"));
+        eq(files.get(4), q("MyPageController.java", "Controller", abs, r, "", "", "", "0", "0", "0", "C:/h/MyPageController.java"));
+        eq(files.get(5), q("", "Controller", abs, r, "", "", "2", "0", "0", "1", ""));
+        eq(files.get(6), q("LoginController.java", "Controller", abs, "z.BaseController > y.AbstractController", "", "", "", "0", "0", "0", "C:/h/LoginController.java"));
+        eq(files.get(7), q("", "Controller", abs, "z.BaseController > y.AbstractController", "", "", "1", "0", "0", "1", ""));
+        eq(files.get(8), q("", "Controller", abs, "", "", "4", "", "0", "1", "0", ""));
+        // 7 files + 6 route + 4 root-ancestor + 3 name aggregates
+        eq(files.size(), 1 + 7 + 6 + 4 + 3);
         eq(files.get(files.size() - 1), q("", "info", "", "", "1", "", "", "1", "0", "0", ""));
 
         expectFail(() -> AncestorGroupAnalyzer.run(

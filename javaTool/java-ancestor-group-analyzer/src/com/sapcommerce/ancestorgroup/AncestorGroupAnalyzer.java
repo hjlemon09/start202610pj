@@ -81,7 +81,8 @@ public final class AncestorGroupAnalyzer {
             throw new IllegalStateException("Extension '" + extension + "' has no rows in " + csv);
         rows.sort(Comparator.comparing(Row::filePath));
 
-        List<Group> nameGroups = group(rows, List.of(Row::name, Row::rootAncestor, Row::route));
+        List<Group> nameGroups = group(rows, List.of(Row::name, Row::rootAncestor, Row::route),
+                List.of(BY_COUNT, BY_COUNT, BY_ROUTE_LENGTH));
 
         Path dir = o.outRoot().resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + "_"
                 + UUID.randomUUID().toString().substring(0, 8));
@@ -122,14 +123,26 @@ public final class AncestorGroupAnalyzer {
         return "(" + (status == null || status.isBlank() ? "no chain" : status) + ")";
     }
 
-    /** Nested groups by the given keys; at each level larger groups first, then key order. */
-    static List<Group> group(List<Row> rows, List<Function<Row, String>> keys) {
+    /** Larger groups first, then key order (name and root-ancestor levels). */
+    static final Comparator<Group> BY_COUNT = Comparator.comparingInt(Group::count).reversed().thenComparing(Group::key);
+    /** Shorter routes (fewer types in the route) first, then larger groups, then key order (route level). */
+    static final Comparator<Group> BY_ROUTE_LENGTH = Comparator.comparingInt((Group g) -> routeLength(g.key()))
+            .thenComparing(Comparator.comparingInt(Group::count).reversed()).thenComparing(Group::key);
+
+    /** Number of types in a route: {@code b.AbstractPageController > c.AbstractController -> 2}. */
+    public static int routeLength(String route) {
+        return route.split(java.util.regex.Pattern.quote(CHAIN_SEPARATOR), -1).length;
+    }
+
+    /** Nested groups by the given keys, each level sorted by its comparator. */
+    static List<Group> group(List<Row> rows, List<Function<Row, String>> keys, List<Comparator<Group>> orders) {
         if (keys.isEmpty()) return List.of();
         Map<String, List<Row>> map = new LinkedHashMap<>();
         for (Row r : rows) map.computeIfAbsent(keys.get(0).apply(r), k -> new ArrayList<>()).add(r);
         List<Group> out = new ArrayList<>();
-        map.forEach((k, v) -> out.add(new Group(k, v, group(v, keys.subList(1, keys.size())))));
-        out.sort(Comparator.comparingInt(Group::count).reversed().thenComparing(Group::key));
+        map.forEach((k, v) -> out.add(new Group(k, v,
+                group(v, keys.subList(1, keys.size()), orders.subList(1, orders.size())))));
+        out.sort(orders.get(0));
         return out;
     }
 
