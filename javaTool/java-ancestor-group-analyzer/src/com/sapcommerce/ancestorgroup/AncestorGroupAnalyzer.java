@@ -28,6 +28,8 @@ import java.util.stream.Stream;
 public final class AncestorGroupAnalyzer {
     public static final String INPUT_FILE = "java-ancestors.csv";
     public static final String CHAIN_SEPARATOR = " > ";
+    /** Separator of a route, written from the root ancestor down. */
+    public static final String ROUTE_SEPARATOR = " < ";
 
     private AncestorGroupAnalyzer() {
     }
@@ -82,7 +84,7 @@ public final class AncestorGroupAnalyzer {
         rows.sort(Comparator.comparing(Row::filePath));
 
         List<Group> nameGroups = group(rows, List.of(Row::name, Row::rootAncestor, Row::route),
-                List.of(BY_COUNT, BY_COUNT, BY_ROUTE_LENGTH));
+                List.of(AncestorGroupAnalyzer::byCount, AncestorGroupAnalyzer::byCount, AncestorGroupAnalyzer::routeTree));
 
         Path dir = o.outRoot().resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + "_"
                 + UUID.randomUUID().toString().substring(0, 8));
@@ -112,11 +114,18 @@ public final class AncestorGroupAnalyzer {
         return noType(status);
     }
 
-    /** The chain without its first element (the file's own type); the chain itself when it has one element. */
+    /**
+     * The chain without its first element (the file's own type), written from the root ancestor down with
+     * {@link #ROUTE_SEPARATOR}: {@code a.My > b.Page > c.Root -> c.Root < b.Page}. The chain itself when it has one
+     * element.
+     */
     public static String route(String chain, String status) {
         if (chain == null || chain.isBlank()) return noType(status);
-        int i = chain.indexOf(CHAIN_SEPARATOR);
-        return i < 0 ? chain.trim() : chain.substring(i + CHAIN_SEPARATOR.length()).trim();
+        List<String> types = new ArrayList<>();
+        for (String t : chain.split(java.util.regex.Pattern.quote(CHAIN_SEPARATOR), -1)) types.add(t.trim());
+        if (types.size() > 1) types.remove(0);
+        java.util.Collections.reverse(types);
+        return String.join(ROUTE_SEPARATOR, types);
     }
 
     private static String noType(String status) {
@@ -125,25 +134,72 @@ public final class AncestorGroupAnalyzer {
 
     /** Larger groups first, then key order (name and root-ancestor levels). */
     static final Comparator<Group> BY_COUNT = Comparator.comparingInt(Group::count).reversed().thenComparing(Group::key);
-    /** Shorter routes (fewer types in the route) first, then larger groups, then key order (route level). */
-    static final Comparator<Group> BY_ROUTE_LENGTH = Comparator.comparingInt((Group g) -> routeLength(g.key()))
-            .thenComparing(Comparator.comparingInt(Group::count).reversed()).thenComparing(Group::key);
 
-    /** Number of types in a route: {@code b.AbstractPageController > c.AbstractController -> 2}. */
-    public static int routeLength(String route) {
-        return route.split(java.util.regex.Pattern.quote(CHAIN_SEPARATOR), -1).length;
+    /** Sorts groups by {@link #BY_COUNT}. */
+    static List<Group> byCount(List<Group> groups) {
+        List<Group> out = new ArrayList<>(groups);
+        out.sort(BY_COUNT);
+        return out;
     }
 
-    /** Nested groups by the given keys, each level sorted by its comparator. */
-    static List<Group> group(List<Row> rows, List<Function<Row, String>> keys, List<Comparator<Group>> orders) {
+    /** Types of a route from the root ancestor down: {@code c.Root < b.Page -> [c.Root, b.Page]}. */
+    public static List<String> pathFromRoot(String route) {
+        return List.of(route.split(java.util.regex.Pattern.quote(ROUTE_SEPARATOR), -1));
+    }
+
+    /**
+     * Orders route groups as an inheritance tree, depth first from the root ancestor: the root's direct descendants,
+     * then root &lt; next parent's direct descendants, then root &lt; next parent &lt; next parent's ... before the
+     * root's next child. Siblings: more files in the subtree first, then type name.
+     * <pre>
+     * c.Root                     (direct descendants of c.Root)
+     * c.Root &lt; b.Page            (direct descendants of b.Page)
+     * c.Root &lt; b.Page &lt; x.List
+     * c.Root &lt; d.Other
+     * </pre>
+     */
+    static List<Group> routeTree(List<Group> routes) {
+        final class Node {
+            final String type;
+            final Map<String, Node> children = new LinkedHashMap<>();
+            Group group;
+            int total;
+
+            Node(String type) {
+                this.type = type;
+            }
+
+            void emit(List<Group> out) {
+                if (group != null) out.add(group);
+                List<Node> sorted = new ArrayList<>(children.values());
+                sorted.sort(Comparator.comparingInt((Node n) -> n.total).reversed().thenComparing(n -> n.type));
+                for (Node n : sorted) n.emit(out);
+            }
+        }
+        Node top = new Node("");
+        for (Group g : routes) {
+            Node n = top;
+            for (String type : pathFromRoot(g.key())) {
+                n = n.children.computeIfAbsent(type, Node::new);
+                n.total += g.count();
+            }
+            n.group = g;
+        }
+        List<Group> out = new ArrayList<>();
+        top.emit(out);
+        return out;
+    }
+
+    /** Nested groups by the given keys, each level ordered by its function. */
+    static List<Group> group(List<Row> rows, List<Function<Row, String>> keys,
+                             List<Function<List<Group>, List<Group>>> orders) {
         if (keys.isEmpty()) return List.of();
         Map<String, List<Row>> map = new LinkedHashMap<>();
         for (Row r : rows) map.computeIfAbsent(keys.get(0).apply(r), k -> new ArrayList<>()).add(r);
         List<Group> out = new ArrayList<>();
         map.forEach((k, v) -> out.add(new Group(k, v,
                 group(v, keys.subList(1, keys.size()), orders.subList(1, orders.size())))));
-        out.sort(orders.get(0));
-        return out;
+        return orders.get(0).apply(out);
     }
 
     /** A java-ancestors.csv, a result folder that has one, or a reports folder (latest result folder). */
