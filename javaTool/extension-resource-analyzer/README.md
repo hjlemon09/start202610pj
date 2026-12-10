@@ -100,7 +100,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 
 | 파일 | 내용 |
 |---|---|
-| `resource-files.csv` | **파일 일람(본 결과).** `extension`, `extension_relative_dir`(extension 폴더의 HYBRIS_HOME 기준 상대 경로, `/` 구분. 입력 CSV의 `relative_dir`, 없으면 폴더 위치로 계산. HYBRIS_HOME 밖이면 빈 값), `selection_status`, `reason`, `selected_by`, `core_module`, `web_module`, `platform_extension`(extension-analyzer 결과의 같은 이름 칼럼을 그대로 옮김. 입력 CSV에 그 칼럼이 없으면 빈 값), `file_path`(절대 경로), `relative_path`(extension 폴더 기준, `/` 구분), `file_name`, `file_extension`, `top_dir`(extension 바로 아래 폴더 이름. 루트의 파일이면 빈 값), `size_bytes` |
+| `resource-files.csv` | **파일 일람(본 결과).** `extension`, `extension_relative_dir`(extension 폴더의 HYBRIS_HOME 기준 상대 경로, `/` 구분. 입력 CSV의 `relative_dir`, 없으면 폴더 위치로 계산. HYBRIS_HOME 밖이면 빈 값), `selection_status`, `reason`, `selected_by`, `core_module`, `web_module`, `platform_extension`(extension-analyzer 결과의 같은 이름 칼럼을 그대로 옮김. 입력 CSV에 그 칼럼이 없으면 빈 값), `file_path`(절대 경로), `relative_path`(extension 폴더 기준, `/` 구분), `file_name`, `file_extension`, `top_dir`(extension 바로 아래 폴더 이름. 루트의 파일이면 빈 값), `size_bytes`, `generated_source`(`relative_path`가 `web/addonsrc/` 또는 `web/commonwebsrc/`로 시작하면 `TRUE`, 아니면 `FALSE`. 빌드 때 다른 extension에서 복사되어 생기는 파일), `original_extension`(`generated_source`가 `TRUE`일 때 그 바로 아래 폴더 이름 = 복사 원본 extension 이름. 예: `web/commonwebsrc/acceleratorstorefrontcommons/...` → `acceleratorstorefrontcommons`. `FALSE`이면 빈 값) |
 | `target-extensions.csv` | 대상마다 `status`(`SCANNED`, `NOT_ACTIVE`, `UNKNOWN_EXTENSION`, `NOT_ACTIVE_OR_UNKNOWN`, `FOLDER_NOT_FOUND`), 폴더, 파일 수, 바이트 수, 건너뛴 경로 수, 실패 수 |
 | `file-extension-counts.csv` | extension × 파일 확장자별 파일 수와 바이트 수 |
 | `file-extension-totals.csv` | 파일 확장자별 합계(파일 수, 그 확장자가 나온 extension 수, 바이트 수) |

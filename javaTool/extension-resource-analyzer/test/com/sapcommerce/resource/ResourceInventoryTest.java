@@ -31,6 +31,8 @@ public final class ResourceInventoryTest {
         put(shop.resolve("resources/localization/shop-locales_en.properties"), "a=b");
         put(shop.resolve("web/webroot/WEB-INF/views/page.jsp"), "<html/>");
         put(shop.resolve("web/webroot/static/app.tar.gz"), "x");
+        put(shop.resolve("web/addonsrc/myaddon/com/x/A.java"), "class A {}");
+        put(shop.resolve("web/commonwebsrc/acceleratorstorefrontcommons/com/x/B.java"), "class B {}");
         put(shop.resolve(".gitignore"), "/classes");
         put(shop.resolve("README"), "readme");
         put(shop.resolve("Upper.PNG"), "png");
@@ -65,12 +67,22 @@ public final class ResourceInventoryTest {
         check(!r.complete(), "not complete when a target is not scanned");
 
         List<Map<String, String>> rows = Csv.read(r.reportDir().resolve("resource-files.csv"), "extension", "extension_relative_dir", "file_path",
-                "relative_path", "file_name", "file_extension", "top_dir", "size_bytes");
+                "relative_path", "file_name", "file_extension", "top_dir", "size_bytes", "generated_source", "original_extension");
         List<String> rels = rows.stream().map(m -> m.get("relative_path")).toList();
         check(rels.equals(List.of(".gitignore", "README", "Upper.PNG", "extensioninfo.xml",
                 "resources/shop-items.xml", "resources/localization/shop-locales_en.properties",
+                "web/addonsrc/myaddon/com/x/A.java", "web/commonwebsrc/acceleratorstorefrontcommons/com/x/B.java",
                 "web/webroot/WEB-INF/views/page.jsp", "web/webroot/static/app.tar.gz")),
                 "per folder: files then subfolders, each in name order: " + rels);
+        Map<String, String> gen = rows.stream().collect(Collectors.toMap(m -> m.get("relative_path"),
+                m -> m.get("generated_source") + "|" + m.get("original_extension")));
+        check(gen.get("web/addonsrc/myaddon/com/x/A.java").equals("TRUE|myaddon")
+                && gen.get("web/commonwebsrc/acceleratorstorefrontcommons/com/x/B.java").equals("TRUE|acceleratorstorefrontcommons")
+                && gen.get("web/webroot/WEB-INF/views/page.jsp").equals("FALSE|") && gen.get("README").equals("FALSE|"),
+                "generated_source/original_extension: " + gen);
+        check("".equals(ResourceInventory.originalExtension("web/addonsrc/readme.txt"))
+                && ResourceInventory.originalExtension("web/addonsrcx/a/b") == null
+                && ResourceInventory.originalExtension("src/web/addonsrc/a/b") == null, "originalExtension edge cases");
         Map<String, String> ext = rows.stream().collect(Collectors.toMap(m -> m.get("relative_path"), m -> m.get("file_extension")));
         check(ext.get(".gitignore").isEmpty() && ext.get("README").isEmpty(), "no extension");
         check(ext.get("Upper.PNG").equals("png") && ext.get("web/webroot/static/app.tar.gz").equals("gz"), "extension rule");
@@ -101,7 +113,7 @@ public final class ResourceInventoryTest {
         check(counts.contains("\"shop\",\"\",\"2\""), "no-extension count");
         for (String f : ReportWriter.FILES) check(Files.isRegularFile(r.reportDir().resolve(f)), f + " written");
         String summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
-        check(summary.contains("\"files\",\"8\"") && summary.contains("\"target_mode\",\"SPECIFIED\""), "summary: " + summary);
+        check(summary.contains("\"files\",\"10\"") && summary.contains("\"target_mode\",\"SPECIFIED\""), "summary: " + summary);
 
         // 2) No targets: every activated extension; platform skips nested bin/platform/ext/core, core is scanned itself.
         r = ResourceInventory.run(new ResourceInventory.Options(reports.resolve("20261201_120000_2/extensions.csv"), null,
@@ -111,7 +123,7 @@ public final class ResourceInventoryTest {
         rows = Csv.read(r.reportDir().resolve("resource-files.csv"), "extension");
         Map<String, Long> perExt = rows.stream().collect(Collectors.groupingBy(m -> m.get("extension"), Collectors.counting()));
         check(perExt.get("platform") == 2 && perExt.get("core") == 2, "platform without nested core: " + perExt);
-        check(perExt.get("shop") == 9, "node_modules listed when not excluded: " + perExt);
+        check(perExt.get("shop") == 11, "node_modules listed when not excluded: " + perExt);
 
         // 3) include nested: platform also lists ext/core files.
         r = ResourceInventory.run(new ResourceInventory.Options(reports, null, List.of("platform"), true, Set.of(), out));

@@ -33,7 +33,10 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
 | 12 | `file_extension` | ファイル拡張子(下の「file_extension の規則」参照) | `jsp` |
 | 13 | `top_dir` | extension フォルダ直下のフォルダ名(`relative_path` の最初の要素)。extension フォルダ直下のファイルは空 | `web`、`resources`、`src` |
 | 14 | `size_bytes` | ファイルサイズ(バイト) | `1024` |
+| 15 | `generated_source` | ビルド時に別の extension からコピーされて生成されたファイルか。`relative_path` が `web/addonsrc/` または `web/commonwebsrc/` で始まれば `TRUE`、それ以外は `FALSE` | `TRUE` / `FALSE` |
+| 16 | `original_extension` | `generated_source` が `TRUE` のとき、コピー元の extension 名(`web/addonsrc/{extension名}/…`、`web/commonwebsrc/{extension名}/…` の `{extension名}` の部分)。`FALSE` のときは空。`web/addonsrc` などの直下にあるファイルは空 | `acceleratorstorefrontcommons` |
 
+- 15・16 列目について: `web/addonsrc` は AddOn の `acceleratoraddon/web/src` が、`web/commonwebsrc` は `acceleratorstorefrontcommons` の `commonweb/src` が、ビルド時にコピーされてできるフォルダです。ここを直接修正してもビルドで上書きされるため、修正はコピー元(`original_extension`)で行います。
 - 3〜8 列目は extension 単位の値です。同じ extension のファイルにはすべて同じ値が入ります。値は事前に行った extension の有効化状況の解析結果をそのまま写したもので、解析結果にその項目がない場合は空です。
 
 ## `selection_status` の値

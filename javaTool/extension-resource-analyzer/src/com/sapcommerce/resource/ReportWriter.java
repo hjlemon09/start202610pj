@@ -29,7 +29,8 @@ public final class ReportWriter {
     static BufferedWriter openFiles(Path dir) throws IOException {
         BufferedWriter out = Csv.writer(dir.resolve(FILES.get(0)));
         Csv.row(out, "extension", "extension_relative_dir", "selection_status", "reason", "selected_by", "core_module",
-                "web_module", "platform_extension", "file_path", "relative_path", "file_name", "file_extension", "top_dir", "size_bytes");
+                "web_module", "platform_extension", "file_path", "relative_path", "file_name", "file_extension", "top_dir", "size_bytes",
+                "generated_source", "original_extension");
         return out;
     }
 

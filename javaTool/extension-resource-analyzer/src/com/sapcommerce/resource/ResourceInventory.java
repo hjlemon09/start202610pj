@@ -197,9 +197,10 @@ public final class ResourceInventory {
                     int slash = relative.indexOf('/');
                     String topDir = slash < 0 ? "" : relative.substring(0, slash);
                     long size = attrs.size();
+                    String original = originalExtension(relative);
                     Csv.row(out, ext.name(), extensionRelativeDir, ext.selectionStatus(), ext.reason(), ext.selectedBy(),
                             ext.coreModule(), ext.webModule(), ext.platformExtension(), child.toAbsolutePath().normalize(), relative, fileName, fileExtension, topDir,
-                            size);
+                            size, original == null ? "FALSE" : "TRUE", original == null ? "" : original);
                     long[] c = counts.computeIfAbsent(fileExtension, k -> new long[2]);
                     c[0]++;
                     c[1] += size;
@@ -212,6 +213,21 @@ public final class ResourceInventory {
             for (int i = subdirectories.size() - 1; i >= 0; i--) stack.push(subdirectories.get(i));
         }
         return new long[] {files, bytes};
+    }
+
+    /**
+     * For a file the build copied in from another extension, that extension's name; null for any other file.
+     * "web/addonsrc/&lt;ext&gt;/..." (AddOn web sources) and "web/commonwebsrc/&lt;ext&gt;/..." (common web sources such as
+     * acceleratorstorefrontcommons) give "&lt;ext&gt;"; a file directly in web/addonsrc or web/commonwebsrc gives "".
+     */
+    static String originalExtension(String relativePath) {
+        for (String prefix : new String[]{"web/addonsrc/", "web/commonwebsrc/"}) {
+            if (!relativePath.startsWith(prefix)) continue;
+            String rest = relativePath.substring(prefix.length());
+            int slash = rest.indexOf('/');
+            return slash < 0 ? "" : rest.substring(0, slash);
+        }
+        return null;
     }
 
     /**
