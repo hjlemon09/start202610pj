@@ -94,6 +94,7 @@ public final class AntBuildAnalyzer {
                 + UUID.randomUUID().toString().substring(0, 8));
         Files.createDirectories(dir);
 
+        write(dir.resolve("build-map.html"), BuildMap.render(model, roots));
         writeOutlines(model, dir);
         writeFiles(model, dir);
         writeDefinitions(model, dir);

@@ -24,10 +24,11 @@ public final class Execute {
             // "C:/sap/hybris/bin/platform",                          //   예: 플랫폼 빌드(build.xml, resources/ant/*.xml)
             // "C:/sap/hybris/bin/custom",                            //   예: buildcallbacks.xml까지 보려면 추가
     };                                                                //   비어 있으면 실행하지 않음
-    static final String[] KEYWORDS = {                                // 찾을 단어(대소문자 무시). 요소 이름·속성·본문에서 찾음
+    // 빌드 지도(build-map.html)는 ROOTS만 지정하면 항상 만들어짐. 아래 두 항목은 비워 둬도 됨(선택)
+    static final String[] KEYWORDS = {                                // (선택) 특정 단어가 나오는 곳만 추려 볼 때. 대소문자 무시
             // "commonweb",                                           //   결과: hits.csv, trace.md
     };
-    static final String[] START_TARGETS = {                           // 호출 트리를 그릴 시작 target. 예: "all", "build"
+    static final String[] START_TARGETS = {                           // (선택) 호출 트리를 텍스트로도 저장할 target. 예: "all"
             // "all",                                                 //   결과: calltree-<target>.txt
     };
     static final String[] EXCLUDED_DIRS = {                           // 이 이름의 폴더(대소문자 무시)는 들어가지 않음
@@ -103,6 +104,8 @@ public final class Execute {
             System.out.println("start     : " + e.getKey() + (e.getValue() == 0 ? " -> NOT FOUND" : " -> calltree-"
                     + e.getKey() + ".txt"));
         System.out.println("report    : " + r.reportDir().toAbsolutePath().normalize());
+        System.out.println("map       : " + r.reportDir().resolve("build-map.html").toAbsolutePath().normalize()
+                + "   <- open this in a browser");
         if (r.antFiles() == 0) {
             System.out.println("[WARN] No Ant build file (root element <project>) was found under the roots.");
             return 1;

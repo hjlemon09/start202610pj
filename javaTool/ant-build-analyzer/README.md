@@ -2,9 +2,12 @@
 
 **Ant 빌드 xml**(`build.xml`, `resources/ant/*.xml`, `buildcallbacks.xml` 등)을 읽어서 Ant를 잘 몰라도 읽을 수 있는 형태로 바꿔 주는 범용 도구입니다.
 
+- **빌드 지도 `build-map.html`**: 브라우저로 여는 화면 하나로 빌드 전체를 봅니다. 폴더만 지정하면 항상 만들어집니다.
+  - 왼쪽: 기본 target, 주요 target(description 있음), 아무도 부르지 않는 target, 파일별 정의 목록. 위쪽 칸에서 이름으로 찾기
+  - 가운데: 고른 target에서 무엇이 **어떤 순서로, 어떤 조건에서** 실행되는지 펼쳐 볼 수 있는 호출 트리
+  - 오른쪽: 고른 정의의 설명, 위치, **누가 부르는지**, 의사 코드(호출하는 줄을 누르면 그 정의로 이동)
 - XML을 **들여쓰기한 의사 코드**로 바꿉니다(`IF … / ELSE`, `CALL MACRO …`, `FOR EACH …`). 각 줄에는 원본 줄 번호가 붙습니다.
-- 키워드(예: `commonweb`)가 나온 곳마다 **어디서부터 호출되어 그곳에 도달하는지**(호출 경로)와 **어떤 조건에서 실행되는지**를 보여 줍니다.
-- 시작 target(예: `all`)에서 무엇이 어떤 순서로 실행되는지 **호출 트리**를 그립니다.
+- (선택) 키워드(예: `commonweb`)를 주면 그 단어가 나온 곳만 추려서 호출 경로와 조건을 보여 줍니다.
 
 모든 처리는 이 PC 안에서만 합니다. SAP Commerce 빌드 파일처럼 밖으로 내보낼 수 없는 파일도 그대로 분석하고, 결과만 보면 됩니다.
 
@@ -14,7 +17,15 @@
 
 ## SAP Commerce에서 쓰는 예
 
-`web/commonwebsrc`가 어떤 조건에서 만들어지는지 찾기:
+빌드 전체 지도 만들기:
+
+```powershell
+.\run.cmd C:\sap\hybris\bin\platform
+```
+
+끝나면 마지막 줄 `map : …\build-map.html`을 브라우저(Edge, Chrome)로 엽니다. 인터넷 연결 없이 열리고, 파일 하나라서 그대로 옮겨 봐도 됩니다. 단, **원본 빌드 xml 내용(의사 코드)이 들어 있으므로** SAP 파일과 같은 취급을 해 주세요.
+
+특정 단어(예: `web/commonwebsrc`를 만드는 곳)만 추려 보고 싶을 때:
 
 ```powershell
 .\run.cmd C:\sap\hybris\bin\platform --keyword commonweb --start all
@@ -32,6 +43,7 @@ extension의 `buildcallbacks.xml`까지 포함하려면 루트를 더 줍니다(
 
 | 파일 | 내용 |
 |---|---|
+| `build-map.html` | **항상.** 빌드 전체 지도(위 설명). 브라우저로 열기 |
 | `trace.md` | **키워드를 줬을 때.** 키워드가 나온 정의마다 호출 경로(바깥 → 안쪽), 일치한 줄, 의사 코드(`>>`가 일치한 줄) |
 | `calltree-<target>.txt` | **시작 target을 줬을 때.** 그 target에서 `depends`, `antcall`, macro 호출, `callback`, custom task를 따라간 트리. 호출마다 감싸는 조건(`when:`)을 붙임 |
 | `outline/<파일 경로>.txt` | Ant 파일 하나 전체를 의사 코드로 바꾼 것 |
@@ -81,8 +93,8 @@ extension의 `buildcallbacks.xml`까지 포함하려면 루트를 더 줍니다(
 | 설정 | 내용 |
 |---|---|
 | `ROOTS` | 스캔할 폴더 또는 xml 파일(하위 폴더 포함). 비어 있으면 실행하지 않음(종료 코드 2) |
-| `KEYWORDS` | 찾을 단어(대소문자 무시). 요소 이름, 속성 이름·값, 본문(script 등)에서 찾음 |
-| `START_TARGETS` | 호출 트리를 그릴 시작 target |
+| `KEYWORDS` | (선택) 찾을 단어(대소문자 무시). 요소 이름, 속성 이름·값, 본문(script 등)에서 찾음 |
+| `START_TARGETS` | (선택) 호출 트리를 텍스트 파일로도 저장할 target. 지도에서는 모든 target을 볼 수 있음 |
 | `EXCLUDED_DIRS` | 이 이름의 폴더(대소문자 무시)는 들어가지 않음. 기본 `.git`, `node_modules` |
 | `MAX_CHAINS` | 정의 하나에 표시할 호출 경로 최대 개수(기본 20) |
 | `MAX_DEPTH` | 호출 경로·호출 트리의 최대 깊이(기본 40) |

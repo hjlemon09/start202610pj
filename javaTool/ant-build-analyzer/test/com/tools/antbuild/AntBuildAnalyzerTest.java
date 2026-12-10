@@ -143,6 +143,13 @@ public final class AntBuildAnalyzerTest {
                 && tree.contains("task -> mytask   (custom task: java class example.MyTask)"), "tree other calls:\n" + tree);
         check(read(dir.resolve("calltree-missing.txt")).contains("was not found"), "missing start target");
 
+        String map = read(dir.resolve("build-map.html"));
+        check(map.startsWith("<!DOCTYPE html>") && map.contains("\"n\":\"copy_commonweb\"") && map.contains("\"n\":\"all\"")
+                && map.contains("\"c\":\"IF isset(property=ext.@{extname}.webmodule.available)\"")
+                && map.contains("\"def\":\"all\"") && map.indexOf("</script>") > map.indexOf("id=\"data\"")
+                && !map.substring(map.indexOf("id=\"data\""), map.indexOf("</script>")).contains("<"),
+                "build-map.html data");
+
         String outline = read(dir.resolve("outline/platform/build.xml.txt"));
         check(outline.contains("IMPORT file=\"resources/ant/macros.xml\"") && outline.contains("PROPERTY ext.shop.webmodule.available = \"true\"")
                 && outline.contains("SET is.windows = true WHEN os(family=windows)") && outline.contains("ECHO init done")
