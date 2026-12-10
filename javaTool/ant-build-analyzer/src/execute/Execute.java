@@ -21,9 +21,10 @@ import java.util.Set;
 public final class Execute {
     // ===================== EDIT HERE: settings used when no program arguments are given =====================
     static final String[] ROOTS = {                                   // 스캔할 폴더 또는 Ant xml 파일. 하위 폴더 포함
-            // "C:/sap/hybris/bin/platform",                          //   예: 플랫폼 빌드(build.xml, resources/ant/*.xml)
-            // "C:/sap/hybris/bin/custom",                            //   예: buildcallbacks.xml까지 보려면 추가
-    };                                                                //   비어 있으면 실행하지 않음
+            "C:/hybris/bin/platform",                                 //   플랫폼 빌드(build.xml, resources/ant/*.xml)
+            "C:/hybris/bin/modules",                                  //   SAP 기본 extension의 buildcallbacks.xml
+            "C:/hybris/bin/custom",                                   //   우리 extension의 buildcallbacks.xml
+    };                                                                //   비어 있으면 실행하지 않음. 없는 경로는 problems.csv에 기록
     // 빌드 지도(build-map.html)는 ROOTS만 지정하면 항상 만들어짐. 아래 두 항목은 비워 둬도 됨(선택)
     static final String[] KEYWORDS = {                                // (선택) 특정 단어가 나오는 곳만 추려 볼 때. 대소문자 무시
             // "commonweb",                                           //   결과: hits.csv, trace.md

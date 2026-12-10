@@ -93,7 +93,7 @@ extension의 `buildcallbacks.xml`까지 포함하려면 루트를 더 줍니다(
 
 | 설정 | 내용 |
 |---|---|
-| `ROOTS` | 스캔할 폴더 또는 xml 파일(하위 폴더 포함). 비어 있으면 실행하지 않음(종료 코드 2) |
+| `ROOTS` | 스캔할 폴더 또는 xml 파일(하위 폴더 포함). 기본값은 `C:/hybris/bin/platform`, `C:/hybris/bin/modules`, `C:/hybris/bin/custom`. 비어 있으면 실행하지 않음(종료 코드 2) |
 | `KEYWORDS` | (선택) 찾을 단어(대소문자 무시). 요소 이름, 속성 이름·값, 본문(script 등)에서 찾음 |
 | `START_TARGETS` | (선택) 호출 트리를 텍스트 파일로도 저장할 target. 지도에서는 모든 target을 볼 수 있음 |
 | `EXCLUDED_DIRS` | 이 이름의 폴더(대소문자 무시)는 들어가지 않음. 기본 `.git`, `node_modules` |
