@@ -241,8 +241,18 @@ final class AntModel {
                 if (ts != null) c.targets.addAll(preferSameFile(ts, c.from.file));
             }
             case "callback" -> {
-                for (Def d : defs)
-                    if (d.kind.equals("target") && d.name.endsWith("_" + c.toName)) c.targets.add(d);
+                // SAP Commerce: <callback extname="e" target="t"/> runs "e_t" from e's buildcallbacks.xml, which is
+                // usually a macrodef (sometimes a target). A literal extname picks that one; otherwise every "*_t".
+                String ext = c.node.attr("extname");
+                boolean literal = ext != null && !ext.contains("${") && !ext.contains("@{");
+                List<Def> all = new ArrayList<>(), exact = new ArrayList<>();
+                for (Def d : defs) {
+                    if (!d.kind.equals("target") && !BODY_KINDS.contains(d.kind)) continue;
+                    if (!d.name.endsWith("_" + c.toName)) continue;
+                    all.add(d);
+                    if (literal && d.name.equals(ext + "_" + c.toName)) exact.add(d);
+                }
+                c.targets.addAll(exact.isEmpty() ? all : exact);
             }
             default -> {
                 List<Def> ts = targetsByName.get(c.toName);

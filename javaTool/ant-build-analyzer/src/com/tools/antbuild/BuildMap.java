@@ -51,6 +51,7 @@ final class BuildMap {
                     .append(",\"un\":").append(q(target ? n.attr("unless") : null))
                     .append(",\"dep\":").append(q(target ? n.attr("depends") : null))
                     .append(",\"desc\":").append(q(n.attr("description")))
+                    .append(",\"cb\":").append(q(callbackStage(d)))
                     .append(",\"cls\":").append(q(AntModel.first(n.attr("classname"), n.attr("resource"), null)))
                     .append(",\"code\":").append(q(d.kind.equals("file") ? topCode(outline, d) : outline.def(n)));
             j.append(",\"calls\":[");
@@ -78,6 +79,20 @@ final class BuildMap {
         // keep "</script>" and similar out of the embedded JSON
         String data = j.toString().replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026");
         return HTML_HEAD + "<script id=\"data\" type=\"application/json\">" + data + "</script>\n" + SCRIPT + "</body></html>\n";
+    }
+
+    /**
+     * For a definition in a buildcallbacks.xml named "&lt;ext&gt;_&lt;stage&gt;" the stage (e.g. "before_build"), else null.
+     * The extension name is the folder of the file when the name starts with it, else the part before the first '_'.
+     */
+    static String callbackStage(AntModel.Def d) {
+        String rel = d.file.rel.replace('\\', '/');
+        if (!rel.toLowerCase(java.util.Locale.ROOT).endsWith("buildcallbacks.xml") || d.kind.equals("file")) return null;
+        String[] parts = rel.split("/");
+        String folder = parts.length > 1 ? parts[parts.length - 2] : "";
+        if (!folder.isEmpty() && d.name.startsWith(folder + "_")) return d.name.substring(folder.length() + 1);
+        int i = d.name.indexOf('_');
+        return i > 0 && i < d.name.length() - 1 ? d.name.substring(i + 1) : null;
     }
 
     private static String topCode(Outline outline, AntModel.Def d) {
@@ -306,7 +321,7 @@ final class BuildMap {
               ex.onclick=()=>toggleAll(true);co.onclick=()=>toggleAll(false);tb.append(ex,co);C.append(tb);
               const lg=el('div','legend');lg.append(el('div',null,'위에서 아래로 읽으면 실행 순서입니다. ▸를 누르면 펼쳐집니다.'));
               [[viaBadge('depends'),'target 본문보다 먼저, 한 번만 실행'],[viaBadge('antcall'),'그 자리에서 target을 실행'],
-               [viaBadge('macro'),'매크로 본문이 그 자리에서 실행'],[viaBadge('callback'),'각 extension의 buildcallbacks.xml target'],
+               [viaBadge('macro'),'매크로 본문이 그 자리에서 실행'],[viaBadge('callback'),'각 확장의 buildcallbacks.xml에 있는 <확장명>_<단계> 매크로(또는 target)'],
                [condBadge('IF …'),'이 조건일 때만 실행'],[condBadge('target if …','tcond'),'프로퍼티가 없으면 target 본문을 건너뜀']]
                 .forEach(([b,t])=>{const x=el('div');x.append(b,' ',t);lg.append(x);});
               C.append(lg);
@@ -330,7 +345,11 @@ final class BuildMap {
               R.append(dl);
               R.append(el('h2',null,'이것을 부르는 곳 ('+d.by.length+')'));
               const by=el('div','list');
-              if(!d.by.length)by.append(el('div','dim','스캔한 파일 안에는 없습니다. 직접 실행하거나 Java 코드·동적 이름으로 불릴 수 있습니다.'));
+              if(!d.by.length&&d.cb){const ext=d.n.substring(0,d.n.length-d.cb.length-1);
+                by.append(el('div','cond','buildcallbacks.xml의 빌드 콜백입니다. 플랫폼 빌드는 확장명("'+ext+'")과 단계 이름("'+d.cb
+                  +'")을 실행 중에 이어 붙여 부르기 때문에, "'+d.n+'"라는 완성된 이름으로 부르는 곳은 xml·Java 어디에도 안 나올 수 있습니다. '
+                  +'찾기 칸에 단계 이름 "'+d.cb+'"를 넣으면 플랫폼 쪽에서 그 단계를 부르는 곳을 찾을 수 있습니다.'));}
+              else if(!d.by.length)by.append(el('div','dim','스캔한 파일 안에는 없습니다. 직접 실행하거나 Java 코드·동적 이름으로 불릴 수 있습니다.'));
               d.by.forEach(b=>{const x=el('div');x.append(viaBadge(b.t),' ',link(b.from),' ',el('small',null,files[defs[b.from].f].rel+':'+b.l));
                 if(b.c)x.append(' ',condBadge(b.c));by.append(x);});
               R.append(by);

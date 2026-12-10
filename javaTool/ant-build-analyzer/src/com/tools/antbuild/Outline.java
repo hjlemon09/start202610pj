@@ -121,8 +121,8 @@ final class Outline {
             }
             case "callback" -> {
                 line(o, n, d, "CALL CALLBACK " + AntModel.first(n.attr("extname"), "<ext>") + "_" + n.attr("target")
-                        + rest(n, Set.of("extname", "target")) + "   # target <extname>_" + n.attr("target")
-                        + " in buildcallbacks.xml");
+                        + rest(n, Set.of("extname", "target")) + "   # macro (or target) <extname>_" + n.attr("target")
+                        + " in each extension's buildcallbacks.xml");
                 children(n, d + 1, o);
             }
             case "echo" ->line(o, n, d, "ECHO " + oneLine(AntModel.first(n.attr("message"), n.text())));

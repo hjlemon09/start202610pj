@@ -70,7 +70,7 @@ extension의 `buildcallbacks.xml`까지 포함하려면 루트를 더 줍니다(
 | `MACRO m(x, y="기본값")` | macrodef와 그 파라미터 | `<macrodef name="m"><attribute name="x"/>…` |
 | `CALL MACRO m x="1"` | macro 호출. 본문이 그 자리에서 실행됨 | `<m x="1"/>` |
 | `CALL TARGET t(p=v)` | `antcall`. target을 새로 실행 | `<antcall target="t"><param name="p" value="v"/>` |
-| `CALL CALLBACK ext_before_build` | SAP Commerce의 buildcallbacks 호출 | `<callback extname="ext" target="before_build"/>` |
+| `CALL CALLBACK ext_before_build` | SAP Commerce의 buildcallbacks 호출. 확장 `ext`의 `buildcallbacks.xml`에 있는 매크로 `ext_before_build`가 실행됨 | `<callback extname="ext" target="before_build"/>` |
 | `TASK t   # java class C` | Java로 만든 custom task | `<taskdef name="t" classname="C"/>`로 정의된 `<t/>` |
 | `IF cond` / `ELSE IF` / `ELSE` | ant-contrib 조건문 | `<if><cond/><then>…</then><else>…</else></if>` |
 | `SET p = true WHEN cond` | 조건이 참이면 프로퍼티 `p`를 정함 | `<condition property="p">` |
@@ -83,7 +83,8 @@ extension의 `buildcallbacks.xml`까지 포함하려면 루트를 더 줍니다(
 - 이름이 `${…}`, `@{…}`로 실행 중에 정해지는 호출(`<antcall target="${t}"/>`)은 따라가지 못합니다. `calls.csv`에 `dynamic`으로 나옵니다.
 - Java task 안에서 하는 일(파일 복사, 다른 target 실행 등)은 보이지 않습니다.
 - 이름은 스캔한 모든 파일에서 전역으로 찾습니다(`<import>` 후와 같다고 봄). 같은 이름이 여러 파일에 있으면 같은 파일의 것을 먼저 쓰고, 없으면 모두 후보로 냅니다. 이름 뒤에 `[파일]`이 붙습니다.
-- `<callback target="x"/>`는 이름이 `_x`로 끝나는 모든 target을 후보로 봅니다(SAP Commerce `buildcallbacks.xml` 규칙).
+- `<callback extname="e" target="x"/>`는 SAP Commerce `buildcallbacks.xml` 규칙에 따라 이름이 `e_x`인 **매크로(macrodef) 또는 target**으로 연결합니다. `extname`이 `@{…}`, `${…}`처럼 실행 중에 정해지면 이름이 `_x`로 끝나는 모든 매크로·target을 후보로 봅니다.
+- 플랫폼이 콜백을 `<callback>`이 아닌 방법(Java task 등)으로 부르면 연결되지 않습니다. 이때 지도에서 `buildcallbacks.xml`의 콜백을 고르면, 이름이 실행 중에 조합되어 호출된다는 안내와 함께 찾아볼 단계 이름(예: `before_build`)이 표시됩니다.
 
 ## 실행
 

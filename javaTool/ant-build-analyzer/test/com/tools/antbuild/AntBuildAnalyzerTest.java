@@ -24,7 +24,7 @@ public final class AntBuildAnalyzerTest {
                     <target name="build" depends="init">
                         <for list="shop,core" param="ext">
                             <sequential>
-                                <compile_ext extname="@{ext}"/>
+                                <compile_ext extname="@{ext}"/><callback extname="@{ext}" target="before_build"/>
                             </sequential>
                         </for>
                         <antcall target="${dynamic.target}"/>
@@ -70,11 +70,18 @@ public final class AntBuildAnalyzerTest {
         write(src, "custom/shop/buildcallbacks.xml", """
                 <project name="shop_buildcallbacks">
                     <macrodef name="shop_before_build">
-                        <sequential><echo>macro, not a target</echo></sequential>
+                        <sequential><echo>shop callback</echo></sequential>
                     </macrodef>
-                    <target name="shop_before_build">
-                        <echo>shop callback</echo>
-                    </target>
+                </project>
+                """);
+        write(src, "custom/core/buildcallbacks.xml", """
+                <project name="core_buildcallbacks">
+                    <macrodef name="core_before_build">
+                        <sequential><echo>core callback</echo></sequential>
+                    </macrodef>
+                    <macrodef name="core_after_clean">
+                        <sequential><echo>never called from the scanned xml</echo></sequential>
+                    </macrodef>
                 </project>
                 """);
         write(src, "custom/shop/external-dependencies.xml", """
@@ -88,9 +95,9 @@ public final class AntBuildAnalyzerTest {
                 List.of("commonweb", "nothing-matches"), List.of("all", "missing"), Set.of(".git", "node_modules"), 20, 40,
                 root.resolve("reports")), s -> { });
 
-        check(r.scannedXml() == 6, "xml read: " + r.scannedXml());
-        check(r.antFiles() == 3, "ant files: " + r.antFiles());
-        check(r.targets() == 4 && r.macros() == 3, "defs: " + r.targets() + " targets, " + r.macros() + " macros");
+        check(r.scannedXml() == 7, "xml read: " + r.scannedXml());
+        check(r.antFiles() == 4, "ant files: " + r.antFiles());
+        check(r.targets() == 3 && r.macros() == 5, "defs: " + r.targets() + " targets, " + r.macros() + " macros");
         check(r.hitsByKeyword().get("commonweb") == 4 && r.hitsByKeyword().get("nothing-matches") == 0,
                 "hits: " + r.hitsByKeyword());
         check(r.problems() == 2 && !r.complete(), "problems (broken.xml, missing start): " + r.problems());
@@ -111,8 +118,11 @@ public final class AntBuildAnalyzerTest {
                 + "\"copy_commonweb\",\"yes\"") && calls.contains("IF isset(property=ext.@{extname}.webmodule.available)"),
                 "macro call with condition:\n" + calls);
         check(calls.contains("\"antcall\",\"${dynamic.target}\",\"dynamic\""), "dynamic antcall");
-        check(calls.contains("\"callback\",\"before_build\",\"yes\",\"target shop_before_build (custom/shop/buildcallbacks.xml:5)\""),
-                "callback resolves to the target only:\n" + calls);
+        check(calls.contains("\"callback\",\"before_build\",\"yes\",\"macrodef shop_before_build (custom/shop/buildcallbacks.xml:2)\""),
+                "callback with a literal extname resolves to that extension's callback macro:\n" + calls);
+        check(calls.contains("\"callback\",\"before_build\",\"yes\",\"macrodef core_before_build (custom/core/buildcallbacks.xml:2); "
+                + "macrodef shop_before_build (custom/shop/buildcallbacks.xml:2)\""),
+                "callback with extname=@{ext} resolves to every *_before_build:\n" + calls);
         check(calls.contains("\"task\",\"mytask\",\"yes\""), "custom task");
         check(calls.contains("FOR EACH(list=shop,core, param=ext)"), "loop condition");
 
@@ -139,7 +149,8 @@ public final class AntBuildAnalyzerTest {
                 && tree.contains("    depends -> TARGET init"), "tree depends:\n" + tree);
         check(tree.contains("macro -> MACRO copy_commonweb  [platform/resources/ant/macros.xml:17]   when: IF isset(property=ext.@{extname}.webmodule.available)"),
                 "tree macro with condition:\n" + tree);
-        check(tree.contains("antcall -> ${dynamic.target}   (dynamic name") && tree.contains("callback -> TARGET shop_before_build")
+        check(tree.contains("antcall -> ${dynamic.target}   (dynamic name") && tree.contains("callback -> MACRO shop_before_build")
+                && tree.contains("callback -> *_before_build   (2 targets: core_before_build, shop_before_build)")
                 && tree.contains("task -> mytask   (custom task: java class example.MyTask)"), "tree other calls:\n" + tree);
         check(read(dir.resolve("calltree-missing.txt")).contains("was not found"), "missing start target");
 
@@ -149,17 +160,19 @@ public final class AntBuildAnalyzerTest {
                 && map.contains("\"def\":\"all\"") && map.indexOf("</script>") > map.indexOf("id=\"data\"")
                 && !map.substring(map.indexOf("id=\"data\""), map.indexOf("</script>")).contains("<"),
                 "build-map.html data");
+        check(map.contains("\"n\":\"core_after_clean\"") && map.contains("\"cb\":\"after_clean\"")
+                && map.contains("\"n\":\"all\"") && !map.contains("\"cb\":\"\""), "build-map.html callback stage");
 
         String outline = read(dir.resolve("outline/platform/build.xml.txt"));
         check(outline.contains("IMPORT file=\"resources/ant/macros.xml\"") && outline.contains("PROPERTY ext.shop.webmodule.available = \"true\"")
                 && outline.contains("SET is.windows = true WHEN os(family=windows)") && outline.contains("ECHO init done")
                 && outline.contains("CALL MACRO compile_ext extname=\"@{ext}\"")
-                && outline.contains("CALL CALLBACK shop_before_build   # target <extname>_before_build") && outline.contains("FOR EACH (for) list=\"shop,core\""),
+                && outline.contains("CALL CALLBACK shop_before_build   # macro (or target) <extname>_before_build") && outline.contains("FOR EACH (for) list=\"shop,core\""),
                 "outline:\n" + outline);
         String macros = read(dir.resolve("outline/platform/resources/ant/macros.xml.txt"));
         check(macros.contains("IF isset(property=ext.@{extname}.webmodule.available)") && macros.contains("ELSE")
                 && macros.contains("TASKDEF mytask -> java class example.MyTask"), "macros outline:\n" + macros);
-        check(!Files.exists(dir.resolve("outline/node_modules")) && read(dir.resolve("files.csv")).split("\r\n").length == 4,
+        check(!Files.exists(dir.resolve("outline/node_modules")) && read(dir.resolve("files.csv")).split("\r\n").length == 5,
                 "excluded folder and non-Ant files are not reported");
         System.out.println("OK: all checks passed (" + dir + ")");
     }
