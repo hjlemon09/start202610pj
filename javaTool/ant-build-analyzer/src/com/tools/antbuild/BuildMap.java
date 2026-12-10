@@ -169,6 +169,8 @@ final class BuildMap {
             dt{color:#57606a}dd{margin:0;word-break:break-all}
             pre{background:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;padding:8px;font:12px/1.5 Consolas,"D2Coding",monospace;overflow:auto;white-space:pre}
             pre a{color:#0969da;cursor:pointer;text-decoration:underline}
+            pre .hit{background:#fff8c5;outline:1px solid #d4a72c}
+            .mk{color:#bc4c00;font-size:11px;flex:none}
             .list div{padding:1px 0}
             .list a{color:#0969da;cursor:pointer}
             .empty{color:#57606a;padding:20px}
@@ -176,7 +178,7 @@ final class BuildMap {
             </head>
             <body>
             <header><h1>Ant 빌드 지도</h1><span class="stats" id="stats"></span>
-            <input id="q" placeholder="이름으로 찾기 (target, macro …)" autocomplete="off"></header>
+            <input id="q" placeholder="찾기: 이름과 코드 안 (예: commonweb)" autocomplete="off"></header>
             <main><nav id="left"></nav><section id="center"></section><aside id="right"></aside></main>
             """;
 
@@ -197,6 +199,18 @@ final class BuildMap {
             function isTarget(d){return d.k==='target'||d.k==='extension-point';}
             let selected=null, treeRoot=null;
 
+            // ---------------- search: names and pseudo-code (attributes, values, script text)
+            let QV='';const lc=defs.map(d=>(d.code||'').toLowerCase());let hitMemo={},leadMemo={};
+            function nameHit(id){return QV!==''&&defs[id].n.toLowerCase().includes(QV);}
+            function codeHits(id){if(QV==='')return 0;if(!(id in hitMemo)){let n=0;
+              if(lc[id].includes(QV))lc[id].split('\\n').forEach(l=>{if(l.includes(QV))n++;});hitMemo[id]=n;}return hitMemo[id];}
+            function matches(id){return nameHit(id)||codeHits(id)>0;}
+            // true when this definition or anything it calls (directly or further down) matches
+            function leads(id){if(QV==='')return false;if(id in leadMemo)return leadMemo[id];leadMemo[id]=false;
+              let r=matches(id);if(!r)for(const c of defs[id].calls){if(c.to.some(leads)){r=true;break;}}
+              return leadMemo[id]=r;}
+            function setQuery(v){QV=v.trim().toLowerCase();hitMemo={};leadMemo={};}
+
             // ---------------- header
             const nT=defs.filter(isTarget).length, nM=defs.filter(d=>['macrodef','presetdef','scriptdef'].includes(d.k)).length;
             let nC=0,nU=0;defs.forEach(d=>d.calls.forEach(c=>{nC++;if(!c.to.length)nU++;}));
@@ -207,10 +221,16 @@ final class BuildMap {
               if(extra){a.append(' ',el('small',null,extra));}a.title=d.n+'  ['+where(d)+']'+(d.desc?'\\n'+d.desc:'');
               a.onclick=()=>select(id,true);return a;}
             function buildLeft(){
-              const L=$('left');L.textContent='';const qv=$('q').value.trim().toLowerCase();
-              if(qv){L.append(el('h2',null,'찾은 정의'));let n=0;
-                defs.forEach((d,i)=>{if(d.n.toLowerCase().includes(qv)){L.append(item(i,files[d.f].rel));n++;}});
-                if(!n)L.append(el('div','note','없습니다.'));markSel();return;}
+              const L=$('left');L.textContent='';
+              if(QV){const byName=[],byCode=[];
+                defs.forEach((d,i)=>{if(nameHit(i))byName.push(i);else if(codeHits(i))byCode.push(i);});
+                L.append(el('div','note','가운데 트리에서 ● = 여기에 일치, ○ = 이것이 부르는 것 안쪽에 일치. 일치하는 곳까지 자동으로 펼칩니다.'));
+                L.append(el('h2',null,'이름에서 찾음 ('+byName.length+')'));
+                byName.forEach(i=>L.append(item(i,files[defs[i].f].rel)));
+                L.append(el('h2',null,'코드 안에서 찾음 ('+byCode.length+')'));
+                L.append(el('div','note','속성 값, 경로, script 본문 등. 오른쪽 의사 코드에서 노란 줄이 일치한 곳입니다.'));
+                byCode.forEach(i=>L.append(item(i,codeHits(i)+'줄 · '+files[defs[i].f].rel)));
+                if(!byName.length&&!byCode.length)L.append(el('div','note','없습니다.'));markSel();return;}
               const defaults=[];files.forEach((f,fi)=>{if(f.def)defs.forEach((d,i)=>{if(d.f===fi&&isTarget(d)&&d.n===f.def)defaults.push(i);});});
               if(defaults.length){L.append(el('h2',null,'기본 target (ant만 입력하면 실행)'));defaults.forEach(i=>L.append(item(i,files[defs[i].f].rel)));}
               const main=[],roots=[];
@@ -231,7 +251,9 @@ final class BuildMap {
               markSel();
             }
             function markSel(){document.querySelectorAll('.item,.row').forEach(e=>e.classList.toggle('sel',+e.dataset.id===selected));}
-            $('q').addEventListener('input',buildLeft);
+            let qTimer=null;
+            $('q').addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{setQuery($('q').value);buildLeft();
+              if(treeRoot!=null)drawTree(treeRoot);if(selected!=null)showDetail(selected);},250);});
 
             // ---------------- center: call tree
             function viaBadge(t){const b=el('span','via via-'+t,VIA[t]||t);b.title='호출 방식: '+t;return b;}
@@ -239,6 +261,8 @@ final class BuildMap {
             function rowFor(id,via,hasKids,note){
               const d=defs[id];const r=el('div','row');r.dataset.id=id;
               const tw=el('span','tw',hasKids?'▸':'');r.append(tw);
+              if(matches(id)){const m=el('span','mk','●');m.title='여기에 일치';r.append(m);}
+              else if(leads(id)){const m=el('span','mk','○');m.title='이것이 부르는 것 안쪽에 일치';r.append(m);}
               if(via)r.append(viaBadge(via.t));
               r.append(kindBadge(d),el('span','name',d.n),el('small',null,where(d)));
               if(d.if)r.append(condBadge('target if '+d.if,'tcond'));
@@ -265,10 +289,11 @@ final class BuildMap {
                   const rr=leafRow(c.n+(t.cls?'   → Java 클래스 '+t.cls:''),'',c);rr.onclick=()=>select(c.to[0],false);li2.append(rr);ul.append(li2);return;}
                 if(c.to.length>1){const li2=el('li');const g=leafRow('*_'+c.n+'  ('+c.to.length+'개 정의 중 하나 이상)','name',c);
                   g.firstChild.textContent='▸';li2.append(g);const u2=el('ul');li2.append(u2);
-                  c.to.forEach(t=>u2.append(node(t,null,depth+2,expanded,false)));
-                  u2.style.display='none';g.onclick=()=>{const o=u2.style.display==='none';u2.style.display=o?'':'none';g.firstChild.textContent=o?'▾':'▸';};
+                  c.to.forEach(t=>u2.append(node(t,null,depth+2,expanded,leads(t))));
+                  const go=c.to.some(leads);if(go){g.insertBefore(el('span','mk','○'),g.children[1]);}
+                  u2.style.display=go?'':'none';g.firstChild.textContent=go?'▾':'▸';g.onclick=()=>{const o=u2.style.display==='none';u2.style.display=o?'':'none';g.firstChild.textContent=o?'▾':'▸';};
                   ul.append(li2);return;}
-                ul.append(node(c.to[0],c,depth+1,expanded,depth+1<2));
+                ul.append(node(c.to[0],c,depth+1,expanded,QV?leads(c.to[0]):depth+1<2));
               });
               ul.style.display=open?'':'none';r.firstChild.textContent=open?'▾':'▸';
               r.onclick=e=>{const o=ul.style.display==='none';ul.style.display=o?'':'none';r.firstChild.textContent=o?'▾':'▸';select(id,false);};
@@ -311,11 +336,16 @@ final class BuildMap {
               R.append(by);
               R.append(el('h2',null,'의사 코드 (왼쪽 숫자 = 원본 줄 번호, 밑줄 = 클릭하면 그 정의로 이동)'));
               const pre=el('pre');const byLine={};d.calls.forEach(c=>{if(c.to.length)(byLine[c.l]=byLine[c.l]||[]).push(c.to[0]);});
+              let firstHit=null;
               (d.code||'').split('\\n').forEach((ln,i,arr)=>{if(i===arr.length-1&&ln==='')return;
                 const m=ln.match(/^\\s*(\\d+)/);const ts=m&&byLine[m[1]];
-                if(ts){const a=el('a',null,ln);a.onclick=()=>select(ts[0],false);a.title='→ '+defs[ts[0]].n;pre.append(a,'\\n');}
-                else pre.append(ln+'\\n');});
+                let e;
+                if(ts){e=el('a',null,ln);e.onclick=()=>select(ts[0],false);e.title='→ '+defs[ts[0]].n;}
+                else e=el('span',null,ln);
+                if(QV&&ln.toLowerCase().includes(QV)){e.classList.add('hit');if(!firstHit)firstHit=e;}
+                pre.append(e,'\\n');});
               R.append(pre);R.scrollTop=0;
+              if(firstHit)firstHit.scrollIntoView({block:'center'});
             }
             function select(id,redraw){selected=id;if(redraw&&(defs[id].calls.length||treeRoot==null))drawTree(id);showDetail(id);markSel();}
 

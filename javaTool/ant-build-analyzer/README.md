@@ -3,7 +3,8 @@
 **Ant 빌드 xml**(`build.xml`, `resources/ant/*.xml`, `buildcallbacks.xml` 등)을 읽어서 Ant를 잘 몰라도 읽을 수 있는 형태로 바꿔 주는 범용 도구입니다.
 
 - **빌드 지도 `build-map.html`**: 브라우저로 여는 화면 하나로 빌드 전체를 봅니다. 폴더만 지정하면 항상 만들어집니다.
-  - 왼쪽: 기본 target, 주요 target(description 있음), 아무도 부르지 않는 target, 파일별 정의 목록. 위쪽 칸에서 이름으로 찾기
+  - 왼쪽: 기본 target, 주요 target(description 있음), 아무도 부르지 않는 target, 파일별 정의 목록
+  - 위쪽 찾기 칸: 이름뿐 아니라 **코드 안(속성 값, 경로, script 본문)** 까지 찾습니다. 찾으면 가운데 트리가 일치하는 곳까지 자동으로 펼쳐지고(● 여기에 일치, ○ 이것이 부르는 것 안쪽에 일치), 오른쪽 의사 코드에서 일치한 줄이 노랗게 표시됩니다
   - 가운데: 고른 target에서 무엇이 **어떤 순서로, 어떤 조건에서** 실행되는지 펼쳐 볼 수 있는 호출 트리
   - 오른쪽: 고른 정의의 설명, 위치, **누가 부르는지**, 의사 코드(호출하는 줄을 누르면 그 정의로 이동)
 - XML을 **들여쓰기한 의사 코드**로 바꿉니다(`IF … / ELSE`, `CALL MACRO …`, `FOR EACH …`). 각 줄에는 원본 줄 번호가 붙습니다.
@@ -25,7 +26,7 @@
 
 끝나면 마지막 줄 `map : …\build-map.html`을 브라우저(Edge, Chrome)로 엽니다. 인터넷 연결 없이 열리고, 파일 하나라서 그대로 옮겨 봐도 됩니다. 단, **원본 빌드 xml 내용(의사 코드)이 들어 있으므로** SAP 파일과 같은 취급을 해 주세요.
 
-특정 단어(예: `web/commonwebsrc`를 만드는 곳)만 추려 보고 싶을 때:
+특정 단어(예: `commonweb`)가 어디서 어떤 조건으로 실행되는지 보려면 지도의 찾기 칸에 그 단어를 넣으면 됩니다. 같은 내용을 파일(`trace.md`, `hits.csv`)로도 남기고 싶을 때:
 
 ```powershell
 .\run.cmd C:\sap\hybris\bin\platform --keyword commonweb --start all
