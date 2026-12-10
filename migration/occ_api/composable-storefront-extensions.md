@@ -3,7 +3,7 @@
 - 조사일: 2026-12-01
 - 대응 항목: `migration_content.txt`의 `1-2-1.`
 - 대상: SAP Commerce **2211-jdk21**에서 기존 Accelerator 프로젝트를 유지하며 Composable Storefront용 백엔드 API를 구성하는 로컬 개발 환경
-- 입력 자료: [이행 조사 목차](migration_content.txt), [현행 활성 엑스텐션 목록](accelerator_extension_activated_list.txt)
+- 입력 자료: [이행 조사 목차](../migration_content.txt), [현행 활성 엑스텐션 목록](../accelerator_extension_activated_list.txt)
 - 범위: 명시 등록할 엑스텐션, 이미 활성으로 기록된 엑스텐션, 자동 로딩 의존성, 기능별 선택 구성
 - 범위 밖: 실제 SAP 설치본 수정·빌드·기동, 데이터 이행 상세, 프런트엔드 구현, CCv2의 `manifest.json` 상세 작성
 
@@ -194,7 +194,44 @@ SAP의 2205 Composable Storefront 설치 문서는 자체 데이터도 사용할
 
 위 문안은 본 조사에 따른 적용 제안이며 SAP의 단일 설치 목록을 인용한 문장이 아니다. 근거와 조건은 앞 절을 따른다.
 
-## 9. SAP 공식 근거 URL과 적용 범위
+## 9. 커스텀 OCC를 만드는 방법 (학습 메모)
+
+- 추가일: 2026-12-10
+- 출처: SAP Learning의 영상 **「カスタムOCC Webサービスの開発」**(커스텀 OCC Web 서비스 개발)에서 배운 내용
+- 관련: [SAP Learning 코스 링크 정리](../sap_learning/mastering-technical-essentials-commerce-cloud.md)
+
+### 9.1 배운 내용
+
+표준 OCC가 제공하지 않는 API(4.3의 `mocc` 같은 프로젝트 고유 API)는 **커스텀 OCC 엑스텐션**으로 만든다.
+
+- **`extgen` 명령어를 실행하고 템플릿으로 `yocc` 엑스텐션을 지정하면 커스텀 OCC 엑스텐션의 기본 틀이 만들어진다.**
+- `yocc`는 프로젝트 OCC를 만들기 위한 **템플릿**이다. 템플릿 자체를 등록하는 것이 아니라, 생성된 `*occ` 엑스텐션을 `localextensions.xml`에 등록한다(6.2 참조). [S14][s14]
+
+명령 예시는 다음과 같다. 영상 내용과 일반적인 `extgen` 사용법을 바탕으로 정리한 것으로, **실제 환경에서는 아직 실행해 보지 않았다.**
+
+```powershell
+cd <hybris>\bin\platform
+.\setantenv.bat
+ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.mocc
+```
+
+- `-D…` 인자를 생략하면 템플릿, 엑스텐션 이름, 패키지를 대화식으로 묻는다.
+- SAP 문서는 `yocc`로 만든 엑스텐션의 이름이 `occ`로 끝나야 하고 `commercewebservices`에 의존한다고 설명한다(위 예의 `mocc`). [S14][s14]
+
+### 9.2 앞으로 더 알아봐야 할 것
+
+아직 기본 틀을 만드는 방법까지만 확인했다. 아래 항목은 **추가 조사가 필요하다.**
+
+1. `yocc`로 생성된 엑스텐션의 폴더·파일 구성과 각 파일의 역할
+2. 생성한 엑스텐션의 `localextensions.xml` 등록과 빌드·기동 확인 방법
+3. 새 API(엔드포인트) 추가 방법: Controller, WsDTO, DTO 매핑, Facade 호출
+4. 생성된 API의 URL 경로와 기존 OCC(`commercewebservices`) Web 컨텍스트와의 통합 방식 [S08][s08]
+5. 인증·권한(JDK 21의 새 OAuth 구현)과 CORS 설정 [S06][s06]
+6. Swagger 등 API 문서 노출과 테스트 방법
+7. Composable Storefront(Angular)에서 커스텀 API를 호출하는 방법
+8. 현행 Accelerator 기능 중 커스텀 OCC로 만들어야 할 기능의 선별
+
+## 10. SAP 공식 근거 URL과 적용 범위
 
 모든 출처는 SAP Help Portal이다. 공식 문서로 근거를 확보한 항목에 대해 Q&A·블로그를 필수로 추가하지는 않았다. 개별 문서의 버전·적용 범위를 아래에 구분한다. 문서에 표시되는 라이브러리·패치 버전은 이후 갱신될 수 있으므로 실제 적용할 업데이트 릴리스와 대조한다.
 
