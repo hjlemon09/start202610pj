@@ -174,19 +174,20 @@ Adapter,,,1,,,1,0,0
 
 ### `name-ra-route-files.csv` (전체 표)
 
-`name-ra-route-groups.csv`의 맨 앞에 `file_name`, 맨 뒤에 `file_path` 열을 붙이고, 각 rt 집계 행 앞에 그 그룹의 **파일 행**(파일 경로순)을 넣은 표입니다. 분석 데이터 전체와 name·ra·rt 그룹 통계가 한 표에 모두 나옵니다.
+`name-ra-route-groups.csv`의 맨 앞에 `file_name`, 맨 뒤에 `file_path`, `generated_source`, `original_extension` 열을 붙이고, 각 rt 집계 행 앞에 그 그룹의 **파일 행**(파일 경로순)을 넣은 표입니다. 분석 데이터 전체와 name·ra·rt 그룹 통계가 한 표에 모두 나옵니다.
 
 ```text
-file_name,group_name,group_ra,group_rt,count_name,count_ra,count_rt,agg_flg_name,agg_flg_ra,agg_flg_rt,file_path
-MyPage2Controller.java,Controller,C:/…/AbstractController.java,sd…AbastractController < ab…AbstractPageController,,,,0,0,0,C:/…/MyPage2Controller.java
-MyPageController.java,Controller,C:/…/AbstractController.java,sd…AbastractController < ab…AbstractPageController,,,,0,0,0,C:/…/MyPageController.java
-,Controller,C:/…/AbstractController.java,sd…AbastractController < ab…AbstractPageController,,,2,0,0,1,
+file_name,group_name,group_ra,group_rt,count_name,count_ra,count_rt,agg_flg_name,agg_flg_ra,agg_flg_rt,file_path,generated_source,original_extension
+MyPage2Controller.java,Controller,C:/…/AbstractController.java,sd…AbastractController < ab…AbstractPageController,,,,0,0,0,C:/…/MyPage2Controller.java,FALSE,
+MyPageController.java,Controller,C:/…/AbstractController.java,sd…AbastractController < ab…AbstractPageController,,,,0,0,0,C:/…/MyPageController.java,FALSE,
+,Controller,C:/…/AbstractController.java,sd…AbastractController < ab…AbstractPageController,,,2,0,0,1,,,
 …
-,Controller,,,4,,,1,0,0,
+,Controller,,,4,,,1,0,0,,,
 ```
 
 - 파일 행: `file_name`(예: `MyPageController.java`), `count_*`는 모두 빈 값, `agg_flg_*`는 모두 `0`, `file_path`는 전체 경로.
-- 집계 행: `file_name`, `file_path`가 빈 값이고 나머지는 `name-ra-route-groups.csv`와 같음.
+- `generated_source`, `original_extension`: 파일 행에만 값이 있음. 빌드 때 다른 extension에서 복사된 파일(`web/addonsrc/<ext>/`, `web/commonwebsrc/<ext>/` 아래)이면 `TRUE`와 `<ext>`, 아니면 `FALSE`와 빈 값. `java-ancestors.csv`의 같은 이름 열을 옮기고, 그 열이 없는 예전 결과면 `relative_path`로 계산, 그것도 없으면 빈 값.
+- 집계 행: `file_name`, `file_path`, `generated_source`, `original_extension`이 빈 값이고 나머지는 `name-ra-route-groups.csv`와 같음.
 - 엑셀에서 `agg_flg_name`·`agg_flg_ra`·`agg_flg_rt`가 모두 `0`인 행으로 거르면 파일 목록, 하나가 `1`인 행으로 거르면 그 단계의 통계가 됩니다.
 
 ## 테스트

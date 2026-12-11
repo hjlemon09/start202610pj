@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +38,7 @@ public final class ResourceInventoryTest {
         put(shop.resolve("README"), "readme");
         put(shop.resolve("Upper.PNG"), "png");
         put(shop.resolve("node_modules/lib/index.js"), "js");
+        put(shop.resolve("web/addonsrc/myaddon/node_modules/lib/index.js"), "js");
         put(shop.resolve("subext/extensioninfo.xml"), "<extensioninfo/>");
         put(shop.resolve("subext/src/Sub.java"), "class Sub {}");
         put(old.resolve("extensioninfo.xml"), "<extensioninfo/>");
@@ -108,6 +110,19 @@ public final class ResourceInventoryTest {
         String skipped = Files.readString(r.reportDir().resolve("skipped-paths.csv"), StandardCharsets.UTF_8);
         check(skipped.contains("\"EXCLUDED_DIR\"") && skipped.contains("node_modules"), "excluded dir recorded");
         check(skipped.contains("\"NESTED_EXTENSION\"") && skipped.contains("subext"), "nested extension recorded");
+        Map<String, String> skippedGen = Csv.read(r.reportDir().resolve("skipped-paths.csv"), "path", "generated_source",
+                "original_extension").stream().collect(Collectors.toMap(
+                        m -> shop.toAbsolutePath().normalize().relativize(Path.of(m.get("path"))).toString().replace('\\', '/'),
+                        m -> m.get("generated_source") + "|" + m.get("original_extension")));
+        check("TRUE|myaddon".equals(skippedGen.get("web/addonsrc/myaddon/node_modules"))
+                && "FALSE|".equals(skippedGen.get("node_modules")) && "FALSE|".equals(skippedGen.get("subext")),
+                "skipped-paths generated_source/original_extension: " + skippedGen);
+        check(Csv.read(r.reportDir().resolve("scan-failures.csv"), "generated_source", "original_extension").isEmpty(),
+                "scan-failures.csv has the generated columns");
+        check(Arrays.equals(ResourceInventory.generatedColumns(shop, shop.resolve("web/commonwebsrc/c/x")),
+                new String[] {"TRUE", "c"}) && Arrays.equals(ResourceInventory.generatedColumns(null, shop),
+                new String[] {"", ""}) && Arrays.equals(ResourceInventory.generatedColumns(core, shop.resolve("a")),
+                new String[] {"", ""}), "generatedColumns by folder");
         String counts = Files.readString(r.reportDir().resolve("file-extension-counts.csv"), StandardCharsets.UTF_8);
         check(counts.contains("\"shop\",\"xml\",\"2\""), "xml count: " + counts);
         check(counts.contains("\"shop\",\"\",\"2\""), "no-extension count");
@@ -123,7 +138,7 @@ public final class ResourceInventoryTest {
         rows = Csv.read(r.reportDir().resolve("resource-files.csv"), "extension");
         Map<String, Long> perExt = rows.stream().collect(Collectors.groupingBy(m -> m.get("extension"), Collectors.counting()));
         check(perExt.get("platform") == 2 && perExt.get("core") == 2, "platform without nested core: " + perExt);
-        check(perExt.get("shop") == 11, "node_modules listed when not excluded: " + perExt);
+        check(perExt.get("shop") == 12, "node_modules listed when not excluded: " + perExt);
 
         // 3) include nested: platform also lists ext/core files.
         r = ResourceInventory.run(new ResourceInventory.Options(reports, null, List.of("platform"), true, Set.of(), out));

@@ -197,10 +197,10 @@ public final class ResourceInventory {
                     int slash = relative.indexOf('/');
                     String topDir = slash < 0 ? "" : relative.substring(0, slash);
                     long size = attrs.size();
-                    String original = originalExtension(relative);
+                    String[] generated = generatedColumns(relative);
                     Csv.row(out, ext.name(), extensionRelativeDir, ext.selectionStatus(), ext.reason(), ext.selectedBy(),
                             ext.coreModule(), ext.webModule(), ext.platformExtension(), child.toAbsolutePath().normalize(), relative, fileName, fileExtension, topDir,
-                            size, original == null ? "FALSE" : "TRUE", original == null ? "" : original);
+                            size, generated[0], generated[1]);
                     long[] c = counts.computeIfAbsent(fileExtension, k -> new long[2]);
                     c[0]++;
                     c[1] += size;
@@ -228,6 +228,23 @@ public final class ResourceInventory {
             return slash < 0 ? "" : rest.substring(0, slash);
         }
         return null;
+    }
+
+    /** {generated_source, original_extension} of a path relative to its extension folder ('/' separated). */
+    static String[] generatedColumns(String relativePath) {
+        String original = originalExtension(relativePath);
+        return original == null ? new String[] {"FALSE", ""} : new String[] {"TRUE", original};
+    }
+
+    /**
+     * {generated_source, original_extension} of a path inside an extension folder; both empty when the folder is unknown
+     * or the path is not inside it.
+     */
+    static String[] generatedColumns(Path extensionDir, Path path) {
+        if (extensionDir == null || path == null) return new String[] {"", ""};
+        Path dir = extensionDir.toAbsolutePath().normalize(), p = path.toAbsolutePath().normalize();
+        if (!p.startsWith(dir)) return new String[] {"", ""};
+        return generatedColumns(dir.relativize(p).toString().replace('\\', '/'));
     }
 
     /**

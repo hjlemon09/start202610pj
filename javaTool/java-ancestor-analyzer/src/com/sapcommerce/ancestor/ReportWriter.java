@@ -94,6 +94,11 @@ public final class ReportWriter {
         }
     }
 
+    /** {generated_source, original_extension} of a type's .java in an extension; both empty for jar and other types. */
+    static String[] generated(Location l) {
+        return l.extension().isEmpty() ? new String[] {"", ""} : AncestorAnalyzer.generatedColumns(l.relativePath());
+    }
+
     private static String join(List<TypeResolver.Ref> refs, JarClassIndex jars, java.util.function.Function<Location, String> part) {
         return refs.stream().map(x -> part.apply(Location.of(x, jars))).collect(Collectors.joining(";"));
     }
@@ -105,13 +110,16 @@ public final class ReportWriter {
                     "type_name", "fqn", "kind", "direct_parent", "direct_parent_status", "direct_parent_file_path",
                     "direct_parent_selected_by", "direct_interfaces", "root_ancestor", "root_ancestor_status", "root_ancestor_kind", "root_ancestor_extension",
                     "root_ancestor_jar", "root_ancestor_relative_path", "root_ancestor_file_path", "depth", "chain",
-                    "unresolved_candidates");
+                    "unresolved_candidates", "generated_source", "original_extension");
             for (AncestorAnalyzer.FileResult f : r.files()) {
                 AncestorAnalyzer.JavaFile jf = f.file();
+                String[] generated = AncestorAnalyzer.generatedColumns(jf.relativePath());
                 if (!"OK".equals(f.status())) {
                     List<Object> row = new ArrayList<>(List.of(jf.extension(), jf.extensionRelativeDir(), jf.relativePath(),
                             jf.filePath(), f.status(), f.detail(), f.packageName()));
                     while (row.size() < 25) row.add("");
+                    row.add(generated[0]);
+                    row.add(generated[1]);
                     Csv.row(out, row);
                     continue;
                 }
@@ -125,7 +133,7 @@ public final class ReportWriter {
                         join(f.parents(), jars, Location::filePath), selectedBy(f.parents()), names(f.interfaces()), names(roots), rootStatus(f),
                         join(roots, jars, Location::kind), join(roots, jars, Location::extension), join(roots, jars, Location::jar),
                         join(roots, jars, Location::relativePath), join(roots, jars, Location::filePath), f.ancestry().depth(),
-                        String.join(" > ", f.ancestry().chain()), String.join(";", candidates));
+                        String.join(" > ", f.ancestry().chain()), String.join(";", candidates), generated[0], generated[1]);
             }
         }
     }
@@ -153,9 +161,11 @@ public final class ReportWriter {
         try (BufferedWriter out = Csv.writer(file)) {
             Csv.row(out, "root_ancestor", "root_ancestor_status", "root_ancestor_kind", "root_ancestor_extension",
                     "root_ancestor_jar", "root_ancestor_relative_path", "root_ancestor_file_path", "descendant_files",
-                    "descendant_extension_count", "descendant_extensions", "max_depth", "examples");
+                    "descendant_extension_count", "descendant_extensions", "max_depth", "examples",
+                    "root_ancestor_generated_source", "root_ancestor_original_extension");
             for (Agg a : sorted) {
                 Location l = Location.of(a.root(), r.jars());
+                String[] g = generated(l);
                 Set<String> exts = new TreeSet<>(), names = new TreeSet<>();
                 for (AncestorAnalyzer.FileResult f : a.files()) {
                     exts.add(f.file().extension());
@@ -164,7 +174,7 @@ public final class ReportWriter {
                 Csv.row(out, a.root().name(), a.root().status(), l.kind(), l.extension(), l.jar(), l.relativePath(),
                         l.filePath(), a.files().size(), exts.size(), String.join(";", exts),
                         a.files().stream().mapToInt(f -> f.ancestry().depth()).max().orElse(0),
-                        names.stream().limit(MAX_EXAMPLES).collect(Collectors.joining(";")));
+                        names.stream().limit(MAX_EXAMPLES).collect(Collectors.joining(";")), g[0], g[1]);
             }
         }
     }
@@ -181,7 +191,8 @@ public final class ReportWriter {
             Csv.row(out, "extension", "extension_relative_dir", "extension_type_files", "extension_files_with_parent",
                     "extension_self_files", "root_ancestor", "root_ancestor_status", "root_ancestor_kind",
                     "root_ancestor_extension", "root_ancestor_jar", "root_ancestor_relative_path", "root_ancestor_file_path",
-                    "root_in_same_extension", "descendant_files", "share_percent", "max_depth", "examples");
+                    "root_in_same_extension", "descendant_files", "share_percent", "max_depth", "examples",
+                    "root_ancestor_generated_source", "root_ancestor_original_extension");
             for (Map.Entry<String, List<AncestorAnalyzer.FileResult>> e : byExtension.entrySet()) {
                 List<AncestorAnalyzer.FileResult> files = e.getValue();
                 Map<String, Agg> byRoot = new LinkedHashMap<>();
@@ -199,12 +210,13 @@ public final class ReportWriter {
                     Location l = Location.of(a.root(), r.jars());
                     Set<String> names = new TreeSet<>();
                     for (AncestorAnalyzer.FileResult f : a.files()) names.add(f.type().name());
+                    String[] g = generated(l);
                     Csv.row(out, e.getKey(), relDir, files.size(), withParent, files.size() - withParent, a.root().name(),
                             a.root().status(), l.kind(), l.extension(), l.jar(), l.relativePath(), l.filePath(),
                             l.extension().equals(e.getKey()), a.files().size(),
                             String.format(java.util.Locale.ROOT, "%.1f", 100.0 * a.files().size() / withParent),
                             a.files().stream().mapToInt(f -> f.ancestry().depth()).max().orElse(0),
-                            names.stream().limit(MAX_EXAMPLES).collect(Collectors.joining(";")));
+                            names.stream().limit(MAX_EXAMPLES).collect(Collectors.joining(";")), g[0], g[1]);
                 }
             }
         }
@@ -313,12 +325,14 @@ public final class ReportWriter {
 
     private static void duplicates(Path file, AncestorAnalyzer.Result r) throws IOException {
         try (BufferedWriter out = Csv.writer(file)) {
-            Csv.row(out, "fqn", "report_order", "extension", "relative_path", "file_path");
+            Csv.row(out, "fqn", "report_order", "extension", "relative_path", "file_path", "generated_source",
+                    "original_extension");
             for (Map.Entry<String, List<JavaSourceParser.TypeDecl>> e : r.duplicates().entrySet()) {
                 int order = 0;
                 for (JavaSourceParser.TypeDecl d : e.getValue()) {
                     AncestorAnalyzer.JavaFile f = (AncestorAnalyzer.JavaFile) d.owner;
-                    Csv.row(out, e.getKey(), ++order, f.extension(), f.relativePath(), f.filePath());
+                    String[] g = AncestorAnalyzer.generatedColumns(f.relativePath());
+                    Csv.row(out, e.getKey(), ++order, f.extension(), f.relativePath(), f.filePath(), g[0], g[1]);
                 }
             }
         }

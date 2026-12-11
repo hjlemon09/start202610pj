@@ -48,6 +48,22 @@ public final class AncestorAnalyzer {
         }
     }
 
+    /**
+     * {generated_source, original_extension} of a path relative to its extension folder, by the rule of
+     * resource-files.csv: under "web/addonsrc/&lt;ext&gt;/" or "web/commonwebsrc/&lt;ext&gt;/" (copied in by the build from
+     * another extension) gives {"TRUE", "&lt;ext&gt;"}; a file directly in those folders {"TRUE", ""}; else {"FALSE", ""}.
+     */
+    public static String[] generatedColumns(String relativePath) {
+        String rel = relativePath == null ? "" : relativePath.replace('\\', '/');
+        for (String prefix : new String[] {"web/addonsrc/", "web/commonwebsrc/"}) {
+            if (!rel.startsWith(prefix)) continue;
+            String rest = rel.substring(prefix.length());
+            int slash = rest.indexOf('/');
+            return new String[] {"TRUE", slash < 0 ? "" : rest.substring(0, slash)};
+        }
+        return new String[] {"FALSE", ""};
+    }
+
     /** One .java row of resource-files.csv. */
     public record JavaFile(String extension, String extensionRelativeDir, String relativePath, String filePath) {
         String baseName() {

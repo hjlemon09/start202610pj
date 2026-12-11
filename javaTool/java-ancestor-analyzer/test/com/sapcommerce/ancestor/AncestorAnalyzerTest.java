@@ -419,7 +419,29 @@ public final class AncestorAnalyzerTest {
         check(roots.size() == 2 && roots.stream().allMatch(m -> m.get("descendant_files").equals("3"))
                 && roots.stream().map(m -> m.get("root_ancestor_extension")).sorted().toList().equals(List.of("mstorefront", "paidaddon")),
                 "BaseValidator roots per file: " + roots);
-        String tree = Files.readString(r.reportDir().resolve("ancestor_tree.txt"), StandardCharsets.UTF_8);
+        // generated_source / original_extension: copies under web/addonsrc/<addon>/ are TRUE with the addon's name.
+        check(rows.get("mstorefront|web/addonsrc/mb2baddon/" + MPAID_REL).get("generated_source").equals("TRUE")
+                && rows.get("mstorefront|web/addonsrc/mb2baddon/" + MPAID_REL).get("original_extension").equals("mb2baddon")
+                && rows.get("paidaddon|acceleratoraddon/web/src/" + PAID_REL).get("generated_source").equals("FALSE")
+                && rows.get("paidaddon|acceleratoraddon/web/src/" + PAID_REL).get("original_extension").isEmpty(),
+                "java-ancestors.csv generated columns");
+        Map<String, String> rootGen = roots.stream().collect(Collectors.toMap(m -> m.get("root_ancestor_extension"),
+                m -> m.get("root_ancestor_generated_source") + "|" + m.get("root_ancestor_original_extension")));
+        check(rootGen.equals(Map.of("mstorefront", "TRUE|paidaddon", "paidaddon", "FALSE|")), "root-ancestors.csv generated: " + rootGen);
+        check(Csv.read(r.reportDir().resolve("extension-root-ancestors.csv"), "root_ancestor_generated_source").stream()
+                .allMatch(m -> (m.get("root_ancestor_extension").equals("mstorefront") ? "TRUE|paidaddon" : "FALSE|")
+                        .equals(m.get("root_ancestor_generated_source") + "|" + m.get("root_ancestor_original_extension"))),
+                "extension-root-ancestors.csv generated columns");
+        List<Map<String, String>> dups = Csv.read(r.reportDir().resolve("duplicate-types.csv"), "generated_source", "original_extension");
+        check(!dups.isEmpty() && dups.stream().allMatch(m -> m.get("relative_path").startsWith("web/addonsrc/")
+                ? m.get("generated_source").equals("TRUE") && !m.get("original_extension").isEmpty()
+                : m.get("generated_source").equals("FALSE") && m.get("original_extension").isEmpty()),
+                "duplicate-types.csv generated columns: " + dups);
+        check(String.join("|", AncestorAnalyzer.generatedColumns("web/commonwebsrc/acceleratorstorefrontcommons/a/B.java"))
+                .equals("TRUE|acceleratorstorefrontcommons") && String.join("|", AncestorAnalyzer.generatedColumns("web/addonsrc/x.txt"))
+                .equals("TRUE|") && String.join("|", AncestorAnalyzer.generatedColumns("web/addonsrcx/a/B.java")).equals("FALSE|"),
+                "generatedColumns rule");
+        String tree =Files.readString(r.reportDir().resolve("ancestor_tree.txt"), StandardCharsets.UTF_8);
         check(tree.contains("* " + PAID + "  [SOURCE | class | mstorefront]  " + storefrontPaid + "\r\n")
                 && tree.contains("* " + PAID + "  [SOURCE | class | paidaddon]  " + addonPaid + "\r\n"),
                 "both PaidMembershipAccountValidator files in the tree:\n" + tree);

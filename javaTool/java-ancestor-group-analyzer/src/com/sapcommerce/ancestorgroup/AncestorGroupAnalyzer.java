@@ -37,8 +37,15 @@ public final class AncestorGroupAnalyzer {
     public record Options(Path ancestorReport, String extension, List<String> compoundWords, Path outRoot) {
     }
 
-    /** One java-ancestors.csv row of the target extension. */
-    public record Row(String filePath, String fileName, String name, String rootAncestor, String route) {
+    /**
+     * One java-ancestors.csv row of the target extension. {@code generatedSource}, {@code originalExtension}: the
+     * generated_source and original_extension of the file (see {@link #generatedColumns}).
+     */
+    public record Row(String filePath, String fileName, String name, String rootAncestor, String route,
+                      String generatedSource, String originalExtension) {
+        public Row(String filePath, String fileName, String name, String rootAncestor, String route) {
+            this(filePath, fileName, name, rootAncestor, route, "", "");
+        }
     }
 
     /** One group: its key, its rows (sorted by file path) and its sub-groups (empty at the last level). */
@@ -75,9 +82,10 @@ public final class AncestorGroupAnalyzer {
             String filePath = v.get("file_path");
             String className = className(filePath);
             String status = v.get("status");
+            String[] generated = generatedColumns(v);
             rows.add(new Row(filePath, fileName(filePath), CamelCase.lastWord(className, o.compoundWords()),
                     rootAncestor(v.getOrDefault("root_ancestor_file_path", ""), v.get("root_ancestor"), status),
-                    route(v.get("chain"), status)));
+                    route(v.get("chain"), status), generated[0], generated[1]));
         }, "extension", "file_path", "chain", "root_ancestor");
         if (rows.isEmpty())
             throw new IllegalStateException("Extension '" + extension + "' has no rows in " + csv);
@@ -92,6 +100,27 @@ public final class AncestorGroupAnalyzer {
         Result r = new Result(csv, extension, inputRows[0], rows, nameGroups, dir);
         write(r);
         return r;
+    }
+
+    /**
+     * {generated_source, original_extension} of a java-ancestors.csv row: its own columns when it has them (newer
+     * java-ancestor-analyzer), else computed from {@code relative_path} by the same rule (under
+     * "web/addonsrc/&lt;ext&gt;/" or "web/commonwebsrc/&lt;ext&gt;/" -&gt; {"TRUE", "&lt;ext&gt;"}, else {"FALSE", ""}),
+     * else both empty.
+     */
+    static String[] generatedColumns(Map<String, String> v) {
+        String generated = v.get("generated_source");
+        if (generated != null) return new String[] {generated, v.getOrDefault("original_extension", "")};
+        String rel = v.get("relative_path");
+        if (rel == null) return new String[] {"", ""};
+        rel = rel.replace('\\', '/');
+        for (String prefix : new String[] {"web/addonsrc/", "web/commonwebsrc/"}) {
+            if (!rel.startsWith(prefix)) continue;
+            String rest = rel.substring(prefix.length());
+            int slash = rest.indexOf('/');
+            return new String[] {"TRUE", slash < 0 ? "" : rest.substring(0, slash)};
+        }
+        return new String[] {"FALSE", ""};
     }
 
     /** {@code C:\...\AaaBbbController.java -> AaaBbbController.java}. */
@@ -239,7 +268,7 @@ public final class AncestorGroupAnalyzer {
         // 5. 4-2 with every file
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("name-ra-route-files.csv"))) {
             Csv.row(out, "file_name", "group_name", "group_ra", "group_rt", "count_name", "count_ra", "count_rt",
-                    "agg_flg_name", "agg_flg_ra", "agg_flg_rt", "file_path");
+                    "agg_flg_name", "agg_flg_ra", "agg_flg_rt", "file_path", "generated_source", "original_extension");
             tree(out, r, true);
         }
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("summary.csv"))) {
@@ -261,19 +290,21 @@ public final class AncestorGroupAnalyzer {
                 for (Group rt : ra.children()) {
                     if (files)
                         for (Row row : rt.rows())
-                            line(out, files, row.fileName(), n.key(), ra.key(), rt.key(), "", "", "", 0, 0, 0, row.filePath());
-                    line(out, files, "", n.key(), ra.key(), rt.key(), "", "", rt.count(), 0, 0, 1, "");
+                            line(out, files, row.fileName(), n.key(), ra.key(), rt.key(), "", "", "", 0, 0, 0, row.filePath(),
+                                    row.generatedSource(), row.originalExtension());
+                    line(out, files, "", n.key(), ra.key(), rt.key(), "", "", rt.count(), 0, 0, 1, "", "", "");
                 }
-                line(out, files, "", n.key(), ra.key(), "", "", ra.count(), "", 0, 1, 0, "");
+                line(out, files, "", n.key(), ra.key(), "", "", ra.count(), "", 0, 1, 0, "", "", "");
             }
-            line(out, files, "", n.key(), "", "", n.count(), "", "", 1, 0, 0, "");
+            line(out, files, "", n.key(), "", "", n.count(), "", "", 1, 0, 0, "", "", "");
         }
     }
 
     private static void line(BufferedWriter out, boolean files, String fileName, String name, String ra, String rt,
                              Object countName, Object countRa, Object countRt, int flgName, int flgRa, int flgRt,
-                             String filePath) throws IOException {
-        if (files) Csv.row(out, fileName, name, ra, rt, countName, countRa, countRt, flgName, flgRa, flgRt, filePath);
+                             String filePath, String generatedSource, String originalExtension) throws IOException {
+        if (files) Csv.row(out, fileName, name, ra, rt, countName, countRa, countRt, flgName, flgRa, flgRt, filePath,
+                generatedSource, originalExtension);
         else Csv.row(out, name, ra, rt, countName, countRa, countRt, flgName, flgRa, flgRt);
     }
 }

@@ -124,20 +124,39 @@ public final class AncestorGroupAnalyzerTest {
 
         List<String> files = read(res, "name-ra-route-files.csv");
         eq(files.get(0), q("file_name", "group_name", "group_ra", "group_rt", "count_name", "count_ra", "count_rt",
-                "agg_flg_name", "agg_flg_ra", "agg_flg_rt", "file_path"));
-        eq(files.get(1), q("HomeController.java", "Controller", abs, "y.AbstractController", "", "", "", "0", "0", "0", "C:/h/HomeController.java"));
-        eq(files.get(2), q("", "Controller", abs, "y.AbstractController", "", "", "1", "0", "0", "1", ""));
-        eq(files.get(3), q("MyPage2Controller.java", "Controller", abs, rtR, "", "", "", "0", "0", "0", "C:/h/MyPage2Controller.java"));
-        eq(files.get(4), q("MyPageController.java", "Controller", abs, rtR, "", "", "", "0", "0", "0", "C:/h/MyPageController.java"));
-        eq(files.get(5), q("", "Controller", abs, rtR, "", "", "2", "0", "0", "1", ""));
-        eq(files.get(6), q("ListController.java", "Controller", abs, rtW, "", "", "", "0", "0", "0", "C:/h/ListController.java"));
-        eq(files.get(7), q("", "Controller", abs, rtW, "", "", "1", "0", "0", "1", ""));
-        eq(files.get(8), q("LoginController.java", "Controller", abs, "y.AbstractController < z.BaseController", "", "", "", "0", "0", "0", "C:/h/LoginController.java"));
-        eq(files.get(9), q("", "Controller", abs, "y.AbstractController < z.BaseController", "", "", "1", "0", "0", "1", ""));
-        eq(files.get(10), q("", "Controller", abs, "", "", "5", "", "0", "1", "0", ""));
+                "agg_flg_name", "agg_flg_ra", "agg_flg_rt", "file_path", "generated_source", "original_extension"));
+        eq(files.get(1), q("HomeController.java", "Controller", abs, "y.AbstractController", "", "", "", "0", "0", "0", "C:/h/HomeController.java", "", ""));
+        eq(files.get(2), q("", "Controller", abs, "y.AbstractController", "", "", "1", "0", "0", "1", "", "", ""));
+        eq(files.get(3), q("MyPage2Controller.java", "Controller", abs, rtR, "", "", "", "0", "0", "0", "C:/h/MyPage2Controller.java", "", ""));
+        eq(files.get(4), q("MyPageController.java", "Controller", abs, rtR, "", "", "", "0", "0", "0", "C:/h/MyPageController.java", "", ""));
+        eq(files.get(5), q("", "Controller", abs, rtR, "", "", "2", "0", "0", "1", "", "", ""));
+        eq(files.get(6), q("ListController.java", "Controller", abs, rtW, "", "", "", "0", "0", "0", "C:/h/ListController.java", "", ""));
+        eq(files.get(7), q("", "Controller", abs, rtW, "", "", "1", "0", "0", "1", "", "", ""));
+        eq(files.get(8), q("LoginController.java", "Controller", abs, "y.AbstractController < z.BaseController", "", "", "", "0", "0", "0", "C:/h/LoginController.java", "", ""));
+        eq(files.get(9), q("", "Controller", abs, "y.AbstractController < z.BaseController", "", "", "1", "0", "0", "1", "", "", ""));
+        eq(files.get(10), q("", "Controller", abs, "", "", "5", "", "0", "1", "0", "", "", ""));
         // 8 files + 7 route + 4 root-ancestor + 3 name aggregates
         eq(files.size(), 1 + 8 + 7 + 4 + 3);
-        eq(files.get(files.size() - 1), q("", "info", "", "", "1", "", "", "1", "0", "0", ""));
+        eq(files.get(files.size() - 1), q("", "info", "", "", "1", "", "", "1", "0", "0", "", "", ""));
+
+        // generated_source / original_extension: taken from java-ancestors.csv, else computed from relative_path.
+        Path genDir = tmp.resolve("gen/20260303_000000_gen");
+        Files.createDirectories(genDir);
+        Files.writeString(genDir.resolve("java-ancestors.csv"), "﻿" + line("extension", "file_path", "relative_path", "status", "chain", "root_ancestor",
+                "root_ancestor_file_path", "generated_source", "original_extension")
+                + line("sf", "C:/h/AController.java", "web/addonsrc/myaddon/AController.java", "OK", "a.AController", "a.AController", "C:/h/AController.java", "TRUE", "myaddon")
+                + line("sf", "C:/h/BController.java", "src/BController.java", "OK", "b.BController", "b.BController", "C:/h/BController.java", "FALSE", ""),
+                StandardCharsets.UTF_8);
+        List<String> gen = read(AncestorGroupAnalyzer.run(new AncestorGroupAnalyzer.Options(genDir, "sf", List.of(), tmp.resolve("out"))),
+                "name-ra-route-files.csv");
+        eq(gen.get(1), q("AController.java", "Controller", "C:/h/AController.java", "a.AController", "", "", "", "0", "0", "0",
+                "C:/h/AController.java", "TRUE", "myaddon"));
+        eq(gen.get(2), q("", "Controller", "C:/h/AController.java", "a.AController", "", "", "1", "0", "0", "1", "", "", ""));
+        eq(gen.get(4), q("BController.java", "Controller", "C:/h/BController.java", "b.BController", "", "", "", "0", "0", "0",
+                "C:/h/BController.java", "FALSE", ""));
+        eq(String.join("|", AncestorGroupAnalyzer.generatedColumns(java.util.Map.of("relative_path", "web/commonwebsrc/acc/x/Y.java"))), "TRUE|acc");
+        eq(String.join("|", AncestorGroupAnalyzer.generatedColumns(java.util.Map.of("relative_path", "src/x/Y.java"))), "FALSE|");
+        eq(String.join("|", AncestorGroupAnalyzer.generatedColumns(java.util.Map.of())), "|");
 
         expectFail(() -> AncestorGroupAnalyzer.run(
                 new AncestorGroupAnalyzer.Options(reports, "", List.of(), tmp.resolve("out"))), "empty extension");

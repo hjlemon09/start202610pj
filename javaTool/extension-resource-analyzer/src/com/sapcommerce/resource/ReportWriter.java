@@ -82,17 +82,32 @@ public final class ReportWriter {
         }
     }
 
+    /** Scanned extension folders by extension name. */
+    private static Map<String, Path> extensionDirs(ResourceInventory.Result result) {
+        Map<String, Path> dirs = new TreeMap<>();
+        for (ResourceInventory.Target t : result.targets()) if (t.dir() != null) dirs.putIfAbsent(t.name(), t.dir());
+        return dirs;
+    }
+
     private static void skipped(Path file, ResourceInventory.Result result) throws IOException {
+        Map<String, Path> dirs = extensionDirs(result);
         try (BufferedWriter out = Csv.writer(file)) {
-            Csv.row(out, "extension", "path", "kind", "detail");
-            for (ResourceInventory.Skipped s : result.skipped()) Csv.row(out, s.extension(), s.path(), s.kind(), s.detail());
+            Csv.row(out, "extension", "path", "kind", "detail", "generated_source", "original_extension");
+            for (ResourceInventory.Skipped s : result.skipped()) {
+                String[] g = ResourceInventory.generatedColumns(dirs.get(s.extension()), s.path());
+                Csv.row(out, s.extension(), s.path(), s.kind(), s.detail(), g[0], g[1]);
+            }
         }
     }
 
     private static void failures(Path file, ResourceInventory.Result result) throws IOException {
+        Map<String, Path> dirs = extensionDirs(result);
         try (BufferedWriter out = Csv.writer(file)) {
-            Csv.row(out, "extension", "path", "message");
-            for (ResourceInventory.Failure f : result.failures()) Csv.row(out, f.extension(), f.path(), f.message());
+            Csv.row(out, "extension", "path", "message", "generated_source", "original_extension");
+            for (ResourceInventory.Failure f : result.failures()) {
+                String[] g = ResourceInventory.generatedColumns(dirs.get(f.extension()), f.path());
+                Csv.row(out, f.extension(), f.path(), f.message(), g[0], g[1]);
+            }
         }
     }
 

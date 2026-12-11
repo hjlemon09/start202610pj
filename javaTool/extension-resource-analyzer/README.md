@@ -104,8 +104,8 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 | `target-extensions.csv` | 대상마다 `status`(`SCANNED`, `NOT_ACTIVE`, `UNKNOWN_EXTENSION`, `NOT_ACTIVE_OR_UNKNOWN`, `FOLDER_NOT_FOUND`), 폴더, 파일 수, 바이트 수, 건너뛴 경로 수, 실패 수 |
 | `file-extension-counts.csv` | extension × 파일 확장자별 파일 수와 바이트 수 |
 | `file-extension-totals.csv` | 파일 확장자별 합계(파일 수, 그 확장자가 나온 extension 수, 바이트 수) |
-| `skipped-paths.csv` | 일람하지 않은 경로와 이유(`NESTED_EXTENSION`, `EXCLUDED_DIR`, `LINK`, `OTHER`) |
-| `scan-failures.csv` | 목록이나 속성을 읽지 못한 경로와 메시지 |
+| `skipped-paths.csv` | 일람하지 않은 경로와 이유(`NESTED_EXTENSION`, `EXCLUDED_DIR`, `LINK`, `OTHER`), `generated_source`(그 경로가 extension 폴더 기준 `web/addonsrc/` 또는 `web/commonwebsrc/` 아래면 `TRUE`, 아니면 `FALSE`), `original_extension`(`TRUE`일 때 그 바로 아래 폴더 이름 = 복사 원본 extension. 아니면 빈 값). `resource-files.csv`와 같은 규칙 |
+| `scan-failures.csv` | 목록이나 속성을 읽지 못한 경로와 메시지, `generated_source`, `original_extension`(`skipped-paths.csv`와 같음) |
 | `summary.csv` | 사용한 `extensions.csv`, `hybris_home`, `target_mode`(`SPECIFIED`/`ALL_ACTIVE`/`ALL_EXTENSIONS`), `only_active_extensions`, 대상 수, 파일 수, `scan_complete`, 설정값 등 |
 
 `NOT_ACTIVE_OR_UNKNOWN`은 `extension-activation.csv`가 없어 둘을 구분할 수 없을 때 씁니다.
