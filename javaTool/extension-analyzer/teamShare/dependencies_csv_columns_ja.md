@@ -1,18 +1,21 @@
-# extension-analyzer `dependencies.csv` 項目説明
+# `dependencies.csv` 項目説明
 
-extension-analyzer の結果ファイル `dependencies.csv` に出力される各項目の説明です。
+`dependencies.csv` の各項目の説明です。
+
+## 作成の経緯
+
+SAP Commerce の設置フォルダ(`HYBRIS_HOME`)配下にあるすべての `extensioninfo.xml` を読み取り、そこに書かれた `<requires-extension>` を集めて作成しました。あわせて `localextensions.xml` の規則に照らし、依存を宣言している extension が有効化(選択)されるかどうかを判定して付記しています。いずれもファイルの記述から静的に推定したもので、稼働中のサーバーやビルド結果は確認していません。
 
 ## このファイルについて
 
 - 内容: 各 extension の `extensioninfo.xml` に書かれた `<requires-extension name="…"/>`(直接の依存宣言)を、「依存する側 → 依存される側」の組として一覧にしたものです。
-- 出力先: `reports/yyyyMMdd_HHmmss_<一意な値>/dependencies.csv`(実行ごとにフォルダを作成)
 - 行の単位: **`requires-extension` 1 件につき 1 行**(依存関係の矢印 1 本 = 1 行)。
 - 対象範囲: `HYBRIS_HOME` 配下で見つかった**すべての extension 定義**が対象です。有効化(選択)されているかどうかは問いません。選択状態は `source_selection_status` 列で区別します。
   - 同じ名前の extension 定義が複数ある場合は、採用された 1 つの定義だけを対象にします。
 - 並び順: `source_extension` の名前順、同じ `source_extension` の中では `dependency_extension` の名前順です(宣言順ではありません)。
   - 同じ依存先が 1 つの `extensioninfo.xml` 内で重複して宣言されていても 1 行にまとめます。
 - 形式: UTF-8(BOM 付き)、改行 CRLF、すべての値をダブルクォートで囲みます。
-- 判定方法: `extensioninfo.xml` と `localextensions.xml` の記述から**静的に推定**したものです。稼働中のサーバーやビルド結果は確認していません。また、ここでの「依存」は XML 上の宣言だけで、Java のメソッド呼び出しや Spring Bean の参照などは含みません。
+- ここでの「依存」は XML 上の宣言だけで、Java のメソッド呼び出しや Spring Bean の参照などは含みません。
 - **間接的な依存は出力しません。** A → B → C の場合、`A → B` と `B → C` の 2 行が出力され、`A → C` の行はありません。
 
 ## 列一覧
