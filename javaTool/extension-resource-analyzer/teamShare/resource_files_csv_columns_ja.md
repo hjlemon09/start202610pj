@@ -1,19 +1,21 @@
-# extension-resource-analyzer `resource-files.csv` 項目説明
+# `resource-files.csv` 項目説明
 
-extension-resource-analyzer の結果ファイル `resource-files.csv` に出力される各項目の説明です。
+`resource-files.csv` の各項目の説明です。
+
+## 作成の経緯
+
+SAP Commerce の設置フォルダ(`HYBRIS_HOME`)配下の extension について、`localextensions.xml` と各 `extensioninfo.xml` から有効化(選択)状況を静的に推定し、その結果をもとに対象 extension のフォルダ内にあるファイルを全件たどって一覧にしました。SAP Commerce のフォルダは読み取っただけで、変更していません。稼働中のサーバーやビルド結果は確認していません。
 
 ## このファイルについて
 
-- 出力先: `reports/yyyyMMdd_HHmmss_<一意な値>/resource-files.csv`(実行ごとにフォルダを作成)
 - 行の単位: 調査対象 extension のフォルダ配下にある**通常ファイル 1 つにつき 1 行**(リソース全数調査の本体の結果)。
-  - `extensioninfo.xml`、隠しファイル、ビルド成果物(`classes` など)も含みます。除外したいフォルダは `Execute.java` の EDIT HERE の `EXCLUDED_DIRS` で指定します。
+  - `extensioninfo.xml`、隠しファイル、ビルド成果物(`classes` など)も含みます。ただし、作成時に除外対象として指定した名前のフォルダ(例: `node_modules`)の中は含みません。
   - フォルダ自体は行になりません。
 - 調査対象:
-  - 既定(`ONLY_ACTIVE_EXTENSIONS = true`)では、事前に解析した extension の有効化状況をもとに、**有効化された extension だけ**です。
-  - `ONLY_ACTIVE_EXTENSIONS = false` の場合は、有効かどうかに関係なく、インストール環境で見つかったすべての extension です。
+  - 通常は**有効化された extension だけ**です。
+  - 有効かどうかに関係なく、インストール環境で見つかったすべての extension を対象に作成することもあります。その場合は `selection_status` に `NOT_SELECTED` や `UNKNOWN` の行が含まれます。
 - 並び順: 対象 extension の順に出力します。各 extension 内では、フォルダごとに「ファイル → サブフォルダ」の順にたどり、ファイルとサブフォルダはそれぞれ名前順です。
 - 形式: UTF-8(BOM 付き)、改行 CRLF、すべての値をダブルクォートで囲みます。
-- SAP Commerce のフォルダは読み取るだけで、変更しません。
 
 ## 列一覧
 
@@ -37,7 +39,7 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
 | 16 | `original_extension` | `generated_source` が `TRUE` のとき、コピー元の extension 名(`web/addonsrc/{extension名}/…`、`web/commonwebsrc/{extension名}/…` の `{extension名}` の部分)。`FALSE` のときは空。`web/addonsrc` などの直下にあるファイルは空 | `acceleratorstorefrontcommons` |
 
 - 15・16 列目について: `web/addonsrc` は AddOn の `acceleratoraddon/web/src` が、`web/commonwebsrc` は `acceleratorstorefrontcommons` の `commonweb/src` が、ビルド時にコピーされてできるフォルダです。ここを直接修正してもビルドで上書きされるため、修正はコピー元(`original_extension`)で行います。
-- 3〜8 列目は extension 単位の値です。同じ extension のファイルにはすべて同じ値が入ります。値は事前に行った extension の有効化状況の解析結果をそのまま写したもので、解析結果にその項目がない場合は空です。
+- 3〜8 列目は extension 単位の値です。同じ extension のファイルにはすべて同じ値が入ります。値は extension の有効化状況を推定した結果をそのまま写したもので、その項目を推定できなかった場合は空です。
 
 ## `selection_status` の値
 
@@ -47,8 +49,8 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
 | `AUTOLOAD` | `<path autoload="true">` の検索範囲内で見つかった | `path autoload=true` | その `<path>` のフォルダ |
 | `PLATFORM` | `<extensions autoload>` が `true`(省略時の既定値)で、`bin/platform/ext` 配下にある | `Default platform/ext autoload` | `platform/ext` |
 | `DEPENDENCY` | 選択済み extension の `requires-extension` をたどって含まれた | `Required by selected extension` | その extension を要求した extension 名 |
-| `NOT_SELECTED` | 定義はあるが選択されていない(`ONLY_ACTIVE_EXTENSIONS = false` のときだけ出ます) | `Not selected by modeled configuration rules` | (空) |
-| `UNKNOWN` | 設定を完全には解析できず、選択されたかどうか判断できない(`ONLY_ACTIVE_EXTENSIONS = false` のときだけ出ます) | `Selection is incomplete; see activation-issues.csv` | (空) |
+| `NOT_SELECTED` | 定義はあるが選択されていない(すべての extension を対象にした場合だけ出ます) | `Not selected by modeled configuration rules` | (空) |
+| `UNKNOWN` | 設定を完全には解析できず、選択されたかどうか判断できない(すべての extension を対象にした場合だけ出ます) | `Selection is incomplete; see activation-issues.csv`(固定の文言) | (空) |
 
 ## `file_extension` の規則
 
@@ -65,12 +67,12 @@ extension-resource-analyzer の結果ファイル `resource-files.csv` に出力
 
 ## 一覧に出ないもの
 
-次のものは `resource-files.csv` には出ません(`INCLUDE_NESTED_EXTENSIONS = false` で出力した場合)。
+次のものは `resource-files.csv` には出ません。
 
 | 種類 | 内容 |
 |---|---|
-| 別の extension のフォルダ | 対象フォルダの中にある、自分の `extensioninfo.xml` を持つ別の extension のフォルダ(例: extension `aaa` のフォルダ `bin/custom/aaa` の中に、別の extension `bbb` のフォルダ `bin/custom/aaa/bbb` がある場合)。このフォルダの中のファイルは、外側の extension(`aaa`)のファイルとしては出ません。中の extension(`bbb`)も調査対象であれば、`bbb` のファイルとして出ます。 |
-| 除外フォルダ | `EXCLUDED_DIRS` に指定した名前のフォルダ(大文字小文字は区別しません) |
+| 別の extension のフォルダ | 対象フォルダの中にある、自分の `extensioninfo.xml` を持つ別の extension のフォルダ(例: extension `aaa` のフォルダ `bin/custom/aaa` の中に、別の extension `bbb` のフォルダ `bin/custom/aaa/bbb` がある場合)。このフォルダの中のファイルは、外側の extension(`aaa`)のファイルとしては出ません。中の extension(`bbb`)も調査対象であれば、`bbb` のファイルとして出ます。(作成時の指定によっては、外側の extension のファイルとしても出すことがあります。その場合、同じファイルが 2 回出ます。) |
+| 除外フォルダ | 作成時に除外対象として指定した名前のフォルダ(大文字小文字は区別しません) |
 | リンク | シンボリックリンクやジャンクション(たどりません) |
 | その他 | 通常ファイルでもフォルダでもないもの |
 | 読み取り失敗 | 一覧や属性を読み取れなかったパス |
