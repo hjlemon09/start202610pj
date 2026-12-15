@@ -1,7 +1,7 @@
 # SAP Commerce OAuth 토큰 취득 요청 정리 (2211 JDK21)
 
 - 작성일: 2026-12-15
-- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token / custom SAML token flow의 요청 방법, OAuth 클라이언트(OAuthClientDetails) 설정과 검증 조건, 그 근거가 되는 문서
+- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token / custom SAML token flow의 요청 방법, OAuth 클라이언트(OAuthClientDetails) 설정과 검증 조건, 받은 토큰으로 OCC API를 호출할 때의 401 / 403, 그 근거가 되는 문서
 - 주의: SAP Commerce Cloud 2211의 **JDK 21용 OAuth**를 기준으로 정리했다. JDK 17용 OAuth는 지원 flow가 다르므로 "OAuth2 (JDK 17)" 문서를 볼 것.
 
 ## 1. 현상
@@ -96,7 +96,7 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
 
 - client credentials로 받은 토큰은 **사용자 없이 발급된 애플리케이션 토큰**이다.
 - 익명이나 클라이언트 권한으로 쓸 수 있는 OCC API(상품 조회, 고객 등록 등)에는 쓸 수 있다.
-- **특정 사용자로 로그인해야 하는 API**(`/users/current/...`, 장바구니, 주문 조회 등)는 403이 날 수 있다. 그런 API에는 4.2의 authorization code flow로 받은 사용자 토큰이 필요하다.
+- **특정 사용자로 로그인해야 하는 API**(`/users/current/...`, 장바구니, 주문 조회 등)는 403이 날 수 있다. 그런 API에는 4.2의 authorization code flow로 받은 사용자 토큰이 필요하다. 실제 사례는 4.6을 볼 것.
 
 ### 4.2 사용자 토큰 (사용자로 로그인): authorization code flow (+ PKCE)
 
@@ -269,6 +269,48 @@ authserver.client.validation.dry.run=true
 
 > 마이그레이션 중 기존 클라이언트 데이터가 검사에 걸려 import가 실패하면, dry run 모드로 경고 로그를 보고 고칠 곳을 찾는 데 쓸 수 있다. 문제를 고친 뒤에는 `false`로 되돌린다.
 
+### 4.6 받은 토큰으로 OCC API 호출하기 (예: `GET /{baseSiteId}/users/{userId}`)
+
+#### 4.6.1 토큰을 붙이는 방법
+
+OCC API를 호출할 때는 받은 access token을 `Authorization` 헤더에 붙인다.
+
+```powershell
+curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/occ/v2/<baseSiteId>/users/<userId>"
+```
+
+- userId에 `@`가 들어 있으면 URL 안에서 `%40`으로 인코딩해 두면 안전하다(예: `testreviewer1%40hybris.com`).
+- GET이므로 body는 필요 없다.
+- Swagger UI에서는 화면 오른쪽 위의 **Authorize** 버튼에서 토큰을 설정한다. 파라미터만 넣고 보내면 토큰이 붙지 않는다.
+- API Client에서는 Authorization 탭에서 Bearer 방식을 고르고 토큰을 넣는다.
+
+#### 4.6.2 401과 403의 차이
+
+| 응답 | 의미 | 원인 |
+|---|---|---|
+| `401 Full authentication is required to access this resource` | 인증 정보가 아예 없다. | `Authorization` 헤더 없이 보냈다(Swagger UI에서 Authorize를 하지 않은 경우 등). |
+| `403 Access is denied` | 누구인지는 알지만 권한이 없다. | 토큰은 붙였지만, 그 토큰에 API가 요구하는 권한이 없다. |
+
+#### 4.6.3 client credentials 토큰으로 `/users/{userId}`를 호출하면 403이 나는 이유
+
+- client credentials로 받은 토큰(4.1)에는 사용자가 없고, 클라이언트(`occ_client` 등)에 설정된 authority만 들어 있다. 보통은 `ROLE_CLIENT` 정도이다.
+- OCC의 `/users/{userId}` 같은 사용자 API는 일반적으로 아래 중 하나의 권한을 요구한다.
+  - **고객 본인**으로 로그인한 토큰(`ROLE_CUSTOMERGROUP`)
+  - **trusted client**의 토큰(`ROLE_TRUSTED_CLIENT`)
+  - 고객 관리자 권한(`ROLE_CUSTOMERMANAGERGROUP`)
+- 그래서 일반 클라이언트의 client credentials 토큰으로는 403이 난다.
+
+> 위 권한 목록은 일반적인 OCC 구성을 기준으로 적었다. 정확한 목록은 사용 중인 버전의 `UsersController`에 붙은 `@Secured`로 확인할 것.
+
+#### 4.6.4 해결 방법
+
+| 방법 | 내용 | 주의 |
+|---|---|---|
+| A. 사용자 토큰을 받는다 (권장) | authorization code flow(+PKCE, 4.2)로 해당 고객으로 로그인해서 토큰을 받는다. 그 토큰으로 `/users/<본인 userId>`나 `/users/current`를 호출한다. | 클라이언트에 `authorization_code` grant와 절대 URI로 된 redirect URI가 필요하다(4.5). |
+| B. trusted client의 client credentials 토큰을 쓴다 (테스트용으로 간단) | authority에 `ROLE_TRUSTED_CLIENT`가 있는 클라이언트로 client credentials 토큰을 받는다. 다른 사용자의 정보도 조회할 수 있다. | 서버끼리 연동하는 용도의 강한 권한이다. 운영 환경에서는 신중하게 쓴다. 샘플 데이터에 이런 클라이언트(예: `trusted_client`)가 들어 있는 경우가 있다. |
+
+먼저 Backoffice(System → OAuth → OAuth Clients)에서 각 클라이언트의 **Authorities**와 **Authorized grant types**를 확인하고, 어느 방법을 쓸지 정한다.
+
 ## 5. 그래도 안 될 때 확인할 것
 
 1. **OAuthClientDetails 데이터** (Backoffice: System → OAuth → OAuth Clients)
@@ -301,6 +343,8 @@ authserver.client.validation.dry.run=true
 | 로그인 페이지 HTML이 돌아온다 | GET으로 보냈거나 파라미터를 query param에 넣었다. 토큰 엔드포인트의 필터에 걸리지 않고 로그인 페이지로 리다이렉트된다. | POST + `Content-Type: application/x-www-form-urlencoded` + 값은 body에 넣는다. |
 | 403이 돌아온다 | URL을 `/oauth/token**s**`로 잘못 썼다(끝에 s). 존재하지 않는 경로라서 토큰 엔드포인트의 필터에 걸리지 않았다. 일반 보안 체인이 POST를 거부한 것으로 보인다(CSRF 검사로 추정). | URL을 `/authorizationserver/oauth/token`으로 고친다. |
 | URL을 고쳐도 토큰이 나오지 않는다 | `grant_type=password`로 보냈다. JDK 21에서는 password flow를 지원하지 않는다. | 애플리케이션 토큰이면 `client_credentials`(4.1), 사용자 토큰이면 authorization code flow(4.2)를 쓴다. |
+| Swagger UI에서 OCC API를 호출하면 401 `Full authentication is required to access this resource` | 토큰을 붙이지 않았다. | Swagger UI의 **Authorize** 버튼에서 토큰을 설정한다(4.6.1). |
+| 토큰을 붙여 `/users/{userId}`를 호출하면 403 `Access is denied` | client credentials 토큰에는 사용자 권한이 없다. | 사용자 토큰 또는 trusted client의 토큰을 쓴다(4.6.4). |
 
 ### 5.2 응답으로 원인 찾기 (client credentials의 경우)
 
