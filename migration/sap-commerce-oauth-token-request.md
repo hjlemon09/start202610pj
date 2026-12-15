@@ -61,6 +61,43 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
 - Postman을 쓴다면 Params 탭이 아니라 **Body 탭 → `x-www-form-urlencoded`**에 값을 넣는다.
 - 성공하면 `access_token`, `token_type`, `expires_in` 등이 들어 있는 JSON이 돌아온다.
 
+#### 4.1.1 Advanced REST Client 설정 예시 (실제로 토큰 취득에 성공한 설정)
+
+| 항목 | 값 |
+|---|---|
+| Method | `POST` |
+| URL | `https://localhost:9002/authorizationserver/oauth/token` |
+| Headers 탭 | `Content-Type: application/x-www-form-urlencoded` |
+| Body 탭 | `application/x-www-form-urlencoded`을 선택하고 아래 값을 입력 |
+
+| Body 이름 | 값 |
+|---|---|
+| `client_id` | `occ_client` |
+| `client_secret` | `occ_client`에 설정된 secret |
+| `grant_type` | `client_credentials` |
+
+응답 예시이다.
+
+```json
+{
+  "access_token": "xxx...",
+  "token_type": "Bearer",
+  "expires_in": 3599
+}
+```
+
+| 항목 | 의미 |
+|---|---|
+| `access_token` | API를 호출할 때 쓰는 토큰 |
+| `token_type: Bearer` | API 요청 헤더에 `Authorization: Bearer <access_token>` 형태로 붙인다. |
+| `expires_in: 3599` | 약 1시간 유효하다. 만료되면 같은 요청으로 다시 받는다(refresh token은 발급되지 않는다). |
+
+#### 4.1.2 애플리케이션 토큰으로 할 수 있는 것과 없는 것
+
+- client credentials로 받은 토큰은 **사용자 없이 발급된 애플리케이션 토큰**이다.
+- 익명이나 클라이언트 권한으로 쓸 수 있는 OCC API(상품 조회, 고객 등록 등)에는 쓸 수 있다.
+- **특정 사용자로 로그인해야 하는 API**(`/users/current/...`, 장바구니, 주문 조회 등)는 403이 날 수 있다. 그런 API에는 4.2의 authorization code flow로 받은 사용자 토큰이 필요하다.
+
 ### 4.2 사용자 토큰 (사용자로 로그인): authorization code flow (+ PKCE)
 
 password grant 대신 이 flow를 쓴다. SAP Help의 "Authorization Code Flow" 페이지(6.1 참고)를 바탕으로 정리했다.
@@ -256,6 +293,24 @@ authserver.client.validation.dry.run=true
    - hAC의 Platform → Extensions에서 `/authorizationserver` 웹 경로가 올라와 있는지 확인한다.
 
 오류가 계속되면 응답의 HTTP 상태 코드와 JSON의 `error`, `error_description`을 보고 원인을 좁힌다. 지원하지 않는 grant라면 보통 `unsupported_grant_type`이 돌아온다.
+
+### 5.1 자주 하는 실수 (실제 사례)
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| 로그인 페이지 HTML이 돌아온다 | GET으로 보냈거나 파라미터를 query param에 넣었다. 토큰 엔드포인트의 필터에 걸리지 않고 로그인 페이지로 리다이렉트된다. | POST + `Content-Type: application/x-www-form-urlencoded` + 값은 body에 넣는다. |
+| 403이 돌아온다 | URL을 `/oauth/token**s**`로 잘못 썼다(끝에 s). 존재하지 않는 경로라서 토큰 엔드포인트의 필터에 걸리지 않았다. 일반 보안 체인이 POST를 거부한 것으로 보인다(CSRF 검사로 추정). | URL을 `/authorizationserver/oauth/token`으로 고친다. |
+| URL을 고쳐도 토큰이 나오지 않는다 | `grant_type=password`로 보냈다. JDK 21에서는 password flow를 지원하지 않는다. | 애플리케이션 토큰이면 `client_credentials`(4.1), 사용자 토큰이면 authorization code flow(4.2)를 쓴다. |
+
+### 5.2 응답으로 원인 찾기 (client credentials의 경우)
+
+| 응답 | 의미 |
+|---|---|
+| 200 + `access_token` | 엔드포인트와 클라이언트 설정이 정상이다. |
+| 401 `invalid_client` | `client_id`나 `client_secret`이 틀렸다. Backoffice에서 클라이언트의 secret을 확인한다. |
+| 400 `unauthorized_client` 등 | 클라이언트의 `authorizedGrantTypes`에 `client_credentials`가 없다. |
+| 400 `unsupported_grant_type` | 지원하지 않는 grant(`password` 등)를 보냈다. |
+| 403 | URL이 틀렸을 가능성이 크다(5.1). 응답 본문과 서버 콘솔 로그(Spring Security 메시지)를 확인한다. |
 
 ## 6. 근거 문서
 
