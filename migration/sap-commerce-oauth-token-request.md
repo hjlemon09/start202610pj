@@ -277,7 +277,7 @@ authserver.client.validation.dry.run=true
 OCC API를 호출할 때는 받은 access token을 `Authorization` 헤더에 붙인다.
 
 ```powershell
-curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/occ/v2/<baseSiteId>/users/<userId>"
+curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/occ/v2/{baseSiteId}/users/{userId}"
 ```
 
 헤더 형식은 RFC 6750 2.1(6.4.2)에 따른다. 아래 항목은 **[출처: Claude]**
@@ -314,6 +314,29 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 | C. 고객 관리자 직원 계정의 사용자 토큰을 쓴다 | `customermanagergroup`에 속한 직원(Employee) 계정을 만들고(4.7), 그 계정으로 authorization code flow(4.2)에서 로그인해 토큰을 받는다. `ROLE_CUSTOMERMANAGERGROUP` 권한으로 다른 고객의 정보를 조회할 수 있다고 본다.**[출처: Claude]** | password grant는 쓸 수 없으므로 브라우저 로그인이 필요하다. |
 
 먼저 Backoffice(System → OAuth → OAuth Clients)에서 각 클라이언트의 **Authorities**와 **Authorized grant types**를 확인하고, 어느 방법을 쓸지 정한다.
+
+#### 4.6.5 `{baseSiteId}` 확인 방법
+
+OCC API의 URL에 들어가는 `{baseSiteId}`는 **base site의 ID(`uid`)**이다. 아래 두 가지 방법으로 확인한다.**[출처: Claude]**
+
+**Backoffice**
+
+- WCMS → Website(또는 Base Commerce → Base Site)를 열면 사이트 목록이 나온다.
+- 각 사이트의 **ID(Identifier)** 값이 `{baseSiteId}`이다.
+- 같은 화면에서 **Channel**(B2C, B2B 등)도 확인할 수 있다.
+- 메뉴 이름이나 위치는 버전이나 설정에 따라 다를 수 있다.
+
+**hAC (Console → FlexibleSearch)**
+
+```sql
+SELECT {bs.uid}, {bs.name}, {ch.code}
+FROM {BaseSite AS bs LEFT JOIN SiteChannel AS ch ON {bs.channel} = {ch.pk}}
+```
+
+- `{bs.uid}`가 `{baseSiteId}`이고, `{ch.code}`가 채널(B2C, B2B 등)이다.
+- 채널 없이 ID만 보려면 `SELECT {uid}, {name} FROM {BaseSite}`로 충분하다.
+
+> 채널도 함께 확인하는 이유: B2C용 OCC API(`/users/{userId}` 등)는 B2C 채널의 사이트에서만 호출할 수 있도록 제한되어 있다고 알려져 있다.**[출처: Claude]** B2B 채널의 사이트로 호출하면 `It's not allowed to execute this call from the current channel`(`AccessDeniedError`)이 돌아왔다(실제 사례). 호출할 API에 맞는 채널의 사이트를 고른다.
 
 ### 4.7 고객 관리자 직원 계정을 ImpEx로 만들기 (실제 사례)
 
@@ -482,7 +505,7 @@ https://localhost:9002/authorizationserver/oauth/authorize?client_id=occ_client&
 **5단계: 받은 토큰으로 API 호출**
 
 ```
-GET https://localhost:9002/occ/v2/<baseSiteId>/users/<userId>
+GET https://localhost:9002/occ/v2/{baseSiteId}/users/{userId}
 Authorization: Bearer <4단계의 access_token>
 ```
 
