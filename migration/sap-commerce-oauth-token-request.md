@@ -300,7 +300,7 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
   - 고객 관리자 권한(`ROLE_CUSTOMERMANAGERGROUP`)
 - 그래서 일반 클라이언트의 client credentials 토큰으로는 403이 난다.
 
-> 위 권한 목록은 일반적인 OCC 구성을 기준으로 적었다. 정확한 목록은 사용 중인 버전의 `UsersController`에 붙은 `@Secured`로 확인할 것.
+> 위 권한 목록은 SAP Commerce 1905의 공개 Javadoc(6.4.1)으로 확인했다. 2211에서도 같은지는 사용 중인 버전의 `UsersController` 소스에 붙은 `@Secured`로 확인할 것.
 
 #### 4.6.4 해결 방법
 
@@ -394,3 +394,42 @@ https://www.rfc-editor.org/rfc/rfc6749
 - 토큰 엔드포인트 필터(`OAuth2TokenEndpointFilter`)는 기본적으로 **POST 요청만** 처리한다.
 - GET 요청은 이 필터에 걸리지 않고 다음 보안 체인으로 넘어가서 로그인 페이지로 리다이렉트된다(1장의 현상).
 - 문서: https://docs.spring.io/spring-authorization-server/reference/protocol-endpoints.html (OAuth2 Token Endpoint 항목)
+
+### 6.4 OCC API 호출(4.6)의 근거
+
+#### 6.4.1 `UsersController`의 필요 권한 (SAP Commerce Javadoc)
+
+[UsersController (hybris Commerce Suite 1905) Javadoc](https://help.sap.com/doc/02d5152884b34821a06408495ba0b771/1905/en-US/de/hybris/platform/ycommercewebservices/v2/controller/UsersController.html)
+
+`getUser`(`GET /{userId}`)에 아래 annotation이 붙어 있다.
+
+```java
+@Secured({"ROLE_CUSTOMERGROUP","ROLE_TRUSTED_CLIENT","ROLE_CUSTOMERMANAGERGROUP"})
+@RequestMapping(value="/{userId}", method=GET)
+public UserWsDTO getUser(...)
+```
+
+- 같은 클래스의 `replaceUser`, `getUserCustomerGroups` 등에도 같은 세 권한이 지정되어 있다.
+- 이 권한 중 어느 것도 없는 토큰(일반 클라이언트의 client credentials 토큰 등)으로 호출하면 403이 된다(4.6.3).
+
+> 주의: 공개된 Javadoc은 **1905** 버전(`ycommercewebservices`)이다. 2211 버전의 Javadoc은 SAP 계정 로그인이 필요해서 확인하지 못했다. 2211에서는 controller가 `commercewebservices` extension에 있다. 실제 프로젝트의 `UsersController` 소스에서 `@Secured`를 확인할 것.
+
+#### 6.4.2 RFC 6750 (Bearer Token Usage): Bearer 헤더와 401 / 403
+
+https://www.rfc-editor.org/rfc/rfc6750
+
+| 절 | 내용 |
+|---|---|
+| 2.1 Authorization Request Header Field | 토큰은 `Authorization: Bearer <access_token>` 형식의 헤더로 보낸다(4.6.1). |
+| 3.1 Error Codes | `invalid_token`(토큰이 없거나 잘못되었거나 만료됨)은 **401**, `insufficient_scope`(토큰의 권한이 부족함)는 **403**으로 응답한다. |
+
+#### 6.4.3 RFC 9110 (HTTP Semantics): 401과 403의 의미
+
+https://www.rfc-editor.org/rfc/rfc9110
+
+| 절 | 내용 |
+|---|---|
+| 15.5.2 401 Unauthorized | 유효한 인증 정보가 없어서 요청이 처리되지 않았다. |
+| 15.5.4 403 Forbidden | 서버는 요청을 이해했지만 처리를 거부했다. 인증 정보가 있어도 권한이 부족하면 이 코드가 된다. |
+
+> `Full authentication is required to access this resource`는 인증 정보 없이 보호된 리소스에 접근했을 때 Spring Security가 돌려주는 메시지이다. `Access is denied`는 인증은 되었지만 `@Secured` 등의 권한 검사에 실패했을 때의 메시지이다.
