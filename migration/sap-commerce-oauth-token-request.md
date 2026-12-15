@@ -367,6 +367,78 @@ UPDATE Employee;UID[unique=true];loginDisabled;$setPassword
 
 > 참고: 한국어 Windows에서는 백슬래시(`\`)가 글꼴에 따라 `₩`로 보인다. 같은 문자이다. ImpEx에서 `\`는 줄 끝에 붙여 다음 줄로 이어 쓸 때 쓰는 정상적인 문자이다. 입력이 잘 안 되면 한/영 키로 영문 모드로 바꾸거나, 메모장에서 쓴 것을 붙여 넣는다.**[출처: Claude]**
 
+#### 4.7.4 이 계정으로 토큰 받기 (브라우저 + Advanced REST Client)
+
+직원 계정은 사람이 로그인하는 계정이다. JDK 21에서는 password grant를 쓸 수 없으므로 authorization code flow(+PKCE, 4.2)로 토큰을 받는다.
+
+> 아직 시험하지 않은 순서이다. 흐름은 SAP Help의 "Authorization Code Flow" 페이지(6.1)를 따랐고, 도구 조작 방법과 주의점은 Claude가 덧붙였다.**[출처: Claude]** 실제로 시험한 뒤 결과를 반영할 것.
+
+**0단계: 클라이언트 설정 확인 (Backoffice: System → OAuth → OAuth Clients)**
+
+| 항목 | 필요한 값 |
+|---|---|
+| Authorized grant types | `authorization_code`가 있어야 한다. 없으면 추가한다. |
+| Registered redirect URI | **절대 URI**가 하나 이상 있어야 한다(4.5.3). 이 값을 적어 둔다. |
+| Require proof key (`requireProofKey`) | `true`(기본)면 PKCE가 필요하다. 아래 순서는 PKCE를 쓰는 전제이다. |
+
+redirect URI가 실제로 존재하는 페이지일 필요는 없다. 브라우저 주소창에서 `code` 값만 읽으면 된다(예: `https://localhost:9002/`).**[출처: Claude]**
+
+**1단계: code verifier와 code challenge 만들기 (PowerShell)**
+
+4.2.2의 PowerShell 명령을 실행하고, 출력된 `verifier`와 `challenge`를 둘 다 메모한다.
+
+**2단계: 브라우저에서 로그인**
+
+```
+https://localhost:9002/authorizationserver/oauth/authorize?client_id=occ_client&response_type=code&redirect_uri=<등록된 redirect URI>&code_challenge=<challenge>&code_challenge_method=S256
+```
+
+- 로그인 페이지가 나오면 직원 계정(`customerreviewmanager`)과 ImpEx에서 설정한 비밀번호로 로그인한다.
+- 동의(consent) 화면이 나오면 허용한다.
+
+**3단계: code 값 가져오기**
+
+로그인하면 브라우저가 `<redirect URI>?code=XXXXXXXX`로 이동한다.
+
+- 페이지가 오류나 빈 화면이어도 상관없다. **주소창의 `code=` 뒤의 값**을 복사한다.
+- code는 유효 기간이 짧고 한 번만 쓸 수 있다. 바로 4단계로 넘어간다.**[출처: Claude]**
+
+**4단계: Advanced REST Client로 토큰 교환**
+
+| 항목 | 값 |
+|---|---|
+| Method | `POST` |
+| URL | `https://localhost:9002/authorizationserver/oauth/token` |
+| Headers 탭 | `Content-Type: application/x-www-form-urlencoded` |
+| Body 탭 | `application/x-www-form-urlencoded`을 선택하고 아래 값을 입력 |
+
+| Body 이름 | 값 |
+|---|---|
+| `grant_type` | `authorization_code` |
+| `code` | 3단계에서 복사한 값 |
+| `redirect_uri` | 2단계에서 보낸 것과 같은 값 |
+| `code_verifier` | 1단계의 verifier |
+| `client_id` | `occ_client` |
+| `client_secret` | `occ_client`에 설정된 secret |
+
+성공하면 `access_token`이 돌아온다. 클라이언트에 `refresh_token` grant가 있으면 refresh token도 함께 돌아올 수 있다.
+
+**5단계: 받은 토큰으로 API 호출**
+
+```
+GET https://localhost:9002/occ/v2/<baseSiteId>/users/<userId>
+Authorization: Bearer <4단계의 access_token>
+```
+
+**막히기 쉬운 곳****[출처: Claude]**
+
+| 증상 | 확인할 것 |
+|---|---|
+| 2단계에서 redirect URI 오류 | 등록된 값과 한 글자라도 다르면 실패한다. 끝의 `/` 유무도 확인한다. |
+| 2단계에서 직원 계정으로 로그인이 안 된다 | 직원(Employee) 계정이 이 로그인 화면에서 허용되지 않는 설정일 가능성이 있다(확인하지 못함). 고객 계정으로 먼저 시험해서 흐름 자체가 동작하는지 본다. 고객 토큰으로는 본인 정보를 조회할 수 있다. |
+| 4단계가 `invalid_grant`로 실패 | code가 만료되었거나 이미 사용되었다. `code_verifier`가 challenge와 짝이 맞지 않는다. `redirect_uri`가 2단계와 다르다. 1단계부터 다시 한다. |
+| 4단계가 계속 실패 | SAP 문서에는 authorize 요청에서 받은 `JSESSIONID` 쿠키를 이후 요청에 포함해야 한다고 되어 있다(4.2.5). 브라우저 개발자 도구에서 `JSESSIONID` 값을 복사해서, 요청에 `Cookie: JSESSIONID=...` 헤더로 넣어 본다. |
+
 ## 5. 그래도 안 될 때 확인할 것
 
 > 이 장의 확인 항목은 4장의 SAP 문서 내용(참조 번호가 붙은 항목)을 빼면 일반적인 SAP Commerce 운영 지식으로 적었다. **[출처: Claude]**
