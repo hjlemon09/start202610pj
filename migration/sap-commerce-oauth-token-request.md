@@ -336,7 +336,12 @@ FROM {BaseSite AS bs LEFT JOIN SiteChannel AS ch ON {bs.channel} = {ch.pk}}
 - `{bs.uid}`가 `{baseSiteId}`이고, `{ch.code}`가 채널(B2C, B2B 등)이다.
 - 채널 없이 ID만 보려면 `SELECT {uid}, {name} FROM {BaseSite}`로 충분하다.
 
-> 채널도 함께 확인하는 이유: B2C용 OCC API(`/users/{userId}` 등)는 B2C 채널의 사이트에서만 호출할 수 있도록 제한되어 있다고 알려져 있다.**[출처: Claude]** B2B 채널의 사이트로 호출하면 `It's not allowed to execute this call from the current channel`(`AccessDeniedError`)이 돌아왔다(실제 사례). 호출할 API에 맞는 채널의 사이트를 고른다.
+> 채널도 함께 확인하는 이유: B2C용 OCC API(`/users/{userId}` 등)는 B2C 채널의 사이트에서만 호출할 수 있도록 제한되어 있다고 알려져 있다.**[출처: Claude]** B2B 채널의 사이트로 호출하면 `It's not allowed to execute this call from the current channel`(`AccessDeniedError`)이 돌아왔다(실제 사례). B2B 채널의 사이트에서는 B2B용 API인 **`/orgUsers/{userId}`**로 바꿔서 호출하자 성공했다(실제 사례). 사이트의 채널에 맞는 API를 고른다.
+
+| 사이트 채널 | 사용자 정보 조회 API |
+|---|---|
+| B2C | `GET /occ/v2/{baseSiteId}/users/{userId}` |
+| B2B | `GET /occ/v2/{baseSiteId}/orgUsers/{userId}` (실제로 성공) |
 
 ### 4.7 고객 관리자 직원 계정을 ImpEx로 만들기 (실제 사례)
 
@@ -394,7 +399,7 @@ UPDATE Employee;UID[unique=true];loginDisabled;$setPassword
 
 직원 계정은 사람이 로그인하는 계정이다. JDK 21에서는 password grant를 쓸 수 없으므로 authorization code flow(+PKCE, 4.2)로 토큰을 받는다.
 
-> 아직 시험하지 않은 순서이다. 흐름은 SAP Help의 "Authorization Code Flow" 페이지(6.1)를 따랐고, 도구 조작 방법과 주의점은 Claude가 덧붙였다.**[출처: Claude]** 실제로 시험한 뒤 결과를 반영할 것.
+> **실제로 성공한 순서이다.** 이 순서로 직원 계정의 토큰을 받고, 5단계의 API 호출까지 성공했다. 도중에 4단계에서 한 번 `invalid_grant`가 났지만, 1단계부터 다시 해서 새 code를 받아 바로 교환하자 성공했다(정확한 원인은 확인하지 못했다). 흐름은 SAP Help의 "Authorization Code Flow" 페이지(6.1)를 따랐고, 도구 조작 방법과 주의점 중 표시가 있는 부분은 Claude가 덧붙였다.**[출처: Claude]**
 
 **0단계: OAuth 클라이언트 `occ_client`의 설정 확인**
 
@@ -509,6 +514,9 @@ GET https://localhost:9002/occ/v2/{baseSiteId}/users/{userId}
 Authorization: Bearer <4단계의 access_token>
 ```
 
+- 위는 B2C 채널의 사이트일 때이다. **B2B 채널의 사이트라면 `/orgUsers/{userId}`**를 쓴다(4.6.5). 실제로는 B2B 사이트에서 `/orgUsers/{userId}`로 호출해서 사용자 정보가 돌아왔다.
+- 사이트의 채널은 4.6.5의 방법으로 확인한다.
+
 **막히기 쉬운 곳****[출처: Claude]**
 
 | 증상 | 확인할 것 |
@@ -555,6 +563,9 @@ Authorization: Bearer <4단계의 access_token>
 | Swagger UI에서 OCC API를 호출하면 401 `Full authentication is required to access this resource` | 토큰을 붙이지 않았다. | Swagger UI의 **Authorize** 버튼에서 토큰을 설정한다(4.6.1). |
 | 토큰을 붙여 `/users/{userId}`를 호출하면 403 `Access is denied` | client credentials 토큰에는 사용자 권한이 없다. | 사용자 토큰 또는 trusted client의 토큰을 쓴다(4.6.4). |
 | 직원 계정을 만드는 ImpEx의 UPDATE 문이 `ImpExException[HY--1]`로 실패한다 | password encoding으로 `pbkdf2`를 지정했지만, 이 환경에는 `pbkdf2` encoder가 없다(표준, argon2, scrypt, bcrypt만 있다). | `$passwordEncoding=argon2`로 바꾼다(4.7). |
+| 로그인 후 302 다음에 404가 된다 | 정상이다. redirect URI에 실제 페이지가 없어서 404가 날 뿐이다. | 주소창의 `code=` 뒤의 값을 복사해서 바로 토큰 교환을 한다(4.7.4). 주소창에 `code=`가 없으면 authorize URL부터 다시 연다. |
+| 토큰 교환(code → 토큰)이 `invalid_grant`로 실패한다 | code 만료·재사용, verifier와 challenge의 짝 불일치, `redirect_uri` 불일치 등.**[출처: Claude]** | 1단계(PKCE 값 생성)부터 다시 해서 새 code를 받고 바로 교환한다. 실제로 이 방법으로 성공했다(4.7.4). |
+| 토큰을 붙여 `/users/{userId}`를 호출하면 `It's not allowed to execute this call from the current channel`(`AccessDeniedError`) | 사이트가 B2B 채널인데 B2C용 API를 호출했다. | B2B 사이트에서는 `/orgUsers/{userId}`를 쓴다(4.6.5). |
 
 ### 5.2 응답으로 원인 찾기 (client credentials의 경우)
 
