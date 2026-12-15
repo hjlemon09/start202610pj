@@ -16,7 +16,8 @@ rem ===================== END EDIT HERE =====================
 
 rem Run from cmd: execute_template.bat
 rem Requires Windows PowerShell (powershell.exe), included with Windows.
-rem Log filenames: {bat name without extension}_yyyyMMdd_HHmmss_fff.log (UTF-8).
+rem Log filenames: {last folder of EXECUTE_LOG_DIRECTORY}_{bat name without extension}_yyyyMMdd_HHmmss_fff.log (UTF-8).
+rem   e.g. C:\hybris_logs -> hybris_logs_execute_template_20261215_093000_123.log
 
 if /i "%~1"=="--execute-command" goto execute_command
 
@@ -42,6 +43,9 @@ call %EXECUTE_COMMAND%
 $ErrorActionPreference = 'Stop'
 $logDirectory = $env:EXECUTE_LOG_DIRECTORY
 $batchName = [IO.Path]::GetFileNameWithoutExtension($env:EXECUTE_TEMPLATE_PATH)
+# Last folder name of the log directory (trailing \ ignored); no prefix for a drive root such as C:\.
+$logDirectoryName = [IO.Path]::GetFileName($logDirectory.TrimEnd([char[]] '\/'))
+$logFilePrefix = if ($logDirectoryName.Length -gt 0) { $logDirectoryName + '_' } else { '' }
 $writer = $null
 $process = $null
 $commandExitCode = 1
@@ -51,7 +55,7 @@ try {
     # CreateNew protects existing logs if two runs start in the same millisecond.
     for ($attempt = 0; $attempt -lt 100; $attempt++) {
         $timestamp = [DateTime]::Now.ToString('yyyyMMdd_HHmmss_fff', [Globalization.CultureInfo]::InvariantCulture)
-        $logPath = [IO.Path]::Combine($logDirectory, $batchName + '_' + $timestamp + '.log')
+        $logPath = [IO.Path]::Combine($logDirectory, $logFilePrefix + $batchName + '_' + $timestamp + '.log')
         try {
             $stream = [IO.File]::Open($logPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
             break
