@@ -21,6 +21,7 @@ run.cmd "C:\hybris" "platformInPlaceClassLoader.libPatches.classpath"
 run.cmd "C:\hybris" "PlatformInPlaceClassLoader" --ignore-case
 run.cmd "C:\hybris" "new\s+(?:[\w$]+\.)*PlatformInPlaceClassLoader\b" --regex
 run.cmd "C:\hybris" "검색어" --charset=MS949
+run.cmd "C:\hybris\bin\custom" "new PlatformInPlaceClassLoader" --decompiled="C:\hybris_jar\bin\custom"
 ```
 
 Eclipse에서는 Existing Projects into Workspace로 가져오고 JavaSE-21을 지정한 후
@@ -38,6 +39,38 @@ Eclipse에서는 Existing Projects into Workspace로 가져오고 JavaSE-21을 �
    하나 이상의 공백/탭/줄바꿈과 일치하므로 `new` 다음 줄에 클래스명이 있어도 찾습니다.
    정규식을 선택하면 Java 정규식을 사용합니다.
 
+### jar-decompiler 결과 폴더에서 검색 (선택)
+
+[jar-decompiler](../jar-decompiler/README.md)로 jar를 미리 디컴파일해 두었다면, 화면의 **디컴파일 폴더(선택)** 또는
+`--decompiled=<폴더>`에 그 결과 폴더를 지정합니다. 그러면 jar를 매번 디컴파일하지 않고, 이미 만들어진 `.java`와
+압축해제된 파일을 검색하므로 빠릅니다.
+
+- 지정하는 폴더는 **검색 폴더와 같은 위치에 해당하는** jar-decompiler 결과 폴더입니다.
+  검색 폴더 아래의 `a\b.jar`는 `<디컴파일 폴더>\a\b\`에서 찾습니다(jar-decompiler의 output 규칙과 같음).
+
+  | 검색 폴더 | jar-decompiler 실행 | 디컴파일 폴더 |
+  |---|---|---|
+  | `C:\hybris` | `C:\hybris` → `C:\hybris_jar` | `C:\hybris_jar` |
+  | `C:\hybris\bin\custom` | `C:\hybris` → `C:\hybris_jar` | `C:\hybris_jar\bin\custom` |
+
+- 대상은 `.jar`뿐입니다. `.zip`, `.war`, `.ear`는 지금처럼 직접 읽습니다.
+- 결과 폴더 안에서는
+  - `.java`(UTF-8)를 검색합니다. 종류는 `DECOMPILED_JAVA`이고, 줄 번호는 **그 `.java` 파일의 줄 번호**입니다.
+  - `.class`는 같은 폴더에 그 클래스의 `.java`가 있으면(안쪽 클래스는 바깥 클래스의 `.java`) 건너뜁니다.
+    `.java`가 없는 `.class`(압축해제만 한 경우, 디컴파일에 실패한 경우)만 지금처럼 메모리에서 디컴파일합니다.
+  - 그 밖의 파일은 `ARCHIVE_TEXT`로 검색하고, 안에 든 jar 등은 `NESTED_ARCHIVE_SKIPPED`로 기록합니다.
+  - CFR이 일부를 복원하지 못한 `.java`는 `PARTIAL_DECOMPILATION`으로 기록합니다.
+- jar에 해당하는 폴더가 없으면 issues.csv에 `DECOMPILED_FOLDER_MISSING`을 남기고 **그 jar를 직접 읽어서** 검색합니다.
+  이 기록이 많으면 디컴파일 폴더의 위치가 검색 폴더와 맞는지 확인하세요.
+- matches.csv의 `file_or_jar`는 원래 jar, `entry`는 jar 안의 경로이고, `decompiled_file`에 실제로 검색한 파일의 경로가 들어갑니다.
+- 디컴파일 폴더의 내용은 jar-decompiler를 실행한 시점의 것입니다. jar가 바뀌었으면 jar-decompiler를 다시 실행하세요.
+- 디컴파일 폴더가 검색 폴더 안에 있으면 그 폴더는 일반 파일로 다시 검색하지 않습니다.
+
+메모: 디컴파일 폴더 없이 검색하면 안쪽 클래스(`A$B.class`)를 따로 디컴파일하므로, 같은 코드가 바깥 클래스와 안쪽 클래스에서
+두 번 나올 수 있습니다. 디컴파일 폴더에서 검색하면 `A.java` 한 곳에만 나오므로 일치 수가 더 적을 수 있습니다.
+
+### 디컴파일에 대해
+
 생성자 호출 검색을 위해 단순히 CLASS의 바이너리 바이트에서 `new 클래스명`을 찾는 것은 아닙니다.
 그 문자열이 원래 바이트코드에 그대로 저장되지 않기 때문에 디컴파일 과정을 거칩니다.
 개별 클래스를 차례로 처리하므로 같은 이름의 클래스가 다른 JAR에 있어도 각각 검색합니다.
@@ -49,9 +82,9 @@ Eclipse에서는 Existing Projects into Workspace로 가져오고 JavaSE-21을 �
 
 | 파일 | 내용 |
 | --- | --- |
-| matches.csv | 종류, 원본 파일/JAR 절대 경로, 내부 엔트리, 줄 번호, 일치 문자열, 해당 코드 |
+| matches.csv | 종류, 원본 파일/JAR 절대 경로, 내부 엔트리, 줄 번호, 일치 문자열, 해당 코드, 디컴파일 폴더에서 검색한 파일(`decompiled_file`) |
 | issues.csv | 읽기/디컴파일 실패와 검색에서 제외된 파일 또는 엔트리 |
-| summary.txt | 파일 수, CLASS 시도 수, 일치 수, 이슈 및 제외 수 |
+| summary.txt | 파일 수, CLASS 시도 수, 일치 수, 이슈 및 제외 수, (디컴파일 폴더를 지정한 경우) 그 폴더에서 검색한 jar 수와 `.java` 수 |
 
 CSV는 UTF-8 BOM을 포함합니다. CLASS의 줄 번호는 **복원한 코드의 줄 번호**이며 원본 Java의 줄 번호가 아닙니다.
 CSV에서 `file_or_jar`와 `entry`를 확인한 후 IDE에서 해당 JAR와 클래스를 열어 코드를 검토하세요.
@@ -84,6 +117,8 @@ CSV의 검색 문자열이 스프레드시트 수식으로 해석되지 않도�
 
 검증에는 일반 파일, JAR 내부 CLASS, 독립 CLASS, 익명 클래스 생성자, 줄바꿈 검색,
 아카이브 텍스트, UTF-16, 정규식/대소문자 무시, 손상 JAR/CLASS, 바이너리 제외, 중첩 아카이브 기록을 포함합니다.
+디컴파일 폴더 검색은 하위 폴더의 jar 대응, `.java` 줄 번호, `.java`가 있는 클래스 건너뛰기, `.java`가 없는 클래스 디컴파일,
+폴더가 없는 jar의 직접 검색, 없는 디컴파일 폴더 지정 시 오류를 확인합니다.
 
 ## 외부 라이브러리
 

@@ -17,12 +17,23 @@ import java.util.zip.*;
 /** Read-only source / archive code search. Never loads or executes searched classes. */
 public final class JarCodeSearch {
     private static final int LIMIT = 32 * 1024 * 1024;
-    public record Options(Path root, String keyword, boolean regex, boolean ignoreCase, Charset charset, Path output) {}
+    /**
+     * @param decompiled optional jar-decompiler output folder that mirrors {@code root}: the jar {@code root/a/b.jar} is
+     *                   searched in {@code decompiled/a/b/} (its .java files and other extracted files) instead of being
+     *                   decompiled again. {@code null}: every archive is read and decompiled in memory.
+     */
+    public record Options(Path root, String keyword, boolean regex, boolean ignoreCase, Charset charset, Path output,
+                          Path decompiled) {
+        public Options(Path root, String keyword, boolean regex, boolean ignoreCase, Charset charset, Path output) {
+            this(root, keyword, regex, ignoreCase, charset, output, null);
+        }
+    }
     public record Result(Path output, long files, long classes, long matches, long issues) {}
     private final Options options;
     private final Consumer<String> log;
     private final Pattern pattern;
-    private long files, classes, matches, issues, skipped;
+    private long files, classes, matches, issues, skipped, decompiledJars, decompiledJava;
+    private Path decompiled;
     private BufferedWriter hits, errors;
     private Path output;
 
@@ -40,17 +51,23 @@ public final class JarCodeSearch {
         if (!Files.isDirectory(root)) throw new IOException("Not a directory: " + root);
         output = options.output().toAbsolutePath().normalize();
         if (root.startsWith(output)) throw new IOException("Output must not contain the search root");
+        if (options.decompiled() != null) {
+            if (!Files.isDirectory(options.decompiled())) throw new IOException("Decompiled folder not found: " + options.decompiled());
+            decompiled = options.decompiled().toRealPath();
+        }
         Files.createDirectories(output);
         try (BufferedWriter h = csv(output.resolve("matches.csv")); BufferedWriter e = csv(output.resolve("issues.csv"))) {
             hits = h; errors = e;
-            row(hits, "kind", "file_or_jar", "entry", "line", "matched_text", "context");
+            row(hits, "kind", "file_or_jar", "entry", "line", "matched_text", "context", "decompiled_file");
             row(errors, "file_or_jar", "entry", "status", "detail");
             log.accept("Searching: " + root);
+            if (decompiled != null) log.accept("Decompiled folder: " + decompiled);
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
                 @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                     if (Thread.currentThread().isInterrupted()) return FileVisitResult.TERMINATE;
                     String name = dir.getFileName() == null ? "" : dir.getFileName().toString();
-                    return dir.toAbsolutePath().normalize().startsWith(output) || name.equals(".git")
+                    Path normalized = dir.toAbsolutePath().normalize();
+                    return normalized.startsWith(output) || name.equals(".git") || (decompiled != null && normalized.startsWith(decompiled))
                             ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
                 }
                 @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
@@ -59,9 +76,10 @@ public final class JarCodeSearch {
                     files++;
                     String name = file.toString().toLowerCase(Locale.ROOT);
                     try {
-                        if (name.endsWith(".jar") || name.endsWith(".zip") || name.endsWith(".war") || name.endsWith(".ear")) archive(file);
-                        else if (name.endsWith(".class")) decompile(file, "", null);
-                        else try (InputStream in = Files.newInputStream(file)) { text(file, "", in); }
+                        if (name.endsWith(".jar") && decompiled != null) decompiledJar(root, file);
+                        else if (name.endsWith(".jar") || name.endsWith(".zip") || name.endsWith(".war") || name.endsWith(".ear")) archive(file);
+                        else if (name.endsWith(".class")) decompile(file, "", null, file);
+                        else try (InputStream in = Files.newInputStream(file)) { text(file, "", in, options.charset(), "TEXT", null); }
                     } catch (Exception ex) { issue(file, "", "READ_ERROR", ex.toString()); }
                     if (files % 100 == 0) log.accept("Files: " + files + ", classes: " + classes + ", matches: " + matches);
                     return FileVisitResult.CONTINUE;
@@ -74,8 +92,11 @@ public final class JarCodeSearch {
             if (Thread.currentThread().isInterrupted()) issue(root, "", "CANCELLED", "Search was interrupted; results are partial");
         }
         String summary = "Files: " + files + "\nClasses attempted: " + classes + "\nMatches: " + matches
+                + (decompiled == null ? "" : "\nJars searched in decompiled folder: " + decompiledJars
+                        + "\nDecompiled .java files searched: " + decompiledJava)
                 + "\nIssues / skips: " + issues + "\nBinary / undecodable files skipped: " + skipped
-                + "\nOutput: " + output + "\nClass line numbers refer to decompiled code, not original source.\n";
+                + "\nOutput: " + output + "\nClass line numbers refer to decompiled code, not original source.\n"
+                + (decompiled == null ? "" : "DECOMPILED_JAVA line numbers are those of the .java file in decompiled_file.\n");
         Files.writeString(output.resolve("summary.txt"), summary, StandardCharsets.UTF_8);
         log.accept(summary);
         return new Result(output, files, classes, matches, issues);
@@ -90,13 +111,61 @@ public final class JarCodeSearch {
                 if (entry.isDirectory()) continue;
                 String lower = entry.getName().toLowerCase(Locale.ROOT);
                 try {
-                    if (lower.endsWith(".class")) decompile(file, entry.getName(), zip);
+                    if (lower.endsWith(".class")) decompile(file, entry.getName(), zip, null);
                     else if (lower.endsWith(".jar") || lower.endsWith(".zip") || lower.endsWith(".war") || lower.endsWith(".ear"))
                         issue(file, entry.getName(), "NESTED_ARCHIVE_SKIPPED", "Nested archives are not traversed; unpack explicitly and search that folder");
-                    else try (InputStream in = zip.getInputStream(entry)) { text(file, entry.getName(), in); }
+                    else try (InputStream in = zip.getInputStream(entry)) { text(file, entry.getName(), in, options.charset(), "ARCHIVE_TEXT", null); }
                 } catch (Exception ex) { issue(file, entry.getName(), "ENTRY_ERROR", ex.toString()); }
             }
         }
+    }
+
+    /**
+     * Searches the jar-decompiler output of {@code jar}: {@code decompiled} + the jar's folder relative to the root + the
+     * jar name without ".jar". .java files are searched as written there; a .class is decompiled in memory only when no
+     * .java covers it (no .java of its own and, for an inner class, none of its outer class). Missing folder: the jar
+     * itself is searched.
+     */
+    private void decompiledJar(Path root, Path jar) throws IOException {
+        String jarName = jar.getFileName().toString();
+        Path folder = decompiled.resolve(root.relativize(jar.getParent()).toString())
+                .resolve(jarName.substring(0, jarName.length() - ".jar".length()));
+        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
+            issue(jar, "", "DECOMPILED_FOLDER_MISSING", "Not found: " + folder + "; the jar itself was searched");
+            archive(jar);
+            return;
+        }
+        log.accept("Decompiled jar: " + jar + " -> " + folder);
+        decompiledJars++;
+        List<Path> list;
+        try (var stream = Files.walk(folder)) {
+            list = stream.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList();
+        }
+        for (Path file : list) {
+            if (Thread.currentThread().isInterrupted()) return;
+            String entry = folder.relativize(file).toString().replace('\\', '/');
+            String lower = entry.toLowerCase(Locale.ROOT);
+            try {
+                if (lower.endsWith(".java")) {
+                    decompiledJava++;
+                    // jar-decompiler writes .java as UTF-8.
+                    try (InputStream in = Files.newInputStream(file)) { text(jar, entry, in, StandardCharsets.UTF_8, "DECOMPILED_JAVA", file); }
+                } else if (lower.endsWith(".class")) {
+                    if (!coveredByJava(file)) decompile(jar, entry, null, file);
+                } else if (lower.endsWith(".jar") || lower.endsWith(".zip") || lower.endsWith(".war") || lower.endsWith(".ear")) {
+                    issue(jar, entry, "NESTED_ARCHIVE_SKIPPED", "Nested archives are not traversed; unpack explicitly and search that folder");
+                } else try (InputStream in = Files.newInputStream(file)) { text(jar, entry, in, options.charset(), "ARCHIVE_TEXT", file); }
+            } catch (Exception ex) { issue(jar, entry, "ENTRY_ERROR", ex.toString()); }
+        }
+    }
+
+    /** True if X.java (or, for X$Inner.class, the outer X.java that holds it) is next to the class file. */
+    private static boolean coveredByJava(Path classFile) {
+        String name = classFile.getFileName().toString();
+        name = name.substring(0, name.length() - ".class".length());
+        if (Files.isRegularFile(classFile.resolveSibling(name + ".java"))) return true;
+        int dollar = name.indexOf('$');
+        return dollar > 0 && Files.isRegularFile(classFile.resolveSibling(name.substring(0, dollar) + ".java"));
     }
 
     private byte[] bounded(InputStream in) throws IOException {
@@ -105,9 +174,10 @@ public final class JarCodeSearch {
         return bytes;
     }
 
-    private void text(Path file, String entry, InputStream in) throws IOException {
+    /** {@code extracted}: the file in the decompiled folder that was read, or null. */
+    private void text(Path file, String entry, InputStream in, Charset charset, String kind, Path extracted) throws IOException {
         byte[] bytes = bounded(in);
-        Charset encoding = options.charset();
+        Charset encoding = charset;
         int offset = 0;
         if (bytes.length >= 2 && bytes[0] == (byte)0xff && bytes[1] == (byte)0xfe) { encoding = StandardCharsets.UTF_16LE; offset = 2; }
         else if (bytes.length >= 2 && bytes[0] == (byte)0xfe && bytes[1] == (byte)0xff) { encoding = StandardCharsets.UTF_16BE; offset = 2; }
@@ -118,13 +188,16 @@ public final class JarCodeSearch {
         try {
             String value = encoding.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes, offset, bytes.length - offset)).toString();
-            search(entry.isEmpty() ? "TEXT" : "ARCHIVE_TEXT", file, entry, value);
+            if (kind.equals("DECOMPILED_JAVA") && (value.contains("/* Could not decompile") || value.contains("Decompilation failed")))
+                issue(file, entry, "PARTIAL_DECOMPILATION", "Some method bodies could not be reconstructed: " + extracted);
+            search(kind, file, entry, value, extracted);
         } catch (CharacterCodingException ex) {
             skipped++; issue(file, entry, "ENCODING_SKIPPED", "Cannot decode as " + encoding + "; use --charset for legacy text");
         }
     }
 
-    private void decompile(Path file, String entry, ZipFile zip) throws IOException {
+    /** {@code source}: the class file on disk, or null when it is read from {@code zip}. */
+    private void decompile(Path file, String entry, ZipFile zip, Path source) throws IOException {
         classes++;
         if (classes % 100 == 0) log.accept("Classes attempted: " + classes + ", matches: " + matches + " (" + file + ")");
         StringBuilder java = new StringBuilder();
@@ -140,7 +213,7 @@ public final class JarCodeSearch {
         };
         CfrDriver.Builder builder = new CfrDriver.Builder().withOutputSink(sink)
                 .withOptions(Map.of("silent", "true", "decompileinnerclasses", "false", "showversion", "false"));
-        String target = entry.isEmpty() ? file.toString() : entry;
+        String target = source != null ? source.toString() : entry;
         if (zip != null) builder.withClassFileSource(new ClassFileSource() {
             public void informAnalysisRelativePathDetail(String use, String actual) {}
             public Collection<String> addJar(String path) { return List.of(); }
@@ -151,7 +224,7 @@ public final class JarCodeSearch {
                 try (InputStream in = zip.getInputStream(found)) { return Pair.make(bounded(in), path); }
             }
         });
-        else if (Files.size(file) > LIMIT) { issue(file, entry, "CLASS_TOO_LARGE", "Exceeds 32 MiB"); return; }
+        else if (Files.size(source) > LIMIT) { issue(file, entry, "CLASS_TOO_LARGE", "Exceeds 32 MiB"); return; }
         try { builder.build().analyse(List.of(target)); }
         catch (RuntimeException ex) { failures.add(ex.toString()); }
         for (String failure : failures) issue(file, entry, "DECOMPILE_ERROR", failure);
@@ -161,10 +234,10 @@ public final class JarCodeSearch {
         }
         if (java.indexOf("/* Could not decompile") >= 0 || java.indexOf("Decompilation failed") >= 0)
             issue(file, entry, "PARTIAL_DECOMPILATION", "Some method bodies could not be reconstructed");
-        search("DECOMPILED_CLASS", file, entry, java.toString());
+        search("DECOMPILED_CLASS", file, entry, java.toString(), source == null || source.equals(file) ? null : source);
     }
 
-    private void search(String kind, Path file, String entry, String text) throws IOException {
+    private void search(String kind, Path file, String entry, String text, Path extracted) throws IOException {
         Matcher matcher = pattern.matcher(text);
         int cursor = 0, line = 1;
         while (matcher.find()) {
@@ -173,7 +246,8 @@ public final class JarCodeSearch {
             int to = text.indexOf('\n', matcher.end());
             if (to < 0) to = text.length();
             String context = text.substring(from, Math.min(to, from + 4000)).strip();
-            row(hits, kind, file.toAbsolutePath().toString(), entry, Integer.toString(line), matcher.group(), context);
+            row(hits, kind, file.toAbsolutePath().toString(), entry, Integer.toString(line), matcher.group(), context,
+                    extracted == null ? "" : extracted.toAbsolutePath().toString());
             matches++;
             if (matches <= 100) log.accept(file + (entry.isEmpty() ? "" : "!/" + entry) + ":" + line + "  " + context);
         }
