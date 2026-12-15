@@ -373,7 +373,27 @@ UPDATE Employee;UID[unique=true];loginDisabled;$setPassword
 
 > 아직 시험하지 않은 순서이다. 흐름은 SAP Help의 "Authorization Code Flow" 페이지(6.1)를 따랐고, 도구 조작 방법과 주의점은 Claude가 덧붙였다.**[출처: Claude]** 실제로 시험한 뒤 결과를 반영할 것.
 
-**0단계: 클라이언트 설정 확인 (Backoffice: System → OAuth → OAuth Clients)**
+**0단계: OAuth 클라이언트 `occ_client`의 설정 확인**
+
+확인하는 대상은 로그인하는 **사용자(직원 계정)가 아니라**, 토큰을 요청하는 애플리케이션인 **OAuth 클라이언트 `occ_client`**(`OAuthClientDetails` 항목)이다. 토큰 요청의 `client_id=occ_client`에 해당한다.**[출처: Claude]**
+
+| 주체 | 이번 예 | 어디에 있나 |
+|---|---|---|
+| 사용자 (누가 로그인하나) | `customerreviewmanager` (직원 계정) | Backoffice의 사용자(Employee) 화면 |
+| **OAuth 클라이언트** (어느 애플리케이션이 토큰을 요청하나) | **`occ_client`** | Backoffice의 **OAuth Clients** 화면 |
+
+보는 방법은 두 가지이다.**[출처: Claude]**
+
+- **Backoffice**: System → OAuth → OAuth Clients에서 `occ_client`를 연다. 메뉴 이름이나 위치는 버전이나 설정에 따라 다를 수 있다. 메뉴가 안 보이면 Backoffice의 검색에서 `OAuthClientDetails` 타입을 찾는다.
+- **hAC(Console → FlexibleSearch)**: 메뉴를 못 찾을 때 쓴다. 속성 이름은 Claude의 기억으로 적었다. 오류가 나면 `SELECT * FROM {OAuthClientDetails}`로 전체 컬럼을 본다.
+
+```sql
+SELECT {clientId}, {authorizedGrantTypes}, {registeredRedirectUri}, {requireProofKey}, {authorities}
+FROM {OAuthClientDetails}
+WHERE {clientId} = 'occ_client'
+```
+
+`occ_client`에 아래 값이 들어 있어야 한다.
 
 | 항목 | 필요한 값 |
 |---|---|
