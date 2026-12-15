@@ -403,9 +403,45 @@ WHERE {clientId} = 'occ_client'
 
 redirect URI가 실제로 존재하는 페이지일 필요는 없다. 브라우저 주소창에서 `code` 값만 읽으면 된다(예: `https://localhost:9002/`).**[출처: Claude]**
 
+**redirect URI는 어디에 쓰나**
+
+redirect URI는 **로그인이 끝난 뒤 브라우저를 돌려보낼 주소**이다. 서버는 로그인에 성공하면 이 주소 뒤에 `?code=...`를 붙여 브라우저를 보낸다. 그 `code`를 토큰으로 바꾸는 흐름이다.
+
+등록된 값을 **한 글자도 바꾸지 말고** 두 군데에 넣는다. 끝의 `/` 유무도 맞춘다.
+
+| 단계 | 넣는 곳 |
+|---|---|
+| 2단계 (브라우저) | authorize URL의 `redirect_uri=` 뒤 |
+| 4단계 (Advanced REST Client) | Body의 `redirect_uri` |
+
+- 2단계 URL에 넣을 때는 URL 인코딩을 하는 것이 안전하다(예: `https://localhost:9002/callback` → `https%3A%2F%2Flocalhost%3A9002%2Fcallback`).**[출처: Claude]**
+- 4단계의 Body는 Advanced REST Client가 인코딩하므로 그대로 넣는다.**[출처: Claude]**
+
+**`requireProofKey=true`이면 (PKCE 필수)**
+
+PKCE는 **code를 요청한 사람과 토큰으로 바꾸는 사람이 같은지** 확인하는 장치이다.**[출처: Claude]**
+
+1. 먼저 비밀 값(**verifier**)을 만들고, 그것을 해시한 **challenge**를 만든다(1단계).
+2. 2단계에서는 **challenge**만 보낸다.
+3. 4단계에서 원래의 **verifier**를 보낸다. 서버가 verifier를 해시해서 challenge와 맞는지 확인한다.
+4. 그래서 code를 가로챈 사람이 있어도 verifier를 모르면 토큰을 받을 수 없다.
+
+| 단계 | 넣는 값 |
+|---|---|
+| 2단계 authorize URL | `code_challenge=<challenge>&code_challenge_method=S256` |
+| 4단계 Body | `code_verifier=<verifier>` |
+
+- 2단계에는 **challenge**, 4단계에는 **verifier**를 넣는다. 반대로 넣으면 `invalid_grant`가 난다.**[출처: Claude]**
+- 같은 쌍은 한 번만 쓴다. 다시 시험할 때는 1단계부터 새로 만든다.**[출처: Claude]**
+- `requireProofKey=false`라면 1단계를 건너뛰고 `code_challenge`, `code_challenge_method`, `code_verifier`를 빼도 된다(4.5.2).
+
 **1단계: code verifier와 code challenge 만들기 (PowerShell)**
 
-4.2.2의 PowerShell 명령을 실행하고, 출력된 `verifier`와 `challenge`를 둘 다 메모한다.
+아래 명령(4.2.2와 같다)을 실행하고, 출력된 `verifier`와 `challenge` 두 줄을 메모장에 복사해 둔다.
+
+```powershell
+$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $verifier = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'); $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)); $challenge = [Convert]::ToBase64String($hash).TrimEnd('=').Replace('+','-').Replace('/','_'); "verifier=$verifier"; "challenge=$challenge"
+```
 
 **2단계: 브라우저에서 로그인**
 
@@ -437,7 +473,7 @@ https://localhost:9002/authorizationserver/oauth/authorize?client_id=occ_client&
 | `grant_type` | `authorization_code` |
 | `code` | 3단계에서 복사한 값 |
 | `redirect_uri` | 2단계에서 보낸 것과 같은 값 |
-| `code_verifier` | 1단계의 verifier |
+| `code_verifier` | 1단계의 **verifier** (challenge가 아님) |
 | `client_id` | `occ_client` |
 | `client_secret` | `occ_client`에 설정된 secret |
 
