@@ -1,7 +1,7 @@
 # SAP Commerce OAuth 토큰 취득 요청 정리 (2211 JDK21)
 
 - 작성일: 2026-12-15
-- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) flow의 요청 방법, 그 근거가 되는 문서
+- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token flow의 요청 방법, 그 근거가 되는 문서
 - 주의: SAP Commerce Cloud 2211의 **JDK 21용 OAuth**를 기준으로 정리했다. JDK 17용 OAuth는 지원 flow가 다르므로 "OAuth2 (JDK 17)" 문서를 볼 것.
 
 ## 1. 현상
@@ -125,11 +125,25 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -u 
 - 브라우저나 HTTP 클라이언트 라이브러리는 보통 쿠키를 자동으로 처리한다. 쿠키 저장이 켜져 있는지, 요청 사이에 쿠키가 버려지지 않는지 확인한다.
 - 로그인 화면이 반복해서 나오거나 flow가 중간에 끊기면 먼저 이 부분을 의심한다.
 
+### 4.3 토큰 갱신: refresh token flow
+
+access token이 만료되었을 때, 사용자가 다시 로그인하지 않고 새 access token을 받는 방법이다. SAP Help의 "Refresh Token Flow" 페이지(6.1 참고)를 바탕으로 정리했다.
+
+- refresh token은 4.2의 authorization code flow에서 토큰을 받을 때 함께 발급된다.
+- 요청 형식은 다른 flow와 같다. POST + form body이고, client 정보는 Basic 인증으로 보낸다.
+
+```powershell
+curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -u "occ_client:secret" -H "Content-Type: application/x-www-form-urlencoded" --data-urlencode "grant_type=refresh_token" --data-urlencode "refresh_token=<refresh-token>"
+```
+
+- 응답으로 새 access token이 돌아온다. 설정에 따라 새 refresh token도 함께 돌아올 수 있다. 새 refresh token이 돌아오면 다음 갱신에는 그 값을 쓴다.
+- client credentials flow(4.1)로 받은 토큰은 사용자가 없으므로, 만료되면 같은 요청으로 다시 받으면 된다.
+
 ## 5. 그래도 안 될 때 확인할 것
 
 1. **OAuthClientDetails 데이터** (Backoffice: System → OAuth → OAuth Clients)
    - `occ_client`가 실제로 존재하는지 확인한다.
-   - `authorizedGrantTypes`에 사용할 grant(`client_credentials` 또는 `authorization_code`)가 들어 있는지 확인한다.
+   - `authorizedGrantTypes`에 사용할 grant(`client_credentials`, `authorization_code`, 갱신을 쓴다면 `refresh_token`)가 들어 있는지 확인한다.
    - `clientSecret`이 맞는지 확인한다. 저장 방식(인코딩 여부)도 함께 본다.
    - authorization code flow라면 `registeredRedirectUri`가 요청의 `redirect_uri`와 맞는지 확인한다.
    - authorization code flow라면 `requireProofKey` 값을 확인한다. `true`(기본)면 `code_challenge`와 `code_verifier`가 필요하다.
@@ -155,6 +169,7 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -u 
 | [Authorization Server](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/c09682f2f14c4172932450f4d32a9e87.html?locale=en-US&version=v2211) | Spring Security 기반. 토큰 엔드포인트는 `/authorizationserver/oauth/token`이고, client 인증 방식은 `client_secret_basic`, `client_secret_post`. authorize, jwks, userinfo, revoke, introspect 엔드포인트도 있다. |
 | [Client Credentials Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/e1c22fc10305494b9fc6ece0bec93327.html?locale=en-US&version=v2211) | POST + `application/x-www-form-urlencoded` + body에 `grant_type=client_credentials` + Basic 인증의 curl 예시. |
 | [Authorization Code Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/a1a1a3e5f5224ff9b1ac615c27fe46b3.html?locale=en-US&version=v2211) | authorize 요청과 토큰 요청의 예시. PKCE는 기본 활성화(`requireProofKey`), `S256`만 지원, code verifier 길이 property, JSESSIONID 쿠키 유지 필요. Spring 6에서는 토큰 요청 파라미터를 URI가 아니라 body로만 보내야 한다고 명시. |
+| [Refresh Token Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/f36f7fc0cc254ac2844f9a003002d04f.html?locale=en-US&version=v2211) | 사용자 재인증 없이 새 access token을 받는 방법. POST + form body에 `grant_type=refresh_token`, `refresh_token` + Basic 인증의 curl 예시. |
 
 > 주의: Help Portal에서 "application token"으로 검색하면 SAP BTP(SaaS Provisioning service)나 Search Service(IAS)의 페이지가 먼저 나온다. 이 페이지들은 토큰을 발급하는 서버가 Commerce의 `/authorizationserver`가 아니므로 참고하지 않는다.
 
@@ -169,6 +184,7 @@ https://www.rfc-editor.org/rfc/rfc6749
 | 3.2 Token Endpoint | 토큰 요청은 반드시 HTTP POST로 보내야 한다. |
 | 4.1.3 Access Token Request (authorization code) | `grant_type=authorization_code`, `code`, (보냈다면) `redirect_uri`를 form 형식으로 body에 넣는다. |
 | 4.4.2 Access Token Request (client credentials) | `grant_type=client_credentials`를 `application/x-www-form-urlencoded` 형식으로 요청 body에 넣는다. |
+| 6 Refreshing an Access Token | `grant_type=refresh_token`, `refresh_token`을 form 형식으로 body에 넣는다. 새 refresh token이 함께 발급될 수 있다. |
 | 2.3.1 Client Password | `client_id` / `client_secret`은 HTTP Basic 인증이 기본이다. body에 넣는 것도 허용하지만 권장하지 않는다. |
 | 부록 B | `application/x-www-form-urlencoded`의 인코딩 규칙 |
 
