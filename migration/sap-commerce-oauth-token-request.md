@@ -311,7 +311,6 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 |---|---|---|
 | A. 사용자 토큰을 받는다 (권장) | authorization code flow(+PKCE, 4.2)로 해당 고객으로 로그인해서 토큰을 받는다. 그 토큰으로 `/users/<본인 userId>`나 `/users/current`를 호출한다. | 클라이언트에 `authorization_code` grant와 절대 URI로 된 redirect URI가 필요하다(4.5). |
 | B. trusted client의 client credentials 토큰을 쓴다 (테스트용으로 간단) | authority에 `ROLE_TRUSTED_CLIENT`가 있는 클라이언트로 client credentials 토큰을 받는다. 다른 사용자의 정보도 조회할 수 있다. | 서버끼리 연동하는 용도의 강한 권한이다. 운영 환경에서는 신중하게 쓴다. 샘플 데이터에 이런 클라이언트(예: `trusted_client`)가 들어 있는 경우가 있다. |
-
 | C. 고객 관리자 직원 계정의 사용자 토큰을 쓴다 | `customermanagergroup`에 속한 직원(Employee) 계정을 만들고(4.7), 그 계정으로 authorization code flow(4.2)에서 로그인해 토큰을 받는다. `ROLE_CUSTOMERMANAGERGROUP` 권한으로 다른 고객의 정보를 조회할 수 있다고 본다.**[출처: Claude]** | password grant는 쓸 수 없으므로 브라우저 로그인이 필요하다. |
 
 먼저 Backoffice(System → OAuth → OAuth Clients)에서 각 클라이언트의 **Authorities**와 **Authorized grant types**를 확인하고, 어느 방법을 쓸지 정한다.
