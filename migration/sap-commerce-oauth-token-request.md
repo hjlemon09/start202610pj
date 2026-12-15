@@ -1,7 +1,7 @@
 # SAP Commerce OAuth 토큰 취득 요청 정리 (2211 JDK21)
 
 - 작성일: 2026-12-15
-- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token / custom SAML token flow의 요청 방법, OAuth 클라이언트(OAuthClientDetails) 설정과 검증 조건, 받은 토큰으로 OCC API를 호출할 때의 401 / 403, 그 근거가 되는 문서
+- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token / custom SAML token flow의 요청 방법, OAuth 클라이언트(OAuthClientDetails) 설정과 검증 조건, 받은 토큰으로 OCC API를 호출할 때의 401 / 403, 고객 관리자 직원 계정을 ImpEx로 만들 때의 password encoding(`pbkdf2` 대신 `argon2`), 그 근거가 되는 문서
 - 주의: SAP Commerce Cloud 2211의 **JDK 21용 OAuth**를 기준으로 정리했다. JDK 17용 OAuth는 지원 flow가 다르므로 "OAuth2 (JDK 17)" 문서를 볼 것.
 - 출처 표시: **[출처: Claude]**가 붙은 부분은 SAP 문서 등에서 확인하지 않고, 작성을 도운 AI(Claude)의 지식이나 추론으로 적은 내용이다. 표시가 없는 부분은 6장의 근거 문서나 실제로 시험한 결과에 바탕을 둔다. 표시된 부분은 실제 환경에서 확인한 뒤에 쓸 것.
 
@@ -312,7 +312,61 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 | A. 사용자 토큰을 받는다 (권장) | authorization code flow(+PKCE, 4.2)로 해당 고객으로 로그인해서 토큰을 받는다. 그 토큰으로 `/users/<본인 userId>`나 `/users/current`를 호출한다. | 클라이언트에 `authorization_code` grant와 절대 URI로 된 redirect URI가 필요하다(4.5). |
 | B. trusted client의 client credentials 토큰을 쓴다 (테스트용으로 간단) | authority에 `ROLE_TRUSTED_CLIENT`가 있는 클라이언트로 client credentials 토큰을 받는다. 다른 사용자의 정보도 조회할 수 있다. | 서버끼리 연동하는 용도의 강한 권한이다. 운영 환경에서는 신중하게 쓴다. 샘플 데이터에 이런 클라이언트(예: `trusted_client`)가 들어 있는 경우가 있다. |
 
+| C. 고객 관리자 직원 계정의 사용자 토큰을 쓴다 | `customermanagergroup`에 속한 직원(Employee) 계정을 만들고(4.7), 그 계정으로 authorization code flow(4.2)에서 로그인해 토큰을 받는다. `ROLE_CUSTOMERMANAGERGROUP` 권한으로 다른 고객의 정보를 조회할 수 있다고 본다.**[출처: Claude]** | password grant는 쓸 수 없으므로 브라우저 로그인이 필요하다. |
+
 먼저 Backoffice(System → OAuth → OAuth Clients)에서 각 클라이언트의 **Authorities**와 **Authorized grant types**를 확인하고, 어느 방법을 쓸지 정한다.
+
+### 4.7 고객 관리자 직원 계정을 ImpEx로 만들기 (실제 사례)
+
+SAP Learning에 실린 ImpEx를 hAC(Console → ImpEx Import)에서 import했다. 자료 그대로는 UPDATE 문이 실패했고, **password encoding을 `pbkdf2`에서 `argon2`로 바꾸자 전부 성공했다.**
+
+#### 4.7.1 성공한 ImpEx
+
+```
+$passwordEncoding=argon2
+$defaultPassword=<비밀번호>
+$setPassword=@encodedPassword[translator=de.hybris.platform.impex.jalo.translators.ConvertPlaintextToEncodedUserPasswordTranslator][default='$passwordEncoding:$defaultPassword']
+
+INSERT_UPDATE Employee;UID[unique=true];name;groups(uid);sessionLanguage(isocode);sessionCurrency(isocode)
+;customerreviewmanager;Customer Review Manager;customermanagergroup;en;EUR
+
+UPDATE Employee;UID[unique=true];loginDisabled;$setPassword
+;customerreviewmanager;false;
+```
+
+- SAP Learning 자료와 다른 곳은 첫 줄(`$passwordEncoding=pbkdf2` → `argon2`)뿐이다.
+- INSERT_UPDATE는 직원 계정을 만들고 `customermanagergroup`에 넣는다.
+- UPDATE는 로그인을 허용(`loginDisabled=false`)하고 비밀번호를 설정한다. 비밀번호 칸이 비어 있으므로 `[default=...]`의 값(`argon2:<비밀번호>`)이 쓰인다.
+
+#### 4.7.2 `pbkdf2`로는 실패한 이유
+
+- `encoding:평문` 형식의 값에서 앞부분은 **비밀번호를 해시할 encoder의 이름**이다. `ConvertPlaintextToEncodedUserPasswordTranslator`가 평문을 그 encoder로 해시해서 저장한다.
+- 이 환경(2211 JDK 21)의 Backoffice에서 사용자의 Password encoding 선택지를 확인하니 **표준, argon2, scrypt, bcrypt 네 개뿐이었고 `pbkdf2`가 없었다.** 그래서 `pbkdf2`를 지정한 UPDATE가 실패했다.
+- SAP Learning 자료는 `pbkdf2`를 쓸 수 있던 버전을 전제로 쓰인 것으로 보인다.**[출처: Claude]** 이전 버전의 자료를 볼 때는 password grant(3장)처럼 바뀐 부분이 있다는 점에 주의한다.
+
+| encoder | 설명 **[출처: Claude]** |
+|---|---|
+| `argon2` | 메모리를 많이 쓰게 해서 공격을 어렵게 하는 최신 방식. 현재 가장 권장되는 방식 중 하나 |
+| `scrypt` | 역시 메모리를 많이 쓰는 방식 |
+| `bcrypt` | 오래전부터 널리 쓰인 방식 |
+| `pbkdf2` | 비밀번호에 salt를 섞어 해시를 여러 번 반복하는 방식(RFC 8018). **이 환경에서는 쓸 수 없었다.** |
+
+> 주의: SAP Commerce에서 encoding `*`는 해시하지 않고 **평문으로 저장**한다는 뜻으로 쓰여 왔다고 알려져 있다.**[출처: Claude]** Backoffice의 "표준"이 `*`를 가리키는지는 확인하지 못했다. 원인이 확실해질 때까지는 `argon2`처럼 encoder를 명시한다.
+
+#### 4.7.3 hAC의 ImpEx 에러 읽는 법
+
+실패한 줄은 아래 형식으로 표시된다.
+
+```
+<헤더 줄>,,,,de.hybris.platform.impex.jalo.ImpExException[HY--1];<실패한 데이터 줄>
+```
+
+- `ImpExException[HY--1]`은 구체적인 원인이 들어 있지 않은 일반 오류이다. 이번에도 메시지에 encoder 이야기는 나오지 않았다.
+- 원인을 좁힐 때는 **컬럼을 하나씩 빼면서 다시 import한다.** 이번에는 UPDATE에서 비밀번호 컬럼을 빼자 성공해서, 비밀번호 컬럼이 원인임을 알 수 있었다.
+- 자세한 예외는 서버 콘솔 로그에 남는 경우가 많다.**[출처: Claude]**
+- modifier는 `[이름=값]` 형식이다. `[default='...']`처럼 `=`로 잇는다(`:`가 아니다). 오타(`deault` 등)에도 주의한다.
+
+> 참고: 한국어 Windows에서는 백슬래시(`\`)가 글꼴에 따라 `₩`로 보인다. 같은 문자이다. ImpEx에서 `\`는 줄 끝에 붙여 다음 줄로 이어 쓸 때 쓰는 정상적인 문자이다. 입력이 잘 안 되면 한/영 키로 영문 모드로 바꾸거나, 메모장에서 쓴 것을 붙여 넣는다.**[출처: Claude]**
 
 ## 5. 그래도 안 될 때 확인할 것
 
@@ -350,6 +404,7 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 | URL을 고쳐도 토큰이 나오지 않는다 | `grant_type=password`로 보냈다. JDK 21에서는 password flow를 지원하지 않는다. | 애플리케이션 토큰이면 `client_credentials`(4.1), 사용자 토큰이면 authorization code flow(4.2)를 쓴다. |
 | Swagger UI에서 OCC API를 호출하면 401 `Full authentication is required to access this resource` | 토큰을 붙이지 않았다. | Swagger UI의 **Authorize** 버튼에서 토큰을 설정한다(4.6.1). |
 | 토큰을 붙여 `/users/{userId}`를 호출하면 403 `Access is denied` | client credentials 토큰에는 사용자 권한이 없다. | 사용자 토큰 또는 trusted client의 토큰을 쓴다(4.6.4). |
+| 직원 계정을 만드는 ImpEx의 UPDATE 문이 `ImpExException[HY--1]`로 실패한다 | password encoding으로 `pbkdf2`를 지정했지만, 이 환경에는 `pbkdf2` encoder가 없다(표준, argon2, scrypt, bcrypt만 있다). | `$passwordEncoding=argon2`로 바꾼다(4.7). |
 
 ### 5.2 응답으로 원인 찾기 (client credentials의 경우)
 
