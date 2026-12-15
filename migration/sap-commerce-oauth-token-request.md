@@ -399,7 +399,7 @@ UPDATE Employee;UID[unique=true];loginDisabled;$setPassword
 
 직원 계정은 사람이 로그인하는 계정이다. JDK 21에서는 password grant를 쓸 수 없으므로 authorization code flow(+PKCE, 4.2)로 토큰을 받는다.
 
-> **실제로 성공한 순서이다.** 이 순서로 직원 계정의 토큰을 받고, 5단계의 API 호출까지 성공했다. 도중에 4단계에서 한 번 `invalid_grant`가 났지만, 1단계부터 다시 해서 새 code를 받아 바로 교환하자 성공했다(정확한 원인은 확인하지 못했다). 흐름은 SAP Help의 "Authorization Code Flow" 페이지(6.1)를 따랐고, 도구 조작 방법과 주의점 중 표시가 있는 부분은 Claude가 덧붙였다.**[출처: Claude]**
+> **실제로 성공한 순서이다.** 이 순서로 직원 계정의 토큰을 받고, 5단계의 API 호출까지 성공했다. 도중에 4단계에서 한 번 `invalid_grant`가 났다. 원인은 **code 값을 잘못 입력한 것**이었고, 1단계부터 다시 해서 새 code를 정확히 복사해 바로 교환하자 성공했다. 흐름은 SAP Help의 "Authorization Code Flow" 페이지(6.1)를 따랐고, 도구 조작 방법과 주의점 중 표시가 있는 부분은 Claude가 덧붙였다.**[출처: Claude]**
 
 **0단계: OAuth 클라이언트 `occ_client`의 설정 확인**
 
@@ -564,7 +564,7 @@ Authorization: Bearer <4단계의 access_token>
 | 토큰을 붙여 `/users/{userId}`를 호출하면 403 `Access is denied` | client credentials 토큰에는 사용자 권한이 없다. | 사용자 토큰 또는 trusted client의 토큰을 쓴다(4.6.4). |
 | 직원 계정을 만드는 ImpEx의 UPDATE 문이 `ImpExException[HY--1]`로 실패한다 | password encoding으로 `pbkdf2`를 지정했지만, 이 환경에는 `pbkdf2` encoder가 없다(표준, argon2, scrypt, bcrypt만 있다). | `$passwordEncoding=argon2`로 바꾼다(4.7). |
 | 로그인 후 302 다음에 404가 된다 | 정상이다. redirect URI에 실제 페이지가 없어서 404가 날 뿐이다. | 주소창의 `code=` 뒤의 값을 복사해서 바로 토큰 교환을 한다(4.7.4). 주소창에 `code=`가 없으면 authorize URL부터 다시 연다. |
-| 토큰 교환(code → 토큰)이 `invalid_grant`로 실패한다 | code 만료·재사용, verifier와 challenge의 짝 불일치, `redirect_uri` 불일치 등.**[출처: Claude]** | 1단계(PKCE 값 생성)부터 다시 해서 새 code를 받고 바로 교환한다. 실제로 이 방법으로 성공했다(4.7.4). |
+| 토큰 교환(code → 토큰)이 `invalid_grant`로 실패한다 | 실제 사례에서는 **code 값을 잘못 입력**했다. 그 밖에 code 만료·재사용, verifier와 challenge의 짝 불일치, `redirect_uri` 불일치도 원인이 될 수 있다.**[출처: Claude]** | 주소창의 `code=` 뒤에서 `&` 앞까지를 정확히 복사한다. 한 번 실패한 code는 다시 쓰지 말고, 1단계(PKCE 값 생성)부터 다시 해서 새 code를 받아 바로 교환한다(4.7.4). |
 | 토큰을 붙여 `/users/{userId}`를 호출하면 `It's not allowed to execute this call from the current channel`(`AccessDeniedError`) | 사이트가 B2B 채널인데 B2C용 API를 호출했다. | B2B 사이트에서는 `/orgUsers/{userId}`를 쓴다(4.6.5). |
 
 ### 5.2 응답으로 원인 찾기 (client credentials의 경우)
