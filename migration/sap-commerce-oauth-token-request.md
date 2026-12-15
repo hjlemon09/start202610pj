@@ -3,6 +3,7 @@
 - 작성일: 2026-12-15
 - 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token / custom SAML token flow의 요청 방법, OAuth 클라이언트(OAuthClientDetails) 설정과 검증 조건, 받은 토큰으로 OCC API를 호출할 때의 401 / 403, 그 근거가 되는 문서
 - 주의: SAP Commerce Cloud 2211의 **JDK 21용 OAuth**를 기준으로 정리했다. JDK 17용 OAuth는 지원 flow가 다르므로 "OAuth2 (JDK 17)" 문서를 볼 것.
+- 출처 표시: **[출처: Claude]**가 붙은 부분은 SAP 문서 등에서 확인하지 않고, 작성을 도운 AI(Claude)의 지식이나 추론으로 적은 내용이다. 표시가 없는 부분은 6장의 근거 문서나 실제로 시험한 결과에 바탕을 둔다. 표시된 부분은 실제 환경에서 확인한 뒤에 쓸 것.
 
 ## 1. 현상
 
@@ -21,7 +22,7 @@ password=********
 원인은 두 가지이다.
 
 1. **JDK 21에서는 password grant(`grant_type=password`)를 지원하지 않는다.** 요청 방식을 고쳐도 이 grant로는 토큰을 받을 수 없다.
-2. **GET 또는 query param으로 보냈다.** 토큰 엔드포인트는 POST + form body만 처리한다. 그래서 요청이 토큰 엔드포인트의 필터에 걸리지 않았고, 로그인 페이지로 리다이렉트되었다.
+2. **GET 또는 query param으로 보냈다.** 토큰 엔드포인트는 POST + form body만 처리한다. 그래서 요청이 토큰 엔드포인트의 필터에 걸리지 않았고, 로그인 페이지로 리다이렉트되었다(리다이렉트가 일어나는 구조의 설명 **[출처: Claude]**).
    - SAP Help의 "Authorization Code Flow" 페이지에도 명시되어 있다. 원문: "In Spring 6, parameters can only be transmitted in request-body and must not be included in request URIs."
 
 따라서 목적에 맞는 flow로 바꿔야 한다(4장 참고).
@@ -58,7 +59,7 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
 ```
 
 - 필요하면 `scope` 파라미터를 추가한다.
-- Postman을 쓴다면 Params 탭이 아니라 **Body 탭 → `x-www-form-urlencoded`**에 값을 넣는다.
+- Postman을 쓴다면 Params 탭이 아니라 **Body 탭 → `x-www-form-urlencoded`**에 값을 넣는다. **[출처: Claude]**
 - 성공하면 `access_token`, `token_type`, `expires_in` 등이 들어 있는 JSON이 돌아온다.
 
 #### 4.1.1 Advanced REST Client 설정 예시 (실제로 토큰 취득에 성공한 설정)
@@ -90,12 +91,12 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
 |---|---|
 | `access_token` | API를 호출할 때 쓰는 토큰 |
 | `token_type: Bearer` | API 요청 헤더에 `Authorization: Bearer <access_token>` 형태로 붙인다. |
-| `expires_in: 3599` | 약 1시간 유효하다. 만료되면 같은 요청으로 다시 받는다(refresh token은 발급되지 않는다). |
+| `expires_in: 3599` | 약 1시간 유효하다. 만료되면 같은 요청으로 다시 받는다. refresh token은 발급되지 않는다(실제 응답, RFC 6749 4.4.3). |
 
 #### 4.1.2 애플리케이션 토큰으로 할 수 있는 것과 없는 것
 
 - client credentials로 받은 토큰은 **사용자 없이 발급된 애플리케이션 토큰**이다.
-- 익명이나 클라이언트 권한으로 쓸 수 있는 OCC API(상품 조회, 고객 등록 등)에는 쓸 수 있다.
+- 익명이나 클라이언트 권한으로 쓸 수 있는 OCC API(상품 조회, 고객 등록 등)에는 쓸 수 있다. **[출처: Claude]**
 - **특정 사용자로 로그인해야 하는 API**(`/users/current/...`, 장바구니, 주문 조회 등)는 403이 날 수 있다. 그런 API에는 4.2의 authorization code flow로 받은 사용자 토큰이 필요하다. 실제 사례는 4.6을 볼 것.
 
 ### 4.2 사용자 토큰 (사용자로 로그인): authorization code flow (+ PKCE)
@@ -121,7 +122,7 @@ password grant 대신 이 flow를 쓴다. SAP Help의 "Authorization Code Flow" 
   - `authserver.authorizationCode.pkce.codeVerifier.length.max` (기본 128)
 - code challenge: `BASE64URL-ENCODE(SHA256(ASCII(code_verifier)))`
 
-PowerShell에서 만드는 예시이다(verifier와 challenge 모두 43자가 된다).
+PowerShell에서 만드는 예시이다(verifier와 challenge 모두 43자가 된다). **[출처: Claude]** 길이는 실행해서 확인했지만, 이 값으로 실제 서버에 요청해 보지는 않았다.
 
 ```powershell
 $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $verifier = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'); $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)); $challenge = [Convert]::ToBase64String($hash).TrimEnd('=').Replace('+','-').Replace('/','_'); "verifier=$verifier"; "challenge=$challenge"
@@ -160,21 +161,21 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -u 
 - authorization code를 받는 동안 authorization server는 서버 쪽 세션으로 상태를 유지한다.
 - 그래서 authorize 요청 때 받은 **`JSESSIONID` 쿠키가 이후 요청에 계속 포함되어야 한다.** 쿠키가 빠지면 flow가 실패한다.
 - 브라우저나 HTTP 클라이언트 라이브러리는 보통 쿠키를 자동으로 처리한다. 쿠키 저장이 켜져 있는지, 요청 사이에 쿠키가 버려지지 않는지 확인한다.
-- 로그인 화면이 반복해서 나오거나 flow가 중간에 끊기면 먼저 이 부분을 의심한다.
+- 로그인 화면이 반복해서 나오거나 flow가 중간에 끊기면 먼저 이 부분을 의심한다. **[출처: Claude]**
 
 ### 4.3 토큰 갱신: refresh token flow
 
 access token이 만료되었을 때, 사용자가 다시 로그인하지 않고 새 access token을 받는 방법이다. SAP Help의 "Refresh Token Flow" 페이지(6.1 참고)를 바탕으로 정리했다.
 
-- refresh token은 4.2의 authorization code flow에서 토큰을 받을 때 함께 발급된다.
+- refresh token은 4.2의 authorization code flow에서 토큰을 받을 때 함께 발급될 수 있다("Authorization Code Flow" 페이지에 "access or access and refresh tokens"라고 되어 있다). 클라이언트에 `refresh_token` grant가 필요하다고 보는 것은 **[출처: Claude]**
 - 요청 형식은 다른 flow와 같다. POST + form body이고, client 정보는 Basic 인증으로 보낸다.
 
 ```powershell
 curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -u "occ_client:secret" -H "Content-Type: application/x-www-form-urlencoded" --data-urlencode "grant_type=refresh_token" --data-urlencode "refresh_token=<refresh-token>"
 ```
 
-- 응답으로 새 access token이 돌아온다. 설정에 따라 새 refresh token도 함께 돌아올 수 있다. 새 refresh token이 돌아오면 다음 갱신에는 그 값을 쓴다.
-- client credentials flow(4.1)로 받은 토큰은 사용자가 없으므로, 만료되면 같은 요청으로 다시 받으면 된다.
+- 응답으로 새 access token이 돌아온다. 새 refresh token도 함께 돌아올 수 있다(RFC 6749 6절). 새 refresh token이 돌아오면 다음 갱신에는 그 값을 쓴다.
+- client credentials flow(4.1)로 받은 토큰은 만료되면 같은 요청으로 다시 받으면 된다. **[출처: Claude]**
 
 ### 4.4 SAML SSO 로그인 후 토큰 받기: custom SAML token flow
 
@@ -182,7 +183,7 @@ SAML SSO로 로그인한 사용자의 토큰을 받는 SAP Commerce 고유의 gr
 
 - SSO 인증 중에 `samlsinglesignon` extension이 발급한 **login token**을 access token으로 교환한다.
 - public client와 confidential client 모두에 설정할 수 있다.
-- SAML SSO를 쓰지 않는 환경이라면 이 flow는 쓰지 않는다. 사용자 토큰은 4.2의 authorization code flow로 받는다.
+- SAML SSO를 쓰지 않는 환경이라면 이 flow는 쓰지 않는다. 사용자 토큰은 4.2의 authorization code flow로 받는다. **[출처: Claude]**
 
 #### 4.4.1 전제 조건
 
@@ -224,8 +225,8 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
 
 | 종류 | 설정 | 설명 |
 |---|---|---|
-| confidential client | `public=false` (기본) | secret을 안전하게 보관할 수 있는 클라이언트(서버 쪽 애플리케이션 등). client secret이 필요하다. |
-| public client | `public=true` | secret을 보관할 수 없는 클라이언트(브라우저의 SPA, 모바일 앱 등). secret을 가질 수 없다. |
+| confidential client | `public=false` (기본) | client secret이 필요하다. 예: 서버 쪽 애플리케이션처럼 secret을 안전하게 보관할 수 있는 클라이언트 **[출처: Claude]** |
+| public client | `public=true` | secret을 가질 수 없다. 예: 브라우저의 SPA, 모바일 앱처럼 secret을 보관할 수 없는 클라이언트 **[출처: Claude]** |
 
 #### 4.5.2 PKCE (`requireProofKey`)
 
@@ -244,11 +245,11 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
 authserver.authorizationCode.absolute.redirect.uri.check=false
 ```
 
-> 이전 버전에서 상대 redirect URI로 등록한 클라이언트를 그대로 가져왔다면, JDK 21 환경에서 authorization code flow가 실패할 수 있다. 마이그레이션 때 확인할 것.
+> 이전 버전에서 상대 redirect URI로 등록한 클라이언트를 그대로 가져왔다면, JDK 21 환경에서 authorization code flow가 실패할 수 있다. 마이그레이션 때 확인할 것. **[출처: Claude]**
 
 #### 4.5.4 클라이언트 검증 (`DefaultOAuthClientDetailsValidator`)
 
-OAuthClientDetails를 만들거나 수정할 때마다 아래 조건을 검사한다. 하나라도 맞지 않으면 **`InterceptorException`**이 발생하고 저장되지 않는다. ImpEx로 클라이언트를 import할 때도 이 검사가 적용된다.
+OAuthClientDetails를 만들거나 수정할 때마다 아래 조건을 검사한다. 하나라도 맞지 않으면 **`InterceptorException`**이 발생하고 저장되지 않는다. ImpEx로 클라이언트를 import할 때도 이 검사가 적용된다고 본다. **[출처: Claude]**
 
 | 대상 | 조건 |
 |---|---|
@@ -267,7 +268,7 @@ OAuthClientDetails를 만들거나 수정할 때마다 아래 조건을 검사�
 authserver.client.validation.dry.run=true
 ```
 
-> 마이그레이션 중 기존 클라이언트 데이터가 검사에 걸려 import가 실패하면, dry run 모드로 경고 로그를 보고 고칠 곳을 찾는 데 쓸 수 있다. 문제를 고친 뒤에는 `false`로 되돌린다.
+> 마이그레이션 중 기존 클라이언트 데이터가 검사에 걸려 import가 실패하면, dry run 모드로 경고 로그를 보고 고칠 곳을 찾는 데 쓸 수 있다. 문제를 고친 뒤에는 `false`로 되돌린다. **[출처: Claude]**
 
 ### 4.6 받은 토큰으로 OCC API 호출하기 (예: `GET /{baseSiteId}/users/{userId}`)
 
@@ -278,6 +279,8 @@ OCC API를 호출할 때는 받은 access token을 `Authorization` 헤더에 붙
 ```powershell
 curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/occ/v2/<baseSiteId>/users/<userId>"
 ```
+
+헤더 형식은 RFC 6750 2.1(6.4.2)에 따른다. 아래 항목은 **[출처: Claude]**
 
 - userId에 `@`가 들어 있으면 URL 안에서 `%40`으로 인코딩해 두면 안전하다(예: `testreviewer1%40hybris.com`).
 - GET이므로 body는 필요 없다.
@@ -293,7 +296,7 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 
 #### 4.6.3 client credentials 토큰으로 `/users/{userId}`를 호출하면 403이 나는 이유
 
-- client credentials로 받은 토큰(4.1)에는 사용자가 없고, 클라이언트(`occ_client` 등)에 설정된 authority만 들어 있다. 보통은 `ROLE_CLIENT` 정도이다.
+- client credentials로 받은 토큰(4.1)에는 사용자가 없고, 클라이언트(`occ_client` 등)에 설정된 authority만 들어 있다. 보통은 `ROLE_CLIENT` 정도이다. **[출처: Claude]**
 - OCC의 `/users/{userId}` 같은 사용자 API는 일반적으로 아래 중 하나의 권한을 요구한다.
   - **고객 본인**으로 로그인한 토큰(`ROLE_CUSTOMERGROUP`)
   - **trusted client**의 토큰(`ROLE_TRUSTED_CLIENT`)
@@ -302,7 +305,7 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 
 > 위 권한 목록은 SAP Commerce 1905의 공개 Javadoc(6.4.1)으로 확인했다. 2211에서도 같은지는 사용 중인 버전의 `UsersController` 소스에 붙은 `@Secured`로 확인할 것.
 
-#### 4.6.4 해결 방법
+#### 4.6.4 해결 방법 **[출처: Claude]**
 
 | 방법 | 내용 | 주의 |
 |---|---|---|
@@ -312,6 +315,8 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 먼저 Backoffice(System → OAuth → OAuth Clients)에서 각 클라이언트의 **Authorities**와 **Authorized grant types**를 확인하고, 어느 방법을 쓸지 정한다.
 
 ## 5. 그래도 안 될 때 확인할 것
+
+> 이 장의 확인 항목은 4장의 SAP 문서 내용(참조 번호가 붙은 항목)을 빼면 일반적인 SAP Commerce 운영 지식으로 적었다. **[출처: Claude]**
 
 1. **OAuthClientDetails 데이터** (Backoffice: System → OAuth → OAuth Clients)
    - `occ_client`가 실제로 존재하는지 확인한다.
@@ -334,19 +339,21 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
    - `localextensions.xml`에 `oauth2` extension이 있는지 확인한다.
    - hAC의 Platform → Extensions에서 `/authorizationserver` 웹 경로가 올라와 있는지 확인한다.
 
-오류가 계속되면 응답의 HTTP 상태 코드와 JSON의 `error`, `error_description`을 보고 원인을 좁힌다. 지원하지 않는 grant라면 보통 `unsupported_grant_type`이 돌아온다.
+오류가 계속되면 응답의 HTTP 상태 코드와 JSON의 `error`, `error_description`을 보고 원인을 좁힌다. 지원하지 않는 grant라면 `unsupported_grant_type`이 돌아온다(RFC 6749 5.2).
 
 ### 5.1 자주 하는 실수 (실제 사례)
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
 | 로그인 페이지 HTML이 돌아온다 | GET으로 보냈거나 파라미터를 query param에 넣었다. 토큰 엔드포인트의 필터에 걸리지 않고 로그인 페이지로 리다이렉트된다. | POST + `Content-Type: application/x-www-form-urlencoded` + 값은 body에 넣는다. |
-| 403이 돌아온다 | URL을 `/oauth/token**s**`로 잘못 썼다(끝에 s). 존재하지 않는 경로라서 토큰 엔드포인트의 필터에 걸리지 않았다. 일반 보안 체인이 POST를 거부한 것으로 보인다(CSRF 검사로 추정). | URL을 `/authorizationserver/oauth/token`으로 고친다. |
+| 403이 돌아온다 | URL을 `/oauth/token**s**`로 잘못 썼다(끝에 s). 존재하지 않는 경로라서 토큰 엔드포인트의 필터에 걸리지 않았다. 일반 보안 체인이 POST를 거부한 것으로 보인다(CSRF 검사로 추정 **[출처: Claude]**). | URL을 `/authorizationserver/oauth/token`으로 고친다. |
 | URL을 고쳐도 토큰이 나오지 않는다 | `grant_type=password`로 보냈다. JDK 21에서는 password flow를 지원하지 않는다. | 애플리케이션 토큰이면 `client_credentials`(4.1), 사용자 토큰이면 authorization code flow(4.2)를 쓴다. |
 | Swagger UI에서 OCC API를 호출하면 401 `Full authentication is required to access this resource` | 토큰을 붙이지 않았다. | Swagger UI의 **Authorize** 버튼에서 토큰을 설정한다(4.6.1). |
 | 토큰을 붙여 `/users/{userId}`를 호출하면 403 `Access is denied` | client credentials 토큰에는 사용자 권한이 없다. | 사용자 토큰 또는 trusted client의 토큰을 쓴다(4.6.4). |
 
 ### 5.2 응답으로 원인 찾기 (client credentials의 경우)
+
+오류 코드(`invalid_client`, `unauthorized_client`, `unsupported_grant_type`)와 상태 코드는 RFC 6749 5.2에 따른다. 각 오류를 어디서 확인할지는 **[출처: Claude]**
 
 | 응답 | 의미 |
 |---|---|
@@ -354,7 +361,7 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 | 401 `invalid_client` | `client_id`나 `client_secret`이 틀렸다. Backoffice에서 클라이언트의 secret을 확인한다. |
 | 400 `unauthorized_client` 등 | 클라이언트의 `authorizedGrantTypes`에 `client_credentials`가 없다. |
 | 400 `unsupported_grant_type` | 지원하지 않는 grant(`password` 등)를 보냈다. |
-| 403 | URL이 틀렸을 가능성이 크다(5.1). 응답 본문과 서버 콘솔 로그(Spring Security 메시지)를 확인한다. |
+| 403 | URL이 틀렸을 가능성이 크다(5.1, 실제 사례). 응답 본문과 서버 콘솔 로그(Spring Security 메시지)를 확인한다. **[출처: Claude]** |
 
 ## 6. 근거 문서
 
@@ -378,6 +385,8 @@ curl.exe -k -H "Authorization: Bearer <access_token>" "https://localhost:9002/oc
 
 https://www.rfc-editor.org/rfc/rfc6749
 
+> 아래 표의 각 절의 요약은 Claude가 정리했다. 이 문서를 만들 때 RFC 원문을 직접 열어 대조하지는 않았다. **[출처: Claude]**
+
 "form 방식"은 SAP 고유 규칙이 아니라 OAuth 2.0 표준의 규칙이다. 여기서 "form"이란 HTML `<form>`이 POST할 때 쓰는 `application/x-www-form-urlencoded` 형식을 말한다. 즉 `key=value&key2=value2` 문자열을 URL 뒤가 아니라 **요청 body**에 넣는 방식이다.
 
 | 절 | 내용 |
@@ -385,11 +394,15 @@ https://www.rfc-editor.org/rfc/rfc6749
 | 3.2 Token Endpoint | 토큰 요청은 반드시 HTTP POST로 보내야 한다. |
 | 4.1.3 Access Token Request (authorization code) | `grant_type=authorization_code`, `code`, (보냈다면) `redirect_uri`를 form 형식으로 body에 넣는다. |
 | 4.4.2 Access Token Request (client credentials) | `grant_type=client_credentials`를 `application/x-www-form-urlencoded` 형식으로 요청 body에 넣는다. |
+| 4.4.3 Access Token Response (client credentials) | client credentials의 응답에는 refresh token을 넣지 않는 것이 권장된다(SHOULD NOT). |
+| 5.2 Error Response | 토큰 요청 실패 시의 오류 코드. `invalid_client`(클라이언트 인증 실패, 401 가능), `unauthorized_client`(이 클라이언트에 허용되지 않은 grant), `unsupported_grant_type`(서버가 지원하지 않는 grant) 등. 기본 상태 코드는 400. |
 | 6 Refreshing an Access Token | `grant_type=refresh_token`, `refresh_token`을 form 형식으로 body에 넣는다. 새 refresh token이 함께 발급될 수 있다. |
 | 2.3.1 Client Password | `client_id` / `client_secret`은 HTTP Basic 인증이 기본이다. body에 넣는 것도 허용하지만 권장하지 않는다. |
 | 부록 B | `application/x-www-form-urlencoded`의 인코딩 규칙 |
 
 ### 6.3 Spring Authorization Server
+
+> 이 절은 Claude의 지식으로 적었다. 이 문서를 만들 때 Spring 문서를 직접 열어 대조하지는 않았다. **[출처: Claude]**
 
 - 토큰 엔드포인트 필터(`OAuth2TokenEndpointFilter`)는 기본적으로 **POST 요청만** 처리한다.
 - GET 요청은 이 필터에 걸리지 않고 다음 보안 체인으로 넘어가서 로그인 페이지로 리다이렉트된다(1장의 현상).
@@ -412,11 +425,13 @@ public UserWsDTO getUser(...)
 - 같은 클래스의 `replaceUser`, `getUserCustomerGroups` 등에도 같은 세 권한이 지정되어 있다.
 - 이 권한 중 어느 것도 없는 토큰(일반 클라이언트의 client credentials 토큰 등)으로 호출하면 403이 된다(4.6.3).
 
-> 주의: 공개된 Javadoc은 **1905** 버전(`ycommercewebservices`)이다. 2211 버전의 Javadoc은 SAP 계정 로그인이 필요해서 확인하지 못했다. 2211에서는 controller가 `commercewebservices` extension에 있다. 실제 프로젝트의 `UsersController` 소스에서 `@Secured`를 확인할 것.
+> 주의: 공개된 Javadoc은 **1905** 버전(`ycommercewebservices`)이다. 2211 버전의 Javadoc은 SAP 계정 로그인이 필요해서 확인하지 못했다. 2211에서는 controller가 `commercewebservices` extension에 있다 **[출처: Claude]**. 실제 프로젝트의 `UsersController` 소스에서 `@Secured`를 확인할 것.
 
 #### 6.4.2 RFC 6750 (Bearer Token Usage): Bearer 헤더와 401 / 403
 
 https://www.rfc-editor.org/rfc/rfc6750
+
+> 아래 요약은 Claude가 정리했다. RFC 원문을 직접 열어 대조하지는 않았다. **[출처: Claude]**
 
 | 절 | 내용 |
 |---|---|
@@ -427,9 +442,11 @@ https://www.rfc-editor.org/rfc/rfc6750
 
 https://www.rfc-editor.org/rfc/rfc9110
 
+> 아래 요약은 Claude가 정리했다. RFC 원문을 직접 열어 대조하지는 않았다. **[출처: Claude]**
+
 | 절 | 내용 |
 |---|---|
 | 15.5.2 401 Unauthorized | 유효한 인증 정보가 없어서 요청이 처리되지 않았다. |
 | 15.5.4 403 Forbidden | 서버는 요청을 이해했지만 처리를 거부했다. 인증 정보가 있어도 권한이 부족하면 이 코드가 된다. |
 
-> `Full authentication is required to access this resource`는 인증 정보 없이 보호된 리소스에 접근했을 때 Spring Security가 돌려주는 메시지이다. `Access is denied`는 인증은 되었지만 `@Secured` 등의 권한 검사에 실패했을 때의 메시지이다.
+> `Full authentication is required to access this resource`는 인증 정보 없이 보호된 리소스에 접근했을 때 Spring Security가 돌려주는 메시지이다. `Access is denied`는 인증은 되었지만 `@Secured` 등의 권한 검사에 실패했을 때의 메시지이다. **[출처: Claude]**
