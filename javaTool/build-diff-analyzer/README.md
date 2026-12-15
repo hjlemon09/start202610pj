@@ -51,7 +51,7 @@ Run a build command in the after folder before comparing?
 - **성공 판정:** 종료 코드가 0이고, 출력에 `BUILD FAILED`(ant의 실패 표시)가 없으면 성공입니다.
 - **실패하면** `The build failed. Compare the folders anyway? [y/N]`라고 묻습니다. `y`이면 비교하고, 그 밖에는 비교하지 않고 `summary.csv`와 `build-output.log`만 남깁니다. 어느 쪽이든 종료 코드는 `1`입니다.
 
-**팀의 템플릿 [otherTool/execute_template.bat](../../otherTool/execute_template.bat)을 그대로 쓸 수 있습니다.** 템플릿은 `EXECUTE_HYBRIS_ROOT`가 이미 설정되어 있으면 EDIT HERE의 값(`C:\hybris`)으로 덮어쓰지 않으므로, 이 도구에서 실행하면 after 폴더를 빌드합니다. `EXECUTE_COMMAND`만 명령에 맞게 바꾼 복사본(예: `clean_all.bat`, `initialize.bat`)을 만들어 두고 경로를 입력하면 됩니다. 템플릿 자체 로그(`EXECUTE_LOG_DIRECTORY`)도 그대로 남습니다.
+**팀의 템플릿 [otherTool/execute_template.bat](../../otherTool/execute_template.bat)을 그대로 쓸 수 있습니다.** 템플릿은 `EXECUTE_HYBRIS_ROOT`가 이미 설정되어 있으면 EDIT HERE의 값(`C:\hybris`)으로 덮어쓰지 않으므로, 이 도구에서 실행하면 after 폴더를 빌드합니다. `EXECUTE_COMMAND`만 명령에 맞게 바꾼 복사본(예: `clean_all.bat`, `initialize.bat`)을 만들어 두고 경로를 입력하면 됩니다. 템플릿 자체 로그(`EXECUTE_LOG_DIRECTORY`)도 그대로 남습니다. 템플릿은 혼자 실행하면 끝에서 키 입력을 기다리지만(pause), 이 도구는 환경 변수 `EXECUTE_NO_PAUSE`를 설정하므로 기다리지 않고 비교로 넘어갑니다.
 
 > 템플릿을 혼자 실행할 때는 지금처럼 EDIT HERE의 `EXECUTE_HYBRIS_ROOT`가 쓰입니다. 다만 그 명령 프롬프트에 `EXECUTE_HYBRIS_ROOT`가 이미 설정되어 있으면 그 값이 쓰입니다.
 

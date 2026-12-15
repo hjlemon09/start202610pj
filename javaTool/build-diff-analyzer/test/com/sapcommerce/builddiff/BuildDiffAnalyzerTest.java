@@ -191,7 +191,8 @@ public final class BuildDiffAnalyzerTest {
                 .equals("built") && log.contains("ant reinstall_addons") && log.contains("BUILD SUCCESSFUL"),
                 "template build in the after folder: " + r.build() + "\n" + log);
         try (var s = Files.list(logs)) {
-            check(s.anyMatch(p -> p.getFileName().toString().startsWith("execute_template_")), "template log written");
+            check(s.anyMatch(p -> p.getFileName().toString().startsWith("tpl after_execute_template_")),
+                    "template log written, named after the hybris root");
         }
     }
 

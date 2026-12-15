@@ -16,14 +16,17 @@ rem ===================== END EDIT HERE =====================
 
 rem Run from cmd: execute_template.bat
 rem Requires Windows PowerShell (powershell.exe), included with Windows.
-rem Log filenames: {last folder of EXECUTE_LOG_DIRECTORY}_{bat name without extension}_yyyyMMdd_HHmmss_fff.log (UTF-8).
-rem   e.g. C:\hybris_logs -> hybris_logs_execute_template_20261215_093000_123.log
+rem Log filenames: {last folder of EXECUTE_HYBRIS_ROOT}_{bat name without extension}_yyyyMMdd_HHmmss_fff.log (UTF-8).
+rem   e.g. C:\hybris -> hybris_execute_template_20261215_093000_123.log
+rem Waits for a key (pause) at the end so the window stays open.
+rem   Skipped when EXECUTE_NO_PAUSE is set (build-diff-analyzer sets it).
 
 if /i "%~1"=="--execute-command" goto execute_command
 
 set "EXECUTE_TEMPLATE_PATH=%~f0"
 powershell.exe -NoLogo -NoProfile -Command "$source = [IO.File]::ReadAllText($env:EXECUTE_TEMPLATE_PATH); $marker = '# POWERSHELL_LOGGER_START'; & ([scriptblock]::Create($source.Substring($source.LastIndexOf($marker) + $marker.Length)))"
 set "EXECUTE_TEMPLATE_EXIT_CODE=%ERRORLEVEL%"
+if not defined EXECUTE_NO_PAUSE pause
 endlocal & exit /b %EXECUTE_TEMPLATE_EXIT_CODE%
 
 :execute_command
@@ -43,9 +46,9 @@ call %EXECUTE_COMMAND%
 $ErrorActionPreference = 'Stop'
 $logDirectory = $env:EXECUTE_LOG_DIRECTORY
 $batchName = [IO.Path]::GetFileNameWithoutExtension($env:EXECUTE_TEMPLATE_PATH)
-# Last folder name of the log directory (trailing \ ignored); no prefix for a drive root such as C:\.
-$logDirectoryName = [IO.Path]::GetFileName($logDirectory.TrimEnd([char[]] '\/'))
-$logFilePrefix = if ($logDirectoryName.Length -gt 0) { $logDirectoryName + '_' } else { '' }
+# Last folder name of the hybris root (trailing \ ignored); no prefix for a drive root such as C:\.
+$hybrisRootName = [IO.Path]::GetFileName($env:EXECUTE_HYBRIS_ROOT.TrimEnd([char[]] '\/'))
+$logFilePrefix = if ($hybrisRootName.Length -gt 0) { $hybrisRootName + '_' } else { '' }
 $writer = $null
 $process = $null
 $commandExitCode = 1

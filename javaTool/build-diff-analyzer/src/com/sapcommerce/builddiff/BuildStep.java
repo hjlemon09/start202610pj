@@ -81,6 +81,7 @@ public final class BuildStep {
                     .redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.INHERIT);
             pb.environment().put("BUILD_ROOT", after.toString());
             pb.environment().put("EXECUTE_HYBRIS_ROOT", after.toString()); // otherTool/execute_template.bat
+            pb.environment().put("EXECUTE_NO_PAUSE", "1"); // the template would otherwise wait for a key at the end
             pb.environment().put("BUILD_BEFORE_ROOT", before.toString());
             Process p = pb.start();
             copy(p.getInputStream(), System.out, file, failed);
