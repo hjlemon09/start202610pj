@@ -1,7 +1,7 @@
 # SAP Commerce OAuth 토큰 취득 요청 정리 (2211 JDK21)
 
 - 작성일: 2026-12-15
-- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token / custom SAML token flow의 요청 방법, 그 근거가 되는 문서
+- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token / custom SAML token flow의 요청 방법, OAuth 클라이언트(OAuthClientDetails) 설정과 검증 조건, 그 근거가 되는 문서
 - 주의: SAP Commerce Cloud 2211의 **JDK 21용 OAuth**를 기준으로 정리했다. JDK 17용 OAuth는 지원 flow가 다르므로 "OAuth2 (JDK 17)" 문서를 볼 것.
 
 ## 1. 현상
@@ -179,6 +179,59 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
 - 쿠키 이름은 `sso.cookie.name` property의 값과 같아야 한다(기본 `LoginToken`).
 - `LoginToken` 쿠키는 유효 기간이 짧다. `sso.cookie.max.age` property로 정하고, 기본은 **60초**이다. SAML 인증이 끝나면 **바로** 토큰 교환을 해야 한다.
 
+### 4.5 OAuth 클라이언트 설정 (OAuthClientDetails)
+
+4.1~4.4의 flow를 쓰려면 클라이언트(OAuthClientDetails)가 맞게 설정되어 있어야 한다. SAP Help의 "Client Configuration" 페이지(6.1 참고)를 바탕으로 정리했다.
+
+#### 4.5.1 confidential client와 public client
+
+| 종류 | 설정 | 설명 |
+|---|---|---|
+| confidential client | `public=false` (기본) | secret을 안전하게 보관할 수 있는 클라이언트(서버 쪽 애플리케이션 등). client secret이 필요하다. |
+| public client | `public=true` | secret을 보관할 수 없는 클라이언트(브라우저의 SPA, 모바일 앱 등). secret을 가질 수 없다. |
+
+#### 4.5.2 PKCE (`requireProofKey`)
+
+- `true`: 모든 authorization code 요청에 PKCE가 필수이다.
+- `false`: PKCE가 선택이다.
+- 지정하지 않으면 **`true`**이다.
+- public client는 PKCE가 항상 필수이고, confidential client는 선택할 수 있다.
+
+#### 4.5.3 redirect URI는 절대 URI만
+
+- OAuth 사양에 따라, authorization code flow의 redirect URI는 **절대 URI**(`https://...`로 시작하는 전체 주소)여야 한다. 상대 URI는 허용되지 않는다.
+- 클라이언트 설정에는 절대 URI만 등록한다.
+- 절대 URI를 쓸 수 없는 사정이 있으면 아래 property로 검사를 끌 수 있다(기본 `true`).
+
+```
+authserver.authorizationCode.absolute.redirect.uri.check=false
+```
+
+> 이전 버전에서 상대 redirect URI로 등록한 클라이언트를 그대로 가져왔다면, JDK 21 환경에서 authorization code flow가 실패할 수 있다. 마이그레이션 때 확인할 것.
+
+#### 4.5.4 클라이언트 검증 (`DefaultOAuthClientDetailsValidator`)
+
+OAuthClientDetails를 만들거나 수정할 때마다 아래 조건을 검사한다. 하나라도 맞지 않으면 **`InterceptorException`**이 발생하고 저장되지 않는다. ImpEx로 클라이언트를 import할 때도 이 검사가 적용된다.
+
+| 대상 | 조건 |
+|---|---|
+| 모든 클라이언트 | `authorizedGrantTypes`가 비어 있지 않다. |
+| 모든 클라이언트 | authority가 하나 이상 지정되어 있다. |
+| authorization code grant를 쓰는 클라이언트 | redirect URI가 하나 이상 등록되어 있다. |
+| public client | secret이 없다. |
+| public client | PKCE가 켜져 있다. |
+| public client | client credentials grant가 없다. |
+| confidential client | client secret이 있다. |
+| 모든 클라이언트 | Spring이 쓰는 `RegisteredClient` 객체로 변환할 수 있다. (OAuthClientDetailsModel은 이 Spring 객체를 DB에 저장하는 형태이다.) |
+
+**dry run 모드**: 아래 property를 설정하면 검사를 끌 수 있다. 이때는 예외 대신 경고 로그만 남는다(기본 `false`).
+
+```
+authserver.client.validation.dry.run=true
+```
+
+> 마이그레이션 중 기존 클라이언트 데이터가 검사에 걸려 import가 실패하면, dry run 모드로 경고 로그를 보고 고칠 곳을 찾는 데 쓸 수 있다. 문제를 고친 뒤에는 `false`로 되돌린다.
+
 ## 5. 그래도 안 될 때 확인할 것
 
 1. **OAuthClientDetails 데이터** (Backoffice: System → OAuth → OAuth Clients)
@@ -187,6 +240,9 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
    - `clientSecret`이 맞는지 확인한다. 저장 방식(인코딩 여부)도 함께 본다.
    - authorization code flow라면 `registeredRedirectUri`가 요청의 `redirect_uri`와 맞는지 확인한다.
    - authorization code flow라면 `requireProofKey` 값을 확인한다. `true`(기본)면 `code_challenge`와 `code_verifier`가 필요하다.
+   - authorization code flow라면 redirect URI가 절대 URI인지 확인한다(4.5.3).
+   - `public` 값을 확인한다. public client(`true`)라면 secret 없이 `client_id`만 보내고, client credentials grant는 쓸 수 없다(4.5.1, 4.5.4).
+   - 클라이언트를 import하거나 수정할 때 `InterceptorException`이 나면 4.5.4의 검증 조건을 확인한다.
 2. **사용자 계정과 세션** (authorization code flow의 경우)
    - 사용자가 존재하는지, 비밀번호가 맞는지, `loginDisabled`가 아닌지 확인한다.
    - `JSESSIONID` 쿠키가 요청 사이에 유지되는지 확인한다(4.2.5).
@@ -215,6 +271,7 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H 
 | [Authorization Code Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/a1a1a3e5f5224ff9b1ac615c27fe46b3.html?locale=en-US&version=v2211) | authorize 요청과 토큰 요청의 예시. PKCE는 기본 활성화(`requireProofKey`), `S256`만 지원, code verifier 길이 property, JSESSIONID 쿠키 유지 필요. Spring 6에서는 토큰 요청 파라미터를 URI가 아니라 body로만 보내야 한다고 명시. |
 | [Refresh Token Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/f36f7fc0cc254ac2844f9a003002d04f.html?locale=en-US&version=v2211) | 사용자 재인증 없이 새 access token을 받는 방법. POST + form body에 `grant_type=refresh_token`, `refresh_token` + Basic 인증의 curl 예시. |
 | [Custom SAML Token Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/6c136210f06946a3b8b8771d32bb1c08.html?locale=en-US&version=v2211) | `samlsinglesignon` extension이 발급한 login token을 access token으로 교환하는 SAP 고유 grant(`saml_token`). login token은 쿠키(`sso.cookie.name`, 기본 `LoginToken`)로만 보내고, 유효 기간은 `sso.cookie.max.age`(기본 60초). |
+| [Client Configuration](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/314e4195d6a14498832f04456967ecf2.html?locale=en-US&version=v2211) | confidential / public client 구분(`public` 속성), `requireProofKey`(기본 `true`), redirect URI는 절대 URI만(`authserver.authorizationCode.absolute.redirect.uri.check`), `DefaultOAuthClientDetailsValidator`의 검증 조건과 dry run 모드(`authserver.client.validation.dry.run`). |
 
 > 주의: Help Portal에서 "application token"으로 검색하면 SAP BTP(SaaS Provisioning service)나 Search Service(IAS)의 페이지가 먼저 나온다. 이 페이지들은 토큰을 발급하는 서버가 Commerce의 `/authorizationserver`가 아니므로 참고하지 않는다.
 
