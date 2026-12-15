@@ -1,7 +1,7 @@
 # SAP Commerce OAuth 토큰 취득 요청 정리 (2211 JDK21)
 
 - 작성일: 2026-12-15
-- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token flow의 요청 방법, 그 근거가 되는 문서
+- 범위: `/authorizationserver/oauth/token`에 토큰을 요청했는데 로그인 페이지 HTML이 돌아오는 원인, JDK 21에서 지원하는 flow(password grant는 지원하지 않음), 올바른 요청 방식(POST + form body), client credentials / authorization code(+PKCE) / refresh token / custom SAML token flow의 요청 방법, 그 근거가 되는 문서
 - 주의: SAP Commerce Cloud 2211의 **JDK 21용 OAuth**를 기준으로 정리했다. JDK 17용 OAuth는 지원 flow가 다르므로 "OAuth2 (JDK 17)" 문서를 볼 것.
 
 ## 1. 현상
@@ -139,11 +139,51 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -u 
 - 응답으로 새 access token이 돌아온다. 설정에 따라 새 refresh token도 함께 돌아올 수 있다. 새 refresh token이 돌아오면 다음 갱신에는 그 값을 쓴다.
 - client credentials flow(4.1)로 받은 토큰은 사용자가 없으므로, 만료되면 같은 요청으로 다시 받으면 된다.
 
+### 4.4 SAML SSO 로그인 후 토큰 받기: custom SAML token flow
+
+SAML SSO로 로그인한 사용자의 토큰을 받는 SAP Commerce 고유의 grant(`grant_type=saml_token`)이다. SAP Help의 "Custom SAML Token Flow" 페이지(6.1 참고)를 바탕으로 정리했다.
+
+- SSO 인증 중에 `samlsinglesignon` extension이 발급한 **login token**을 access token으로 교환한다.
+- public client와 confidential client 모두에 설정할 수 있다.
+- SAML SSO를 쓰지 않는 환경이라면 이 flow는 쓰지 않는다. 사용자 토큰은 4.2의 authorization code flow로 받는다.
+
+#### 4.4.1 전제 조건
+
+- `samlsinglesignon` extension이 구성에 들어 있어야 한다.
+- OAuth 클라이언트의 `authorizedGrantTypes`에 SAML token flow(`saml_token`)가 들어 있어야 한다.
+
+#### 4.4.2 발급되는 토큰
+
+- access token
+- refresh token: 클라이언트의 `authorizedGrantTypes`에 `refresh_token`이 들어 있을 때만 발급된다.
+
+#### 4.4.3 요청 형식
+
+토큰 엔드포인트는 다른 flow와 같다(`/authorizationserver/oauth/token`, POST + form body).
+
+| 파라미터 | 필수 | 설명 |
+|---|---|---|
+| `grant_type` | 필수 | `saml_token` |
+| `client_id` | 필수 | 클라이언트 ID |
+| `client_secret` | confidential client만 필수 | 클라이언트 secret |
+| `scope` | 선택 | 여러 개는 공백으로 구분 |
+
+**login token은 파라미터가 아니라 쿠키로 보낸다.** body나 query string에 넣으면 동작하지 않는다.
+
+```powershell
+curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -H "Content-Type: application/x-www-form-urlencoded" --data-urlencode "grant_type=saml_token" --data-urlencode "client_id=<client_id>" --data-urlencode "client_secret=<client_secret>" --cookie "LoginToken=<login_token_value>"
+```
+
+#### 4.4.4 주의
+
+- 쿠키 이름은 `sso.cookie.name` property의 값과 같아야 한다(기본 `LoginToken`).
+- `LoginToken` 쿠키는 유효 기간이 짧다. `sso.cookie.max.age` property로 정하고, 기본은 **60초**이다. SAML 인증이 끝나면 **바로** 토큰 교환을 해야 한다.
+
 ## 5. 그래도 안 될 때 확인할 것
 
 1. **OAuthClientDetails 데이터** (Backoffice: System → OAuth → OAuth Clients)
    - `occ_client`가 실제로 존재하는지 확인한다.
-   - `authorizedGrantTypes`에 사용할 grant(`client_credentials`, `authorization_code`, 갱신을 쓴다면 `refresh_token`)가 들어 있는지 확인한다.
+   - `authorizedGrantTypes`에 사용할 grant(`client_credentials`, `authorization_code`, SAML SSO라면 `saml_token`, 갱신을 쓴다면 `refresh_token`)가 들어 있는지 확인한다.
    - `clientSecret`이 맞는지 확인한다. 저장 방식(인코딩 여부)도 함께 본다.
    - authorization code flow라면 `registeredRedirectUri`가 요청의 `redirect_uri`와 맞는지 확인한다.
    - authorization code flow라면 `requireProofKey` 값을 확인한다. `true`(기본)면 `code_challenge`와 `code_verifier`가 필요하다.
@@ -151,7 +191,11 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -u 
    - 사용자가 존재하는지, 비밀번호가 맞는지, `loginDisabled`가 아닌지 확인한다.
    - `JSESSIONID` 쿠키가 요청 사이에 유지되는지 확인한다(4.2.5).
    - 로그인 세션은 `authorizationserver.session.timeout`(기본 300초) 안에 끝내야 한다. 이 값은 로그인·동의 단계에만 적용되고, 토큰 유효 기간과는 관계없다.
-3. **extension 구성**
+3. **SAML token flow의 경우**
+   - `samlsinglesignon` extension이 들어 있는지 확인한다.
+   - login token을 쿠키로 보냈는지, 쿠키 이름이 `sso.cookie.name`과 맞는지 확인한다.
+   - SAML 인증 후 `sso.cookie.max.age`(기본 60초)가 지나지 않았는지 확인한다.
+4. **extension 구성**
    - `localextensions.xml`에 `oauth2` extension이 있는지 확인한다.
    - hAC의 Platform → Extensions에서 `/authorizationserver` 웹 경로가 올라와 있는지 확인한다.
 
@@ -170,6 +214,7 @@ curl.exe -k -X POST "https://localhost:9002/authorizationserver/oauth/token" -u 
 | [Client Credentials Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/e1c22fc10305494b9fc6ece0bec93327.html?locale=en-US&version=v2211) | POST + `application/x-www-form-urlencoded` + body에 `grant_type=client_credentials` + Basic 인증의 curl 예시. |
 | [Authorization Code Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/a1a1a3e5f5224ff9b1ac615c27fe46b3.html?locale=en-US&version=v2211) | authorize 요청과 토큰 요청의 예시. PKCE는 기본 활성화(`requireProofKey`), `S256`만 지원, code verifier 길이 property, JSESSIONID 쿠키 유지 필요. Spring 6에서는 토큰 요청 파라미터를 URI가 아니라 body로만 보내야 한다고 명시. |
 | [Refresh Token Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/f36f7fc0cc254ac2844f9a003002d04f.html?locale=en-US&version=v2211) | 사용자 재인증 없이 새 access token을 받는 방법. POST + form body에 `grant_type=refresh_token`, `refresh_token` + Basic 인증의 curl 예시. |
+| [Custom SAML Token Flow](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/6c136210f06946a3b8b8771d32bb1c08.html?locale=en-US&version=v2211) | `samlsinglesignon` extension이 발급한 login token을 access token으로 교환하는 SAP 고유 grant(`saml_token`). login token은 쿠키(`sso.cookie.name`, 기본 `LoginToken`)로만 보내고, 유효 기간은 `sso.cookie.max.age`(기본 60초). |
 
 > 주의: Help Portal에서 "application token"으로 검색하면 SAP BTP(SaaS Provisioning service)나 Search Service(IAS)의 페이지가 먼저 나온다. 이 페이지들은 토큰을 발급하는 서버가 Commerce의 `/authorizationserver`가 아니므로 참고하지 않는다.
 
