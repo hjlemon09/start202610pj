@@ -69,17 +69,14 @@ storefront에는 화면 말고도 다음과 같은 역할이 들어 있는 경�
 
 ## 3. mocc에 `<coremodule>` 태그를 붙여야 하나?
 
-### 결론
+### SAP 공식 문서에서 확인된 것
 
-**`yocc` 템플릿으로 extgen했다면 생성된 `extensioninfo.xml`을 그대로 두는 것이 원칙이다.** 이미 있으면 남기고, 없다고 해서 일부러 붙일 필요는 없다.
+- `extensioninfo.xml`은 엑스텐션이 의존하는 엑스텐션과, 엑스텐션이 가진 모듈을 선언하는 파일이다. ([Extension Configurations][s-extconf])
+- coremodule은 `items.xml`, manager 클래스, JaLo·ServiceLayer 클래스, JUnit 테스트를 담는 모듈이다. ([Extension Configurations][s-extconf], [extensioninfo.xsd][s-xsd])
 
-### coremodule이 필요해지는 경우
+따라서 **mocc에 `resources/mocc-items.xml`로 타입이나 속성을 정의한다면 coremodule이 필요하다.**
 
-| mocc에 다음이 있다면 | coremodule |
-|---|---|
-| `resources/mocc-items.xml`로 새 타입이나 속성을 정의한다 | 필요 |
-| `resources/mocc-spring.xml`에 core 컨텍스트용 Bean을 정의한다 | 필요 |
-| Controller, WsDTO(`mocc-beans.xml`), 웹 spring 설정만 있다 | 보통 필요 없음 (템플릿 그대로) |
+그 밖의 경우(Controller, WsDTO, Spring 설정만 있는 경우 등)에 coremodule이 필요한지는 공식 문서에서 근거를 찾지 못했으므로 여기서는 판단하지 않는다.
 
 ### 권장 설계
 
@@ -99,8 +96,16 @@ mocc에는 items.xml을 두지 않는다. 역할은 다음처럼 나눈다.
 |---|---|
 | mstorefront | 최종적으로는 버린다. 남은 기능은 레이어별로 옮기고, mocc에는 API 부분만 둔다 |
 | mfacade | `requires-extension`으로 추가하면 된다. 단, `src`와 core spring에 있는 것만 쓸 수 있고, `acceleratoraddon/web` 아래의 것은 옮겨야 한다 |
-| coremodule | 템플릿이 만든 그대로 둔다. items.xml이나 core Bean을 mocc에 둘 때만 필요하다 |
+| coremodule | mocc에 items.xml을 둘 때는 필요하다(공식 문서). 그 밖의 경우는 근거 미확인. 타입 정의는 core 엑스텐션에 두는 것을 권장한다 |
 
 ## 관련 문서
 
 - [composable-storefront-extensions.md](../occ_api/composable-storefront-extensions.md): 커스텀 OCC 엑스텐션(mocc) 생성 방법
+
+## 출처
+
+[s-extconf]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/20125f0eca6340dba918bda360e3cdfa/8bbf6b5e86691014ad49fd1bc0172e5c.html
+[s-xsd]: https://help.sap.com/doc/cb16fb8fc9af43bd915b2adfeb7d33d9/2211.8/en-US/de/hybris/platform/core/resources/extensioninfo-xsd.html
+
+- [Extension Configurations (SAP Help)][s-extconf]
+- [extensioninfo.xsd XML Schema Documentation (SAP Help, 2211)][s-xsd]
