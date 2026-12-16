@@ -5,47 +5,45 @@ mocc(`yocc` 템플릿으로 만든 프로젝트용 OCC 엑스텐션)를 만들�
 - mstorefront: Accelerator 시절의 storefront 엑스텐션
 - mfacade: Accelerator 시절에 addon으로 mstorefront에 설치해 쓰던 Facade 엑스텐션
 
+이 문서에는 SAP 공식 문서로 근거를 확인한 내용만 남긴다. 근거를 찾지 못한 내용은 지웠다.
+
 ---
 
 ## 1. mstorefront는 완전히 버려지나? 남은 것은 mocc로 옮기면 되나?
 
-### 결론
+### SAP 공식 문서에서 확인된 것
 
-- **Composable Storefront로 완전히 전환하면 mstorefront는 `localextensions.xml`에서 빠진다.** 화면은 Angular(Spartacus)가 맡고, 백엔드는 `commercewebservices`와 OCC 엑스텐션(mocc)이 맡기 때문에 JSP 기반 storefront는 할 일이 없어진다.
-- 전환하는 동안에는 둘을 함께 띄워 두고 비교해도 된다.
-- 다만 **"남은 것을 전부 mocc로 옮긴다"는 방향은 권하지 않는다.** 레이어별로 나눠서 옮긴다.
+[Composable Storefront FAQ][s-faq]
 
-### 옮길 곳
+- Composable Storefront는 100% API 기반이며, SAP Commerce를 headless로 쓰고 OCC의 REST API를 호출한다.
+- Accelerator(JSP 기반 템플릿)에서 Composable Storefront로 **직접 마이그레이션하는 방법은 없다.**
+  - 커스텀 기능에는 Composable Storefront용 **API가 필요하다.**
+  - Accelerator의 스타일은 그대로 가져올 수 없다.
+  - 커스텀 CMS 컴포넌트는 **새 Angular 컴포넌트가 필요하다.**
+- Composable Storefront와 Accelerator storefront를 **동시에 운영하는 것은 권장하지 않는다**(복잡하기 때문).
+- Accelerator는 디릴리스 계획이 발표되어 있다.
 
-| mstorefront 안의 것 | 옮길 곳 |
-|---|---|
-| Controller 안의 업무 로직 (계산, 판정, DB 조회) | Service/DAO는 core 엑스텐션, Facade는 mfacade |
-| Model을 Data 객체로 바꾸는 Converter·Populator와 Data 객체 정의 | mfacade (Facade 레이어) |
-| 외부에 공개하는 엔드포인트 (REST Controller, WsDTO, 필드 매핑, 입력 검증) | **mocc** |
-| JSP, tag, JS, CSS, 화면 흐름 | Angular (Spartacus) |
-| Form Validator | 서버 검증은 mocc의 Validator, 입력 중 검증은 Angular 쪽 |
-| 웹 컨텍스트 Filter나 Interceptor (세션, 쿠키, SSO, 리다이렉트 등) | 항목마다 판단한다. OCC 쪽 Filter로 옮기거나, Angular로 옮기거나, 불필요해지거나 |
+[Creating an OCC Extension for OCC Web Services][s-occext]
 
-Data 객체와 Converter·Populator를 Facade 레이어에 두는 근거는 SAP 공식 문서 [Converters and Populators][s-convpop]에 있다.
+- `commercewebservices`는 Commerce Facade의 일부를 REST 웹 서비스로 공개하며, 새 OCC 엑스텐션을 만들어 확장한다.
+- OCC 엑스텐션은 REST Controller와 Spring Bean, 다국어 메시지를 추가해서 OCC 기능을 확장한다. Controller는 WsDTO를 반환한다.
+
+[Converters and Populators][s-convpop]
 
 - Data 객체는 Model 등 Service Layer 객체로부터 Converter와 Populator로 만들어진다.
 - Facade는 항상 Converter로 Data 객체를 만들고, Populator로 내용을 채운다.
 - Data 객체는 엑스텐션의 `beans.xml`에 정의한다.
 
-따라서 프로젝트의 Facade 엑스텐션인 mfacade에 둔다. 단, mstorefront에 있는 변환 중 Model→Data가 아닌 것(예: 화면 Form과의 변환)은 이 근거에 해당하지 않으므로 항목마다 판단한다.
+### 정리: mstorefront 안의 것을 어디로 옮기나
 
-### 원칙: mocc는 얇게
+| mstorefront 안의 것 | 옮길 곳 | 근거 |
+|---|---|---|
+| 커스텀 기능 중 화면이 서버에 요청해야 하는 것 | OCC API(REST Controller, WsDTO)로 만든다 → **mocc** | [FAQ][s-faq], [OCC Extension][s-occext] |
+| Model을 Data 객체로 바꾸는 Converter·Populator와 Data 객체 정의 | Facade 레이어 → **mfacade** | [Converters and Populators][s-convpop] |
+| JSP 화면, 커스텀 CMS 컴포넌트 | **Angular** 컴포넌트로 새로 만든다 | [FAQ][s-faq] |
+| 스타일 | 그대로 가져올 수 없다 (새로 만든다) | [FAQ][s-faq] |
 
-mocc는 "요청을 받아 Facade를 호출하고 WsDTO로 바꿔 돌려주는 곳"까지만 맡긴다. 업무 로직이 mocc에 들어가면 나중에 다른 채널(Backoffice, 배치, 연계)에서 재사용하기 어려워진다.
-
-### 놓치기 쉬운 것: 화면 이외의 역할
-
-storefront에는 화면 말고도 다음과 같은 역할이 들어 있는 경우가 많다. 이런 것까지 목록에 넣어 두어야 전환한 뒤에 기능이 빠지지 않는다.
-
-- sitemap이나 robots.txt 응답
-- SEO용 URL 리다이렉트
-- 쿠키 처리
-- SSO 등의 Filter
+mstorefront 안의 변환 중 Model→Data가 아닌 것(예: 화면 Form과의 변환)은 위 근거에 해당하지 않으므로 항목마다 판단한다.
 
 ---
 
@@ -53,25 +51,20 @@ storefront에는 화면 말고도 다음과 같은 역할이 들어 있는 경�
 
 ### 결론
 
-**기본적으로는 맞다.** mocc의 `extensioninfo.xml`에 다음을 추가한다.
+**맞다.** 다른 엑스텐션에 의존할 때는 `extensioninfo.xml`의 `<extension>` 아래에 `<requires-extension>`을 추가한다. ([Extension Dependencies][s-dep])
 
 ```xml
 <requires-extension name="mfacade"/>
 ```
 
-`localextensions.xml`에도 mfacade가 들어 있는지 확인한다.
+### mocc에서 쓸 수 있는 것과 없는 것
 
-### 단, addon 안에서 어느 부분에 있느냐에 따라 다르다
-
-| mfacade 안의 위치 | mocc에서 쓸 수 있나 |
-|---|---|
-| `src/`의 클래스와 `resources/mfacade-spring.xml`의 Bean (Facade, Populator, Service) | **쓸 수 있다.** core 컨텍스트에 올라가므로 mocc의 Controller에서 그대로 주입할 수 있다 |
-| `acceleratoraddon/web/` 아래의 것 (Controller, JSP, 웹용 spring 설정) | **쓸 수 없다.** addoninstall은 storefront에만 복사하기 때문에 OCC 쪽에는 로드되지 않는다. 필요한 것은 mocc로 옮긴다 |
-
-### 추가 확인 사항
-
-- mfacade의 `extensioninfo.xml`에 `addonsupport`나 `acceleratorstorefrontcommons` 같은 **storefront 계열 의존성**이 남아 있으면, mstorefront를 빼도 그 엑스텐션들이 계속 끌려 들어온다. 최종적으로는 mfacade를 **addon이 아닌 일반 엑스텐션**으로 정리하는 것이 깔끔하다. 즉 `acceleratoraddon` 폴더와 storefront 계열 의존성을 없앤다.
-- Facade 안에서 `HttpServletRequest`나 세션, storefront 전용 클래스를 직접 쓰고 있다면 OCC에서는 그대로 동작하지 않을 수 있다.
+| mfacade 안의 위치 | mocc에서 쓸 수 있나 | 근거 |
+|---|---|---|
+| coremodule 부분 (`src/`의 클래스, `resources/`) | **쓸 수 있다.** 의존하는 엑스텐션은 상대의 coremodule의 소스와 리소스에 접근할 수 있다 | [Extension Dependencies][s-dep] |
+| core 컨텍스트에 등록된 Bean (Facade, Populator 등) | **쓸 수 있다.** 웹 애플리케이션 컨텍스트는 글로벌(core) 컨텍스트를 부모로 가진다 | [HybrisContextLoaderListener][s-ctx] |
+| `web/src`의 클래스 (webmodule 부분) | **쓸 수 없다.** webmodule의 클래스는 그 엑스텐션의 웹 애플리케이션에서만 접근할 수 있다 | [Extension Dependencies][s-dep] |
+| `acceleratoraddon/web` 아래의 Spring 설정 | **로드되지 않는다.** `commercewebservices`가 import하는 것은 `resources/occ/v2/<*occ>/web/spring/*-web-spring.xml`뿐이다. 필요한 것은 mocc의 이 위치로 옮긴다 | [OCC Extension][s-occext] |
 
 ---
 
@@ -86,25 +79,15 @@ storefront에는 화면 말고도 다음과 같은 역할이 들어 있는 경�
 
 그 밖의 경우(Controller, WsDTO, Spring 설정만 있는 경우 등)에 coremodule이 필요한지는 공식 문서에서 근거를 찾지 못했으므로 여기서는 판단하지 않는다.
 
-### 권장 설계
-
-mocc에는 items.xml을 두지 않는다. 역할은 다음처럼 나눈다.
-
-- 타입 정의: core 엑스텐션
-- Facade: mfacade
-- API 레이어: mocc
-
-이렇게 하면 1번의 "mocc는 얇게" 원칙과도 맞다.
-
 ---
 
 ## 정리
 
 | 질문 | 답 |
 |---|---|
-| mstorefront | 최종적으로는 버린다. 남은 기능은 레이어별로 옮기고, mocc에는 API 부분만 둔다 |
-| mfacade | `requires-extension`으로 추가하면 된다. 단, `src`와 core spring에 있는 것만 쓸 수 있고, `acceleratoraddon/web` 아래의 것은 옮겨야 한다 |
-| coremodule | mocc에 items.xml을 둘 때는 필요하다(공식 문서). 그 밖의 경우는 근거 미확인. 타입 정의는 core 엑스텐션에 두는 것을 권장한다 |
+| mstorefront | Accelerator에서 직접 마이그레이션하는 방법은 없다. 커스텀 기능은 API(mocc), 화면과 CMS 컴포넌트는 Angular로 새로 만든다. Data 객체와 Populator는 Facade 레이어(mfacade)에 둔다. Accelerator와의 동시 운영은 권장되지 않는다 |
+| mfacade | `requires-extension`으로 추가하면 된다. mfacade의 coremodule 부분과 core 컨텍스트의 Bean은 쓸 수 있고, `web/src`와 `acceleratoraddon/web`의 Spring 설정은 쓸 수 없다 |
+| coremodule | mocc에 items.xml을 둘 때는 필요하다. 그 밖의 경우는 근거 미확인 |
 
 ## 관련 문서
 
@@ -112,10 +95,18 @@ mocc에는 items.xml을 두지 않는다. 역할은 다음처럼 나눈다.
 
 ## 출처
 
-[s-extconf]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/20125f0eca6340dba918bda360e3cdfa/8bbf6b5e86691014ad49fd1bc0172e5c.html
+[s-faq]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/36e63775a06d460c8f7ceb2368e96a13.html
+[s-occext]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/8ef2d8d7baf1443dbed3affb49606adf.html
 [s-convpop]: https://help.sap.com/docs/SAP_COMMERCE/9d346683b0084da2938be8a285c0c27a/8b937ff886691014815fcd31ff1de47a.html
+[s-dep]: https://help.sap.com/docs/SAP_COMMERCE/b490bb4e85bc42a7aa09d513d0bcb18e/8bbf3a9d86691014aa4189bf3ac0eb88.html
+[s-ctx]: https://help.sap.com/doc/9fef7037b3304324b8891e84f19f2bf3/2105/en-us/de/hybris/platform/spring/HybrisContextLoaderListener.html
+[s-extconf]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/20125f0eca6340dba918bda360e3cdfa/8bbf6b5e86691014ad49fd1bc0172e5c.html
 [s-xsd]: https://help.sap.com/doc/cb16fb8fc9af43bd915b2adfeb7d33d9/2211.8/en-US/de/hybris/platform/core/resources/extensioninfo-xsd.html
 
+- [Composable Storefront FAQ (SAP Help)][s-faq]
+- [Creating an OCC Extension for OCC Web Services (SAP Help, 2211)][s-occext]
+- [Converters and Populators (SAP Help)][s-convpop]
+- [Extension Dependencies (SAP Help)][s-dep]
+- [HybrisContextLoaderListener javadoc (SAP Help, 2105)][s-ctx]
 - [Extension Configurations (SAP Help)][s-extconf]
 - [extensioninfo.xsd XML Schema Documentation (SAP Help, 2211)][s-xsd]
-- [Converters and Populators (SAP Help)][s-convpop]
