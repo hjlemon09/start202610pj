@@ -1,0 +1,319 @@
+package com.sapcommerce.occ;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Classifies every extension as OCC or not, only from reports of other tools (no SAP folder is read):
+ * <ul>
+ * <li>extension-analyzer: extension-activation.csv (extensions, selection), dependencies.csv (requires-extension)</li>
+ * <li>extension-resource-analyzer: resource-files.csv (file paths), target-extensions.csv (which were scanned)</li>
+ * <li>optional java-ancestor-analyzer: java-ancestors.csv (classes extending AbstractCustomMapper)</li>
+ * <li>optional spring-bean-analyzer-from-xml: spring-beans.csv (beans with parent fieldMapper)</li>
+ * </ul>
+ * Rules: migration/occ_api/occ-resource-identification.md.
+ */
+public final class OccClassifier {
+
+    /** Labels, strongest first. */
+    public static final String OCC_OFFICIAL = "OCC_OFFICIAL";
+    public static final String OCC_STRUCTURE = "OCC_STRUCTURE";
+    public static final String OCC_RELATED = "OCC_RELATED";
+    public static final String NOT_OCC = "NOT_OCC";
+    public static final String UNDETERMINED = "UNDETERMINED";
+
+    /** OCC modules whose dependency is a clue (3.3 of the rule document). */
+    public static final Set<String> OCC_MODULES = Set.of("commercewebservices", "commercewebservicescommons");
+    /** OCC web service extensions that OCC AddOns are installed into, always used. */
+    public static final Set<String> DEFAULT_OCC_WEB_EXTENSIONS = Set.of("commercewebservices", "ycommercewebservices");
+    /** Fully qualified name of the web services custom mapper base class. */
+    static final String ABSTRACT_CUSTOM_MAPPER = "de.hybris.platform.webservicescommons.mapping.mappers.AbstractCustomMapper";
+    /** Spring parent bean names of field mappings (fieldMapper is the alias of defaultFieldMapper). */
+    static final Set<String> FIELD_MAPPER_PARENTS = Set.of("fieldMapper", "defaultFieldMapper");
+    private static final Set<String> SELECTED = Set.of("EXPLICIT", "AUTOLOAD", "PLATFORM", "DEPENDENCY");
+    private static final Pattern OCC_SPRING = Pattern.compile("^resources/occ/v2/([^/]+)/web/spring/([^/]+-web-spring\\.xml)$");
+    private static final Pattern ADDON_COPY = Pattern.compile("^web/addonsrc/([^/]+)/.+");
+    private static final int EXAMPLES = 5;
+
+    /**
+     * @param extensionReport  extension-analyzer extension-activation.csv, a result folder, or its reports folder
+     * @param resourceReport   extension-resource-analyzer resource-files.csv, a result folder, or its reports folder
+     * @param ancestorReport   optional java-ancestor-analyzer java-ancestors.csv or folder; null = not used
+     * @param springBeanReport optional spring-bean-analyzer-from-xml spring-beans.csv or folder; null = not used
+     * @param occWebExtensions extra OCC web service extensions (copies of ycommercewebservices) besides the defaults
+     * @param activeOnly       true: only activated extensions (selection_status EXPLICIT/AUTOLOAD/PLATFORM/DEPENDENCY)
+     * @param outRoot          parent folder of the per-run result folder
+     */
+    public record Options(Path extensionReport, Path resourceReport, Path ancestorReport, Path springBeanReport,
+            Set<String> occWebExtensions, boolean activeOnly, Path outRoot) {
+    }
+
+    /** One piece of evidence. */
+    public record Evidence(String extension, String reasonCode, String detail, String path) {
+    }
+
+    /** One classified extension. */
+    public record Classified(String name, String label, List<String> reasonCodes, OfficialOccExtensions.Entry official,
+            Map<String, String> activation, List<String> dependencies, List<String> dependents, List<String> occDependents,
+            String resourceStatus, List<Evidence> evidence) {
+    }
+
+    public record Result(Path reportDir, Path extensionCsv, Path dependenciesCsv, Path resourceCsv, Path ancestorCsv,
+            Path springBeanCsv, Options options, Set<String> occWebExtensions, List<Classified> extensions,
+            List<String> warnings, boolean inputsComplete) {
+        public long count(String label) {
+            return extensions.stream().filter(e -> e.label().equals(label)).count();
+        }
+
+        /** Inputs complete and nothing UNDETERMINED. */
+        public boolean complete() {
+            return inputsComplete && count(UNDETERMINED) == 0;
+        }
+    }
+
+    /** What the resource report says about one extension. */
+    static final class Resources {
+        final List<String[]> ownOccSpring = new ArrayList<>();   // {dir, path} with dir == extension name
+        final List<String[]> otherOccSpring = new ArrayList<>(); // {dir, path} with another dir
+        final Set<String> addonCopies = new TreeSet<>();
+        final List<String> acceleratorAddonExamples = new ArrayList<>();
+        long acceleratorAddonFiles;
+        final List<String> wsdtoExamples = new ArrayList<>();
+        long wsdtoFiles;
+    }
+
+    private OccClassifier() {
+    }
+
+    public static Result run(Options options) throws IOException {
+        List<String> warnings = new ArrayList<>();
+        boolean inputsComplete = true;
+
+        // 1) extension-analyzer
+        Path activationCsv = ReportLocator.locate(options.extensionReport(), "extension-activation.csv", "extension-analyzer");
+        Path extensionDir = activationCsv.getParent();
+        Map<String, String> extensionSummary = ReportLocator.summary(extensionDir);
+        if ("false".equalsIgnoreCase(extensionSummary.get("scan_complete"))) {
+            warnings.add("extension-analyzer summary.csv: scan_complete=false (some extensioninfo.xml could not be read)");
+            inputsComplete = false;
+        }
+        Map<String, Map<String, String>> activation = new LinkedHashMap<>();
+        for (Map<String, String> row : Csv.read(activationCsv, "extension", "selection_status"))
+            activation.putIfAbsent(row.get("extension"), row);
+        Path dependenciesCsv = extensionDir.resolve("dependencies.csv");
+        Map<String, List<String>> dependencies = new TreeMap<>(), dependents = new TreeMap<>();
+        for (Map<String, String> row : Csv.read(dependenciesCsv, "source_extension", "dependency_extension")) {
+            String source = row.get("source_extension"), target = row.get("dependency_extension");
+            dependencies.computeIfAbsent(source, k -> new ArrayList<>()).add(target);
+            dependents.computeIfAbsent(target, k -> new ArrayList<>()).add(source);
+        }
+
+        // 2) extension-resource-analyzer
+        Path resourceCsv = ReportLocator.locate(options.resourceReport(), "resource-files.csv", "extension-resource-analyzer");
+        Path resourceDir = resourceCsv.getParent();
+        Map<String, String> resourceSummary = ReportLocator.summary(resourceDir);
+        if ("false".equalsIgnoreCase(resourceSummary.get("scan_complete"))) {
+            warnings.add("extension-resource-analyzer summary.csv: scan_complete=false (some paths could not be read)");
+            inputsComplete = false;
+        }
+        if ("true".equalsIgnoreCase(resourceSummary.get("accelerator_resource_only")))
+            warnings.add("extension-resource-analyzer was run with the accelerator-only option: extensions without"
+                    + " Accelerator resources have no files in resource-files.csv and become UNDETERMINED."
+                    + " Run it without that option.");
+        String usedExtensionsCsv = resourceSummary.getOrDefault("extensions_csv", "");
+        if (!usedExtensionsCsv.isEmpty() && !Path.of(usedExtensionsCsv).toAbsolutePath().normalize().getParent()
+                .equals(extensionDir))
+            warnings.add("extension-resource-analyzer used another extension-analyzer result (" + usedExtensionsCsv
+                    + ") than this run (" + extensionDir + ")");
+        Map<String, String> resourceStatus = new LinkedHashMap<>();
+        Path targetsCsv = resourceDir.resolve("target-extensions.csv");
+        if (java.nio.file.Files.isRegularFile(targetsCsv)) {
+            for (Map<String, String> row : Csv.read(targetsCsv, "extension", "status"))
+                resourceStatus.put(row.get("extension"), row.get("status"));
+        } else {
+            warnings.add("target-extensions.csv not found next to resource-files.csv: extensions with rows count as"
+                    + " SCANNED, the others as NOT_IN_RESOURCE_REPORT");
+        }
+        Map<String, Resources> resources = readResources(resourceCsv, resourceStatus);
+
+        // 3) optional reports
+        Path ancestorCsv = null;
+        Map<String, List<Evidence>> mapperEvidence = new TreeMap<>();
+        if (options.ancestorReport() != null) {
+            ancestorCsv = ReportLocator.locate(options.ancestorReport(), "java-ancestors.csv", "java-ancestor-analyzer");
+            readAncestors(ancestorCsv, mapperEvidence);
+        }
+        Path springBeanCsv = null;
+        Map<String, List<Evidence>> fieldMapperEvidence = new TreeMap<>();
+        if (options.springBeanReport() != null) {
+            springBeanCsv = ReportLocator.locate(options.springBeanReport(), "spring-beans.csv",
+                    "spring-bean-analyzer-from-xml");
+            readSpringBeans(springBeanCsv, fieldMapperEvidence);
+        }
+
+        Set<String> occWeb = new TreeSet<>(DEFAULT_OCC_WEB_EXTENSIONS);
+        for (String name : options.occWebExtensions()) if (name != null && !name.isBlank()) occWeb.add(name.trim());
+
+        // 4) First pass: OCC_OFFICIAL and OCC_STRUCTURE (these do not depend on other labels).
+        Map<String, List<Evidence>> evidence = new LinkedHashMap<>();
+        Map<String, String> strongLabel = new TreeMap<>();
+        for (String name : activation.keySet()) {
+            List<Evidence> ev = new ArrayList<>();
+            evidence.put(name, ev);
+            OfficialOccExtensions.Entry official = OfficialOccExtensions.find(name);
+            if (official != null)
+                ev.add(new Evidence(name, "OFFICIAL_DOCUMENT", official.role(), official.source()));
+            Resources r = resources.get(name);
+            if (r != null && name.endsWith("occ") && !r.ownOccSpring.isEmpty())
+                for (String[] s : r.ownOccSpring)
+                    ev.add(new Evidence(name, "OCC_EXTENSION_STRUCTURE",
+                            "name ends with 'occ' and has resources/occ/v2/" + name + "/web/spring/*-web-spring.xml", s[1]));
+            List<String> installedInto = new ArrayList<>();
+            for (String d : dependents.getOrDefault(name, List.of())) if (occWeb.contains(d)) installedInto.add(d);
+            if (r != null && !installedInto.isEmpty() && r.acceleratorAddonFiles > 0)
+                ev.add(new Evidence(name, "OCC_ADDON_INSTALLED", "AddOn (has acceleratoraddon/) required by OCC web"
+                        + " service extension " + String.join(";", installedInto), r.acceleratorAddonExamples.get(0)));
+            if (official != null) strongLabel.put(name, OCC_OFFICIAL);
+            else if (!ev.isEmpty()) strongLabel.put(name, OCC_STRUCTURE);
+        }
+
+        // 5) Second pass: OCC_RELATED clues, then the label.
+        List<Classified> out = new ArrayList<>();
+        for (Map.Entry<String, Map<String, String>> e : activation.entrySet()) {
+            String name = e.getKey();
+            Map<String, String> row = e.getValue();
+            if (options.activeOnly() && !SELECTED.contains(row.get("selection_status"))) continue;
+            List<Evidence> ev = evidence.get(name);
+            Resources r = resources.get(name);
+            String status = r != null ? "SCANNED" : resourceStatus.getOrDefault(name, "NOT_IN_RESOURCE_REPORT");
+            if (r == null && "SCANNED".equals(status)) {
+                r = new Resources(); // scanned with no file rows (empty folder)
+            }
+            boolean hasResources = r != null;
+            if (hasResources) {
+                if (name.endsWith("occ") && r.ownOccSpring.isEmpty())
+                    ev.add(new Evidence(name, "NAME_ENDS_WITH_OCC",
+                            "name ends with 'occ' but has no resources/occ/v2/" + name + "/web/spring/*-web-spring.xml", ""));
+                if (!name.endsWith("occ"))
+                    for (String[] s : r.ownOccSpring)
+                        ev.add(new Evidence(name, "OCC_SPRING_FILE",
+                                "has resources/occ/v2/" + name + "/web/spring/*-web-spring.xml but the name does not end with 'occ'", s[1]));
+                for (String[] s : r.otherOccSpring)
+                    ev.add(new Evidence(name, "OCC_SPRING_FILE", "resources/occ/v2/" + s[0] + "/web/spring/*-web-spring.xml"
+                            + (s[0].endsWith("occ") ? " (folder ends with 'occ': matches the commercewebservices import pattern)"
+                                    : " (folder does not end with 'occ')"), s[1]));
+            }
+            List<String> deps = dependencies.getOrDefault(name, List.of());
+            for (String d : deps)
+                if (OCC_MODULES.contains(d))
+                    ev.add(new Evidence(name, "REQUIRES_OCC_MODULE", "requires-extension " + d, ""));
+            List<String> dependentList = dependents.getOrDefault(name, List.of());
+            List<String> occDependents = new ArrayList<>();
+            for (String d : dependentList) if (strongLabel.containsKey(d)) occDependents.add(d);
+            if (!dependentList.isEmpty() && occDependents.size() == dependentList.size())
+                ev.add(new Evidence(name, "REQUIRED_ONLY_BY_OCC", "required only by OCC extensions "
+                        + String.join(";", occDependents), ""));
+            if (hasResources)
+                for (String copy : r.addonCopies)
+                    if (strongLabel.containsKey(copy))
+                        ev.add(new Evidence(name, "CONTAINS_OCC_ADDON_COPY", "web/addonsrc/" + copy
+                                + "/ (build copy of an OCC AddOn: this may be an OCC web service extension)", ""));
+            ev.addAll(mapperEvidence.getOrDefault(name, List.of()));
+            ev.addAll(fieldMapperEvidence.getOrDefault(name, List.of()));
+            if (hasResources && r.wsdtoFiles > 0)
+                ev.add(new Evidence(name, "WSDTO_CLASS_NAME", r.wsdtoFiles + " file(s) named *WsDTO.java (naming clue only),"
+                        + " e.g. " + String.join(";", r.wsdtoExamples), ""));
+
+            String label = strongLabel.getOrDefault(name, ev.isEmpty() ? (hasResources ? NOT_OCC : UNDETERMINED) : OCC_RELATED);
+            List<String> codes = new ArrayList<>(new LinkedHashSet<>(ev.stream().map(Evidence::reasonCode).toList()));
+            out.add(new Classified(name, label, codes, OfficialOccExtensions.find(name), row, deps, dependentList,
+                    occDependents, status, ev));
+        }
+        Result result = new Result(ReportWriter.createDirectory(options.outRoot()), activationCsv, dependenciesCsv,
+                resourceCsv, ancestorCsv, springBeanCsv, options, Collections.unmodifiableSet(occWeb), out, warnings,
+                inputsComplete);
+        ReportWriter.write(result);
+        return result;
+    }
+
+    /** Streams resource-files.csv. Rows of files copied in from another extension are kept as addon copies only. */
+    static Map<String, Resources> readResources(Path csv, Map<String, String> status) throws IOException {
+        Map<String, Resources> map = new TreeMap<>();
+        try (Csv.Reader reader = new Csv.Reader(csv, "extension", "relative_path", "file_name")) {
+            Map<String, String> row;
+            while ((row = reader.next()) != null) {
+                String ext = row.get("extension");
+                String st = status.get(ext);
+                if (st != null && !"SCANNED".equals(st)) continue;
+                Resources r = map.computeIfAbsent(ext, k -> new Resources());
+                String rel = row.get("relative_path").replace('\\', '/');
+                Matcher copy = ADDON_COPY.matcher(rel);
+                if (copy.matches()) {
+                    r.addonCopies.add(copy.group(1));
+                    continue;
+                }
+                Matcher m = OCC_SPRING.matcher(rel);
+                if (m.matches()) (m.group(1).equals(ext) ? r.ownOccSpring : r.otherOccSpring).add(new String[] {m.group(1), rel});
+                if (rel.startsWith("acceleratoraddon/")) {
+                    r.acceleratorAddonFiles++;
+                    if (r.acceleratorAddonExamples.isEmpty()) r.acceleratorAddonExamples.add(rel);
+                }
+                String fileName = row.get("file_name");
+                if (fileName.endsWith("WsDTO.java")) {
+                    r.wsdtoFiles++;
+                    if (r.wsdtoExamples.size() < EXAMPLES) r.wsdtoExamples.add(fileName);
+                }
+            }
+        }
+        // Scanned extensions without any row still count as scanned.
+        for (Map.Entry<String, String> e : status.entrySet())
+            if ("SCANNED".equals(e.getValue())) map.computeIfAbsent(e.getKey(), k -> new Resources());
+        return map;
+    }
+
+    /** Classes whose extends chain reaches AbstractCustomMapper (copies from another extension are skipped). */
+    static void readAncestors(Path csv, Map<String, List<Evidence>> out) throws IOException {
+        try (Csv.Reader reader = new Csv.Reader(csv, "extension", "relative_path", "fqn", "chain")) {
+            Map<String, String> row;
+            while ((row = reader.next()) != null) {
+                if ("TRUE".equalsIgnoreCase(row.getOrDefault("generated_source", ""))) continue;
+                String[] chain = row.get("chain").split(" > ");
+                for (int i = 1; i < chain.length; i++) {
+                    String t = chain[i].trim();
+                    if (t.equals(ABSTRACT_CUSTOM_MAPPER) || t.equals("AbstractCustomMapper")) {
+                        String ext = row.get("extension");
+                        out.computeIfAbsent(ext, k -> new ArrayList<>()).add(new Evidence(ext, "ABSTRACT_CUSTOM_MAPPER",
+                                row.get("fqn") + " extends AbstractCustomMapper (web services mapper)", row.get("relative_path")));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Beans whose parent is fieldMapper (web services field mapping). */
+    static void readSpringBeans(Path csv, Map<String, List<Evidence>> out) throws IOException {
+        try (Csv.Reader reader = new Csv.Reader(csv, "owner_extension", "declared_parent", "source_xml")) {
+            Map<String, String> row;
+            while ((row = reader.next()) != null) {
+                if (!FIELD_MAPPER_PARENTS.contains(row.get("declared_parent").trim())) continue;
+                String ext = row.get("owner_extension");
+                if (ext.isEmpty()) continue;
+                out.computeIfAbsent(ext, k -> new ArrayList<>()).add(new Evidence(ext, "FIELD_MAPPER_BEAN",
+                        "bean with parent=\"" + row.get("declared_parent").trim() + "\" (web services field mapping)",
+                        row.get("source_xml")));
+            }
+        }
+    }
+}

@@ -1,0 +1,206 @@
+package com.sapcommerce.occ;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** Plain-Java test (no JUnit): writes fake reports of the other tools, then checks the classification. */
+public final class OccClassifierTest {
+    private OccClassifierTest() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        csvReader();
+        Path root = Files.createTempDirectory("occ-classifier-test-");
+
+        // extension-analyzer: an older result folder (must not be chosen) and the latest one.
+        Path extensionReports = root.resolve("extension-analyzer/reports");
+        Path oldExt = extensionReports.resolve("20250101_000000_1");
+        write(oldExt.resolve("extension-activation.csv"), List.of(
+                List.of("extension", "selection_status", "reason", "selected_by", "relative_dir", "platform_extension"),
+                List.of("old", "EXPLICIT", "", "", "bin/custom/old", "false")));
+        write(oldExt.resolve("dependencies.csv"), List.of(List.of("source_extension", "dependency_extension")));
+        Path ext = extensionReports.resolve("20261216_100000_2");
+        String[][] extensions = {
+                {"commercewebservices", "EXPLICIT"}, {"commercewebservicescommons", "DEPENDENCY"}, {"mocc", "EXPLICIT"},
+                {"brokenocc", "EXPLICIT"}, {"myoccaddon", "EXPLICIT"}, {"storeaddon", "EXPLICIT"},
+                {"mstorefront", "EXPLICIT"}, {"mhelper", "DEPENDENCY"}, {"mfacade", "EXPLICIT"}, {"mws", "EXPLICIT"},
+                {"wsaddon", "EXPLICIT"}, {"springonly", "EXPLICIT"}, {"mapperext", "EXPLICIT"}, {"beanext", "EXPLICIT"},
+                {"dtoext", "EXPLICIT"}, {"notscanned", "NOT_SELECTED"}, {"emptyext", "EXPLICIT"},
+        };
+        List<List<String>> act = new ArrayList<>();
+        act.add(List.of("extension", "selection_status", "reason", "selected_by", "relative_dir", "platform_extension"));
+        for (String[] e : extensions) act.add(List.of(e[0], e[1], "r", "s", "bin/custom/" + e[0], "false"));
+        write(ext.resolve("extension-activation.csv"), act);
+        write(ext.resolve("dependencies.csv"), List.of(List.of("source_extension", "dependency_extension"),
+                List.of("commercewebservices", "commercewebservicescommons"),
+                List.of("commercewebservices", "myoccaddon"),
+                List.of("mocc", "commercewebservices"), List.of("mocc", "mhelper"), List.of("mocc", "mfacade"),
+                List.of("mstorefront", "storeaddon"), List.of("mstorefront", "mfacade"),
+                List.of("mws", "wsaddon")));
+        write(ext.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("scan_complete", "true")));
+
+        // extension-resource-analyzer
+        Path res = root.resolve("extension-resource-analyzer/reports/20261216_110000_3");
+        List<List<String>> files = new ArrayList<>();
+        files.add(List.of("extension", "relative_path", "file_name", "generated_source"));
+        file(files, "commercewebservices", "web/addonsrc/myoccaddon/com/x/AddonController.java", "TRUE");
+        file(files, "mocc", "resources/occ/v2/mocc/web/spring/mocc-web-spring.xml", "FALSE");
+        file(files, "mocc", "src/com/m/mocc/controllers/MController.java", "FALSE");
+        file(files, "brokenocc", "src/X.java", "FALSE");
+        file(files, "myoccaddon", "acceleratoraddon/web/src/com/x/AddonController.java", "FALSE");
+        file(files, "storeaddon", "acceleratoraddon/web/webroot/WEB-INF/views/a.jsp", "FALSE");
+        file(files, "mstorefront", "web/addonsrc/storeaddon/a.jsp", "TRUE");
+        file(files, "mhelper", "src/H.java", "FALSE");
+        file(files, "mfacade", "src/F.java", "FALSE");
+        file(files, "mws", "web/addonsrc/myoccaddon/com/x/AddonController.java", "TRUE");
+        file(files, "wsaddon", "acceleratoraddon/web/src/W.java", "FALSE");
+        file(files, "springonly", "resources/occ/v2/springonly/web/spring/springonly-web-spring.xml", "FALSE");
+        file(files, "mapperext", "src/M.java", "FALSE");
+        file(files, "beanext", "resources/beanext-spring.xml", "FALSE");
+        file(files, "dtoext", "src/com/d/FooWsDTO.java", "FALSE");
+        write(res.resolve("resource-files.csv"), files);
+        List<List<String>> targets = new ArrayList<>();
+        targets.add(List.of("extension", "status"));
+        for (String[] e : extensions) targets.add(List.of(e[0], "notscanned".equals(e[0]) ? "NOT_ACTIVE" : "SCANNED"));
+        write(res.resolve("target-extensions.csv"), targets);
+        write(res.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("scan_complete", "true"),
+                List.of("extensions_csv", ext.resolve("extensions.csv").toString()),
+                List.of("accelerator_resource_only", "false")));
+
+        Path anc = root.resolve("ancestors/java-ancestors.csv");
+        write(anc, List.of(List.of("extension", "relative_path", "fqn", "chain", "generated_source"),
+                List.of("mapperext", "src/M.java", "com.m.MMapper",
+                        "com.m.MMapper > " + OccClassifier.ABSTRACT_CUSTOM_MAPPER + " > ma.glasnost.orika.CustomMapper", "FALSE"),
+                List.of("mws", "web/addonsrc/x/C.java", "com.x.C", "com.x.C > AbstractCustomMapper", "TRUE")));
+        Path beans = root.resolve("beans/spring-beans.csv");
+        write(beans, List.of(List.of("owner_extension", "declared_parent", "source_xml"),
+                List.of("beanext", "fieldMapper", "/x/beanext-spring.xml"),
+                List.of("mfacade", "someParent", "/x/mfacade-spring.xml")));
+
+        Path out = root.resolve("out");
+        OccClassifier.Result r = OccClassifier.run(new OccClassifier.Options(extensionReports,
+                root.resolve("extension-resource-analyzer/reports"), anc.getParent(), beans, Set.of(), false, out));
+        check(r.extensionCsv().getParent().getFileName().toString().equals("20261216_100000_2"), "latest extension report");
+        check(r.warnings().isEmpty(), "no warnings: " + r.warnings());
+        Map<String, OccClassifier.Classified> by = r.extensions().stream()
+                .collect(Collectors.toMap(OccClassifier.Classified::name, c -> c));
+        label(by, "commercewebservices", "OCC_OFFICIAL");
+        label(by, "commercewebservicescommons", "OCC_OFFICIAL");
+        label(by, "mocc", "OCC_STRUCTURE");
+        check(by.get("mocc").reasonCodes().containsAll(List.of("OCC_EXTENSION_STRUCTURE", "REQUIRES_OCC_MODULE")),
+                "mocc reasons: " + by.get("mocc").reasonCodes());
+        label(by, "brokenocc", "OCC_RELATED");
+        check(by.get("brokenocc").reasonCodes().equals(List.of("NAME_ENDS_WITH_OCC")), "brokenocc reason");
+        label(by, "myoccaddon", "OCC_STRUCTURE");
+        check(by.get("myoccaddon").reasonCodes().contains("OCC_ADDON_INSTALLED"), "addon installed in commercewebservices");
+        label(by, "storeaddon", "NOT_OCC");
+        label(by, "mstorefront", "NOT_OCC");
+        label(by, "mhelper", "OCC_RELATED");
+        check(by.get("mhelper").reasonCodes().equals(List.of("REQUIRED_ONLY_BY_OCC")), "mhelper only by OCC");
+        label(by, "mfacade", "NOT_OCC");
+        check(by.get("mfacade").occDependents().equals(List.of("mocc")) && by.get("mfacade").dependents().size() == 2,
+                "mfacade dependents");
+        label(by, "mws", "OCC_RELATED");
+        check(by.get("mws").reasonCodes().equals(List.of("CONTAINS_OCC_ADDON_COPY")), "mws copy (generated mapper skipped): "
+                + by.get("mws").reasonCodes());
+        label(by, "wsaddon", "NOT_OCC");
+        label(by, "springonly", "OCC_RELATED");
+        check(by.get("springonly").reasonCodes().equals(List.of("OCC_SPRING_FILE")), "springonly");
+        label(by, "mapperext", "OCC_RELATED");
+        check(by.get("mapperext").reasonCodes().equals(List.of("ABSTRACT_CUSTOM_MAPPER")), "mapper");
+        label(by, "beanext", "OCC_RELATED");
+        check(by.get("beanext").reasonCodes().equals(List.of("FIELD_MAPPER_BEAN")), "field mapper bean");
+        label(by, "dtoext", "OCC_RELATED");
+        check(by.get("dtoext").reasonCodes().equals(List.of("WSDTO_CLASS_NAME")), "wsdto");
+        label(by, "notscanned", "UNDETERMINED");
+        check(by.get("notscanned").resourceStatus().equals("NOT_ACTIVE"), "resource status");
+        label(by, "emptyext", "NOT_OCC");
+        check(!r.complete() && r.inputsComplete(), "UNDETERMINED makes the run incomplete");
+        check(r.extensions().get(0).name().equals("commercewebservices"), "activation order");
+
+        for (String f : ReportWriter.FILES) check(Files.isRegularFile(r.reportDir().resolve(f)), f + " written");
+        List<Map<String, String>> rows = Csv.read(r.reportDir().resolve("occ-extensions.csv"), "extension", "occ_label",
+                "official_source", "dependents", "occ_dependents", "resource_report_status");
+        check(rows.size() == extensions.length, "one row per extension");
+        Map<String, String> cws = rows.get(0);
+        check(cws.get("official_source").startsWith("https://help.sap.com/") && cws.get("occ_label").equals("OCC_OFFICIAL"),
+                "official source column");
+        List<Map<String, String>> ev = Csv.read(r.reportDir().resolve("occ-evidence.csv"), "extension", "reason_code",
+                "path_or_source");
+        check(ev.stream().anyMatch(m -> m.get("extension").equals("mocc")
+                && m.get("path_or_source").equals("resources/occ/v2/mocc/web/spring/mocc-web-spring.xml")), "evidence path");
+        String summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
+        check(summary.contains("\"label_OCC_RELATED\",\"7\"") && summary.contains("\"label_UNDETERMINED\",\"1\""),
+                "summary counts: " + summary);
+
+        // --occ-web-extension: an AddOn required by the project's web service extension becomes OCC_STRUCTURE.
+        r = OccClassifier.run(new OccClassifier.Options(extensionReports, res, null, null, Set.of("mws"), true, out));
+        by = r.extensions().stream().collect(Collectors.toMap(OccClassifier.Classified::name, c -> c));
+        label(by, "wsaddon", "OCC_STRUCTURE");
+        check(!by.containsKey("notscanned") && r.complete(), "only active: notscanned left out, complete");
+        label(by, "mapperext", "NOT_OCC");
+
+        // Warnings: accelerator-only resource report and another extension-analyzer result.
+        write(res.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("scan_complete", "false"),
+                List.of("extensions_csv", oldExt.resolve("extensions.csv").toString()),
+                List.of("accelerator_resource_only", "true")));
+        r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), null, null, Set.of(), true,
+                out));
+        check(r.warnings().size() == 3 && !r.inputsComplete(), "warnings: " + r.warnings());
+
+        // Missing report.
+        try {
+            OccClassifier.run(new OccClassifier.Options(root.resolve("none"), res, null, null, Set.of(), false, out));
+            check(false, "missing report must fail");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("extension-activation.csv not found"), "missing message");
+        }
+        System.out.println("PASS: latest report, OCC_OFFICIAL/OCC_STRUCTURE (extension, AddOn)/OCC_RELATED (name, spring"
+                + " file, dependency, addon copy, mapper, field mapper, WsDTO)/NOT_OCC/UNDETERMINED, only-active,"
+                + " extra OCC web extension, warnings, CSV output. Fixtures: " + root);
+    }
+
+    private static void csvReader() throws IOException {
+        Path f = Files.createTempFile("csv-", ".csv");
+        Files.writeString(f, "﻿\"a\",\"b\"\r\n\"x,1\",\"he said \"\"hi\"\"\"\r\n\r\n\"multi\nline\",\"\"\r\n",
+                StandardCharsets.UTF_8);
+        List<Map<String, String>> rows = Csv.read(f, "a", "b");
+        check(rows.size() == 2 && rows.get(0).get("a").equals("x,1") && rows.get(0).get("b").equals("he said \"hi\"")
+                && rows.get(1).get("a").equals("multi\nline") && rows.get(1).get("b").isEmpty(), "csv reader: " + rows);
+        Files.delete(f);
+    }
+
+    private static void file(List<List<String>> rows, String ext, String rel, String generated) {
+        rows.add(List.of(ext, rel, rel.substring(rel.lastIndexOf('/') + 1), generated));
+    }
+
+    private static void label(Map<String, OccClassifier.Classified> by, String name, String label) {
+        check(by.containsKey(name) && by.get(name).label().equals(label),
+                name + " expected " + label + " but " + (by.containsKey(name) ? by.get(name).label() + " "
+                        + by.get(name).reasonCodes() : "missing"));
+    }
+
+    private static void write(Path file, List<List<String>> rows) throws IOException {
+        Files.createDirectories(file.getParent());
+        StringBuilder sb = new StringBuilder("﻿");
+        for (List<String> row : rows) {
+            for (int i = 0; i < row.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append('"').append(row.get(i).replace("\"", "\"\"")).append('"');
+            }
+            sb.append("\r\n");
+        }
+        Files.writeString(file, sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

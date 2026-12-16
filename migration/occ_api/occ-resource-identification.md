@@ -23,8 +23,11 @@
 | `OCC_STRUCTURE` | 공식 문서에 이 엑스텐션의 설명은 없지만, OCC 엑스텐션이나 OCC AddOn의 구조 규칙에 맞는다 | 확정 |
 | `OCC_RELATED` | 구조 규칙에는 맞지 않지만 OCC 모듈에 의존하거나 OCC 전용 요소를 쓴다 | 가능성 (사람이 확인) |
 | `NOT_OCC` | 위 어느 것에도 해당하지 않는다 | 이 방법으로는 OCC 관련 근거가 없음 |
+| `UNDETERMINED` | 엑스텐션의 파일 목록을 확인하지 못했고, 의존관계에서도 단서가 없다 | 판단 불가 (파일 목록을 만든 뒤 다시 판단) |
 
 `OCC_RELATED`와 `NOT_OCC`는 정적 판단의 한계가 있다(8장).
+
+이 절차는 [occ-extension-classifier](../../javaTool/occ-extension-classifier/README.md)로 자동 판정할 수 있다. 그 도구는 extension-analyzer와 extension-resource-analyzer의 결과를 읽어 엑스텐션마다 라벨과 근거를 CSV로 낸다.
 
 ---
 
@@ -78,7 +81,9 @@
 - `addoninstall` 스크립트는 **Commerce Web Services의 `extensioninfo.xml`에 AddOn 항목을 추가**한다.
 - AddOn의 `resources/<AddOn 이름>/web/spring/<AddOn 이름>-web-spring.xml`에 OCC 웹 서비스의 웹 컨텍스트에 추가되는 Bean을 정의한다.
 
-**이 문서의 판단**: AddOn이 어느 쪽에 설치됐는지는 **어느 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어가 있는지**로 구분한다.
+**이 문서의 판단**: 먼저 그 엑스텐션이 AddOn인지 확인한다. AddOn은 웹 부분을 `acceleratoraddon` 폴더에 둔다. [O4] OCC 웹 서비스 엑스텐션은 AddOn이 아닌 엑스텐션도 `requires-extension`으로 요구할 수 있으므로, `acceleratoraddon` 폴더가 없는 엑스텐션은 이 규칙으로 판단하지 않는다.
+
+그다음, AddOn이 어느 쪽에 설치됐는지는 **어느 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어가 있는지**로 구분한다.
 
 | AddOn을 `requires-extension`으로 가진 엑스텐션 | 분류 |
 |---|---|
@@ -182,10 +187,10 @@
 
 1. 공식 문서에 OCC용으로 나오는가? (2장) → `OCC_OFFICIAL`
 2. 이름이 `occ`로 끝나고 `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있는가? (3.1) → `OCC_STRUCTURE`
-3. OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn인가? (3.2) → `OCC_STRUCTURE`
+3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn인가? (3.2) → `OCC_STRUCTURE`
 4. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하는가? (3.3) → `OCC_RELATED`
 5. `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` 등 OCC 전용 요소가 있는가? (3.4, 5장) → `OCC_RELATED`
-6. 어느 것에도 해당하지 않음 → `NOT_OCC`
+6. 어느 것에도 해당하지 않음 → `NOT_OCC`. 단, 엑스텐션의 파일 목록을 확인하지 못했다면 → `UNDETERMINED`
 7. 각 엑스텐션에 6장의 정보를 붙여 필요 여부 검토로 넘긴다.
 
 ## 8. 한계
