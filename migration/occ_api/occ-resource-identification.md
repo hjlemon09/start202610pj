@@ -33,14 +33,24 @@
 
 ## 2. 공식 문서에 나오는 엑스텐션
 
-| 엑스텐션 | 역할 | 근거 |
-|---|---|---|
-| `commercewebservices` | Commerce Facade의 일부를 REST 웹 서비스로 공개한다. Spring MVC 기반 | [O1] |
-| `commercewebservicescommons` | 웹 서비스 캐시 제어, 데이터 매핑, 오류 정의. OCC에서 공개하는 DTO Bean 정의와, Model과 DTO 사이의 매퍼가 이 엑스텐션에 있다 | [O3] |
-| `ycommercewebservices`, `ycommercewebservicestest` | AddOn 방식 OCC의 템플릿 엑스텐션과 그 테스트 엑스텐션 (deprecated) | [O2] [O3] |
-| `acceleratorwebservicesaddon`, `cmsoccaddon`, `b2boccaddon`, `consignmenttrackingoccaddon`, `savedorderformsoccaddon`, `occ-addon-converter` | 삭제 예정인 OCC AddOn과 관련 엑스텐션 (deprecated) | [O2] |
+아래 표의 엑스텐션은 `OCC_OFFICIAL`로 분류한다. 근거 열의 문서가 그 엑스텐션을 OCC 엑스텐션, OCC AddOn, 또는 그 템플릿으로 설명한다.
 
-- `cmsocc`, `b2bocc` 등 기능별 OCC 엑스텐션은 [composable-storefront-extensions.md](composable-storefront-extensions.md)의 4장에 정리되어 있다.
+| 엑스텐션 | 역할 | deprecated | 근거 |
+|---|---|---|---|
+| `commercewebservices` | Commerce Facade의 일부를 REST 웹 서비스로 공개한다. Spring MVC 기반. 상품·사용자·장바구니·주문 등 공통 커머스 기능의 OCC 서버이고, OCC 엑스텐션은 이 엑스텐션에 의존해 그 웹 컨텍스트에 통합된다 | | [O1] [O8] [O9] |
+| `commercewebservicescommons` | 웹 서비스 캐시 제어, 데이터 매핑, 오류 정의. OCC에서 공개하는 DTO Bean 정의와, Model과 DTO 사이의 매퍼가 이 엑스텐션에 있다 | | [O3] [O8] |
+| `yocc` | OCC 엑스텐션을 만드는 템플릿. 만든 엑스텐션은 이름이 `occ`로 끝나야 하고 `commercewebservices`에 의존한다 | | [O1] [O15] |
+| `cmsocc` | CMS 페이지·컴포넌트를 OCC로 조회한다. `cmsfacades`(CMS 로직), `cmswebservices`(CMS 관련 REST 계층)와는 별개의 엑스텐션이다 | | [O10] [O11] |
+| `b2bocc` | B2B 기능을 OCC로 공개한다 | | [O8] |
+| `acceleratorocc` | Core Accelerator 기능을 OCC로 공개한다. 2211 API 문서의 SOP 결제와 merchant callback 설명이 이 엑스텐션과 연결된다 | | [O12] [O13] |
+| `customerticketingocc` | 고객문의(Customer Service) 기능의 OCC. Composable Storefront의 Customer Service 기능을 쓰려면 필요하다 | | [O14] |
+| `ycommercewebservices`, `ycommercewebservicestest` | AddOn 방식 OCC의 템플릿 엑스텐션과 그 테스트 엑스텐션 | ✓ | [O2] [O3] [O8] [O16] |
+| `yoccaddon` | OCC AddOn을 만드는 템플릿 | ✓ | [O4] |
+| `acceleratorwebservicesaddon`, `cmsoccaddon`, `b2boccaddon`, `consignmenttrackingoccaddon`, `savedorderformsoccaddon`, `occ-addon-converter` | 삭제 예정인 OCC AddOn과 관련 엑스텐션 | ✓ | [O2] [O8] [O16] |
+
+- deprecated: AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다. SAP는 extension 방식 구현을 권장한다. [O2] [O16]
+- `cmsocc`와 `yocc`의 개별 페이지([O10] [O15])는 2205 문서다. `cmsocc`의 2211 역할은 [O11]로 확인했다.
+- `webservicescommons`(Web Services Commons 모듈)는 이 표에 넣지 않는다. OCC 전용인지는 공식 문서에서 확인하지 못했다(3.3).
 - 위 표에 없는 엑스텐션은 SAP Help Portal에서 **엑스텐션 이름으로 검색**한다. 공식 문서에서 OCC용이라는 설명을 찾으면 `OCC_OFFICIAL`로 분류하고 그 문서의 URL을 근거로 남긴다. 찾지 못하면 3장으로 넘어간다.
 
 ---
@@ -211,6 +221,15 @@
 | [O5] | [Extending Orika (2205)][o5] | `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` |
 | [O6] | [Converters and Populators][o6] | Facade, Data 객체, Converter·Populator의 관계 |
 | [O7] | [Extension Dependencies][o7] | `requires-extension`의 의미(다른 엑스텐션의 타입과 기능에 의존) |
+| [O8] | [Extensions and AddOns (2211)][o8] | `commercewebservices`, `commercewebservicescommons`, `b2bocc`, 구형 OCC AddOn과 템플릿의 역할 |
+| [O9] | [OCC Extension-Based Architecture (2211)][o9] | `commercewebservices`와 OCC 엑스텐션의 의존, 웹 컨텍스트 통합 구조 |
+| [O10] | [cmsocc Extension (2205)][o10] | `cmsocc`가 CMS 페이지·컴포넌트를 OCC로 조회하는 엑스텐션이라는 것 |
+| [O11] | [WCMS Module Architecture (2211)][o11] | `cmsocc`, `cmsfacades`, `cmswebservices`의 역할 구분 |
+| [O12] | [acceleratorocc Extension (2211)][o12] | `acceleratorocc`가 Core Accelerator 기능을 OCC로 공개한다는 것 |
+| [O13] | [Commerce Webservices API (2211)][o13] | SOP 결제와 merchant callback 설명과 `acceleratorocc`의 연결 |
+| [O14] | [Customer Service (Composable Storefront 2211)][o14] | Customer Service 기능에 `customerticketingocc`가 필요하다는 것 |
+| [O15] | [yocc Extension (2205)][o15] | OCC 엑스텐션 템플릿, 이름의 `occ` 접미사, `commercewebservices` 의존 |
+| [O16] | [Omni Commerce Connect (2211)][o16] | AddOn 방식 OCC v2의 deprecated 상태와 extension 방식 구현 권장 |
 
 [o1]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/8ef2d8d7baf1443dbed3affb49606adf.html
 [o2]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/4a4f5d0d120340fc837106e68b894d74.html
@@ -219,3 +238,12 @@
 [o5]: https://help.sap.com/docs/SAP_COMMERCE/9d346683b0084da2938be8a285c0c27a/47f279e6520c4f15840f1254573b8a26.html
 [o6]: https://help.sap.com/docs/SAP_COMMERCE/9d346683b0084da2938be8a285c0c27a/8b937ff886691014815fcd31ff1de47a.html
 [o7]: https://help.sap.com/docs/SAP_COMMERCE/b490bb4e85bc42a7aa09d513d0bcb18e/8bbf3a9d86691014aa4189bf3ac0eb88.html
+[o8]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bc0c14886691014a0d4f274a720596f.html
+[o9]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/d46d19516961438f8939718e87ed787b.html?locale=en-US
+[o10]: https://help.sap.com/docs/PRODUCT_ID/9d346683b0084da2938be8a285c0c27a/b5a3f3e726424689867ecbbd7de22230.html
+[o11]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/4cf11877c72143419a948f06943c62d3.html
+[o12]: https://help.sap.com/docs/PRODUCT_ID/7e47d40a176d48ba914b50957d003804/bb335304972d47a2857b941741d3a3d3.html?locale=en-US&state=PRODUCTION&version=v2211
+[o13]: https://help.sap.com/doc/02b60a4c6e774a73aa55b15886d75016/2211/en-US/index.html
+[o14]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/7ecc65667bf34f19a2d4917fc18642f7.html
+[o15]: https://help.sap.com/docs/SAP_COMMERCE/9d346683b0084da2938be8a285c0c27a/9136088a207c4fc1bb5ec2b53c462b23.html
+[o16]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/8c19ab00866910148f87bf32d4a60d38.html?locale=en-US&q=occ

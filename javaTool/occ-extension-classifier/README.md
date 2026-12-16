@@ -124,15 +124,15 @@ extension마다 라벨 하나를 붙입니다. 위에 있는 것이 우선입니
 | `commercewebservices` | Commerce Facade의 일부를 REST 웹 서비스로 공개 | | [O1] |
 | `commercewebservicescommons` | 캐시 제어, 데이터 매핑, 오류 정의, DTO Bean과 매퍼 | | [O3] |
 | `yocc` | OCC extension 템플릿 | | [O1] |
-| `cmsocc` | CMS 페이지·컴포넌트 OCC | | [S09] |
-| `b2bocc` | B2B OCC | | [S02] |
-| `acceleratorocc` | Accelerator 관련 OCC(결제 등) | | [S11] |
-| `customerticketingocc` | 고객문의 OCC | | [S13] |
+| `cmsocc` | CMS 페이지·컴포넌트 OCC | | [O11] |
+| `b2bocc` | B2B OCC | | [O8] |
+| `acceleratorocc` | Accelerator 관련 OCC(결제 등) | | [O12] |
+| `customerticketingocc` | 고객문의 OCC | | [O14] |
 | `ycommercewebservices`, `ycommercewebservicestest` | AddOn 방식 OCC v2의 템플릿과 테스트 | ✓ | [O3] |
 | `yoccaddon` | OCC AddOn 템플릿 | ✓ | [O4] |
 | `acceleratorwebservicesaddon`, `cmsoccaddon`, `b2boccaddon`, `consignmenttrackingoccaddon`, `savedorderformsoccaddon`, `occ-addon-converter` | OCC AddOn과 관련 extension | ✓ | [O2] |
 
-출처 번호는 [occ-resource-identification.md](../../migration/occ_api/occ-resource-identification.md)(O1~O4)와 [composable-storefront-extensions.md](../../migration/occ_api/composable-storefront-extensions.md)(S02, S09, S11, S13)의 번호입니다. URL은 결과 CSV의 `official_source`에도 나옵니다.
+출처 번호는 [occ-resource-identification.md](../../migration/occ_api/occ-resource-identification.md)의 번호입니다. 그 문서의 2장에 extension마다 근거가 모두 정리되어 있습니다. URL은 결과 CSV의 `official_source`에도 나옵니다.
 
 ## 결과 파일
 
