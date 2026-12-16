@@ -1,5 +1,7 @@
 # 설계: 빌드 전후 리소스 목록 리포트 비교
 
+> 이 설계대로 구현했습니다. 사용법과 결과 파일의 자세한 내용은 [README.md](README.md)를 봅니다.
+
 SAP Commerce 폴더의 **모든 리소스 목록을 리포트(CSV)로 남기고**, 빌드 전 리포트와 빌드 후 리포트 **두 파일을 비교해서** 빌드가 무엇을 만들고, 바꾸고, 지웠는지 확인합니다.
 
 도구는 두 개로 나눕니다.
@@ -75,7 +77,7 @@ R0→R1, R1→R2, R2→R3을 비교하면 단계별 변화가, R0→R3을 비교
 | `dirs.csv` (새 파일, `--dirs`일 때) | `relative_path`, `last_modified` |
 | 링크 | 지금은 폴더 링크만 따라가지 않음. 파일 링크도 목록에 넣지 않고 `errors.csv`에 `LINK`로 기록(build-diff-analyzer와 같은 규칙) |
 | `summary.csv` 키 추가 | `hashed`(`true`/`false`), `include_dirs`, `dir_count`, `hash_error_count`, `format_version`(`2`) |
-| `errors.csv` 열 추가 | `kind`(`READ_ERROR` / `HASH_ERROR` / `LINK`), `relative_path` |
+| `errors.csv` 열 추가 | 기존 `path`, `error` 뒤에 `kind`(`READ_ERROR` / `HASH_ERROR` / `LINK`), `relative_path` |
 
 `relative_path`는 지금 Windows 구분자(`\`)로 출력됩니다. 비교 도구가 `/`로 바꿔서 맞추므로 출력 형식은 바꾸지 않습니다.
 
@@ -130,7 +132,7 @@ R0→R1, R1→R2, R2→R3을 비교하면 단계별 변화가, R0→R3을 비교
 | `UNCHANGED` | 양쪽에 있고, 크기와 SHA-256이 같음 |
 | `UNKNOWN` | 한쪽의 해시가 비어 있어(읽지 못함) 판정할 수 없음 |
 
-추가 열 `rewritten`: `UNCHANGED`인데 수정 시각이 다르면 `true`. 같은 폴더에서 빌드했을 때 **내용은 같은데 빌드가 다시 쓴 파일**을 알 수 있습니다(예: 다시 생성됐지만 결과가 같은 `gensrc`). `summary.csv`에도 그 수를 적습니다.
+추가 열 `rewritten`: 두 리포트의 루트 폴더가 같고, `UNCHANGED`인데 수정 시각이 다르면 `true`(루트가 다르면 수정 시각은 의미가 없으므로 항상 `false`). 같은 폴더에서 빌드했을 때 **내용은 같은데 빌드가 다시 쓴 파일**을 알 수 있습니다(예: 다시 생성됐지만 결과가 같은 `gensrc`). `summary.csv`에도 그 수를 적습니다.
 
 **해시가 없는 리포트일 때(판정 기준 `basis`):**
 

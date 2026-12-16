@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<projectDescription>
+    <name>file-list-diff-analyzer</name>
+    <comment>Compares two file-list-analyzer reports (before and after a build)</comment>
+    <projects/>
+    <buildSpec>
+        <buildCommand>
+            <name>file-list-diff-analyzer</name>
+            <arguments/>
+        </buildCommand>
+    </buildSpec>
+    <natures>
+        <nature>org.eclipse.jdt.core.javanature</nature>
+    </natures>
+</projectDescription>
