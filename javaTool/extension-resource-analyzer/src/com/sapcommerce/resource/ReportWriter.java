@@ -50,10 +50,11 @@ public final class ReportWriter {
     private static void targets(Path file, ResourceInventory.Result result) throws IOException {
         try (BufferedWriter out = Csv.writer(file)) {
             Csv.row(out, "extension", "status", "detail", "selection_status", "relative_dir", "extension_dir", "file_count",
-                    "total_bytes", "skipped_path_count", "failure_count");
+                    "total_bytes", "skipped_path_count", "failure_count", "accelerator_file_count", "accelerator_file_extensions");
             for (ResourceInventory.Target t : result.targets())
                 Csv.row(out, t.name(), t.status(), t.detail(), t.selectionStatus(), t.relativeDir(),
-                        t.dir() == null ? "" : t.dir(), t.files(), t.bytes(), t.skipped(), t.failures());
+                        t.dir() == null ? "" : t.dir(), t.files(), t.bytes(), t.skipped(), t.failures(),
+                        t.acceleratorFiles(), t.acceleratorExtensions());
         }
     }
 
@@ -132,6 +133,9 @@ public final class ReportWriter {
             Csv.row(out, "include_nested_extensions", o.includeNested());
             Csv.row(out, "excluded_dir_names", String.join(";", o.excludedDirs()));
             Csv.row(out, "links_followed", false);
+            Csv.row(out, "accelerator_resource_only", o.acceleratorOnly());
+            Csv.row(out, "accelerator_file_extensions", String.join(";", AcceleratorFileExtensions.EXTENSIONS));
+            Csv.row(out, "no_accelerator_resource_extensions", result.noAcceleratorResource());
         }
     }
 }

@@ -1,7 +1,9 @@
 package com.sapcommerce.resource;
 
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -35,9 +37,17 @@ public final class ResourceInventory {
      * @param outRoot        parent folder of the per-run result folder
      * @param activeOnly     true: only activated extensions (extensions.csv); false: every extension of
      *                       extension-activation.csv, selected or not
+     * @param acceleratorOnly true: report only extensions that have at least one Accelerator resource file
+     *                       ({@link AcceleratorFileExtensions}); the others get status NO_ACCELERATOR_RESOURCE
      */
     public record Options(Path extensionsCsv, Path base, List<String> targets, boolean includeNested,
-            Set<String> excludedDirs, Path outRoot, boolean activeOnly) {
+            Set<String> excludedDirs, Path outRoot, boolean activeOnly, boolean acceleratorOnly) {
+        /** Every scanned extension is reported. */
+        public Options(Path extensionsCsv, Path base, List<String> targets, boolean includeNested, Set<String> excludedDirs,
+                Path outRoot, boolean activeOnly) {
+            this(extensionsCsv, base, targets, includeNested, excludedDirs, outRoot, activeOnly, false);
+        }
+
         /** Activated extensions only. */
         public Options(Path extensionsCsv, Path base, List<String> targets, boolean includeNested, Set<String> excludedDirs,
                 Path outRoot) {
@@ -47,7 +57,10 @@ public final class ResourceInventory {
 
     /** One requested (or activated) extension and what happened to it. */
     public record Target(String name, String status, String detail, Path dir, String relativeDir, String selectionStatus,
-            long files, long bytes, int skipped, int failures) {
+            long files, long bytes, int skipped, int failures, long acceleratorFiles, String acceleratorExtensions) {
+        Target(String name, String status, String detail, Path dir, String relativeDir, String selectionStatus) {
+            this(name, status, detail, dir, relativeDir, selectionStatus, 0, 0, 0, 0, 0, "");
+        }
     }
 
     /** A path that was intentionally not listed. kind: NESTED_EXTENSION, EXCLUDED_DIR, LINK, OTHER. */
@@ -61,8 +74,14 @@ public final class ResourceInventory {
     public record Result(Path reportDir, Path extensionsCsv, Path hybrisHome, String selectionComplete,
             boolean allActive, Options options, List<Target> targets, long files, long bytes, List<Skipped> skipped,
             List<Failure> failures, Map<String, Map<String, long[]>> counts, List<String> warnings) {
+        /** Targets whose folder was walked (SCANNED, and NO_ACCELERATOR_RESOURCE of the accelerator-only option). */
         public long scanned() {
-            return targets.stream().filter(t -> "SCANNED".equals(t.status())).count();
+            return targets.stream().filter(t -> SCANNED_STATUSES.contains(t.status())).count();
+        }
+
+        /** Scanned targets left out of the report because they have no Accelerator resource file. */
+        public long noAcceleratorResource() {
+            return targets.stream().filter(t -> NO_ACCELERATOR_RESOURCE.equals(t.status())).count();
         }
 
         public long notScanned() {
@@ -74,6 +93,10 @@ public final class ResourceInventory {
             return failures.isEmpty() && notScanned() == 0;
         }
     }
+
+    /** Status of a scanned target that the accelerator-only option leaves out of the report. */
+    public static final String NO_ACCELERATOR_RESOURCE = "NO_ACCELERATOR_RESOURCE";
+    private static final Set<String> SCANNED_STATUSES = Set.of("SCANNED", NO_ACCELERATOR_RESOURCE);
 
     private ResourceInventory() {
     }
@@ -102,7 +125,7 @@ public final class ResourceInventory {
                 ActiveExtensions.Active a = scannable.get(name);
                 if (a == null && !options.activeOnly()) {
                     targets.add(new Target(name, "UNKNOWN_EXTENSION", "not defined in extension-activation.csv", null, "",
-                            "", 0, 0, 0, 0));
+                            ""));
                     continue;
                 }
                 if (a == null) {
@@ -111,22 +134,52 @@ public final class ResourceInventory {
                             ? "selection_status=" + active.statusOf(name) + " in extension-activation.csv"
                             : "UNKNOWN_EXTENSION".equals(status) ? "not defined in extension-activation.csv"
                                     : "not in extensions.csv (extension-activation.csv not found)";
-                    targets.add(new Target(name, status, detail, null, "", active.statusOf(name), 0, 0, 0, 0));
+                    targets.add(new Target(name, status, detail, null, "", active.statusOf(name)));
                     continue;
                 }
                 if (!Files.isDirectory(a.dir(), LinkOption.NOFOLLOW_LINKS)) {
                     targets.add(new Target(name, "FOLDER_NOT_FOUND", "extension folder does not exist", a.dir(),
-                            a.relativeDir(), a.selectionStatus(), 0, 0, 0, 0));
+                            a.relativeDir(), a.selectionStatus()));
                     continue;
                 }
-                Map<String, long[]> perExtension = counts.computeIfAbsent(name, k -> new TreeMap<>());
+                Map<String, long[]> perExtension = new TreeMap<>();
                 int skippedBefore = skipped.size(), failuresBefore = failures.size();
-                long[] total = scan(a, extensionRelativeDir(a, active.hybrisHome()), options.includeNested(), excluded,
-                        out, perExtension, skipped, failures);
+                long[] total;
+                if (!options.acceleratorOnly()) {
+                    total = scan(a, extensionRelativeDir(a, active.hybrisHome()), options.includeNested(), excluded,
+                            out, perExtension, skipped, failures);
+                } else {
+                    // Rows go to a part file first; they are copied into resource-files.csv only when the extension
+                    // turns out to have an Accelerator resource file.
+                    Path part = dir.resolve(".part-resource-files.csv");
+                    try (BufferedWriter partOut = Files.newBufferedWriter(part, StandardCharsets.UTF_8)) {
+                        total = scan(a, extensionRelativeDir(a, active.hybrisHome()), options.includeNested(), excluded,
+                                partOut, perExtension, skipped, failures);
+                    }
+                    if (acceleratorFiles(perExtension) > 0) {
+                        try (BufferedReader in = Files.newBufferedReader(part, StandardCharsets.UTF_8)) {
+                            in.transferTo(out);
+                        }
+                    }
+                    Files.delete(part);
+                }
+                long accelerator = acceleratorFiles(perExtension);
+                String acceleratorExtensions = acceleratorExtensions(perExtension);
+                if (options.acceleratorOnly() && accelerator == 0) {
+                    // Left out of every report except target-extensions.csv; read failures are still reported.
+                    skipped.subList(skippedBefore, skipped.size()).clear();
+                    targets.add(new Target(name, NO_ACCELERATOR_RESOURCE,
+                            "no file with an Accelerator file extension " + AcceleratorFileExtensions.EXTENSIONS,
+                            a.dir(), a.relativeDir(), a.selectionStatus(), total[0], total[1], 0,
+                            failures.size() - failuresBefore, 0, ""));
+                    continue;
+                }
+                counts.put(name, perExtension);
                 files += total[0];
                 bytes += total[1];
                 targets.add(new Target(name, "SCANNED", "", a.dir(), a.relativeDir(), a.selectionStatus(), total[0], total[1],
-                        skipped.size() - skippedBefore, failures.size() - failuresBefore));
+                        skipped.size() - skippedBefore, failures.size() - failuresBefore, accelerator,
+                        acceleratorExtensions));
             }
         } catch (IOException e) {
             throw new IOException("Report write failed; partial files may exist at " + dir + ": " + e.getMessage(), e);
@@ -135,6 +188,21 @@ public final class ResourceInventory {
                 targets, files, bytes, skipped, failures, counts, warnings);
         ReportWriter.writeRest(dir, result);
         return result;
+    }
+
+    /** Number of files whose file extension is an Accelerator resource ({@link AcceleratorFileExtensions}). */
+    static long acceleratorFiles(Map<String, long[]> countsByFileExtension) {
+        long n = 0;
+        for (Map.Entry<String, long[]> e : countsByFileExtension.entrySet())
+            if (AcceleratorFileExtensions.contains(e.getKey())) n += e.getValue()[0];
+        return n;
+    }
+
+    /** Accelerator file extensions found, ';' separated in {@link AcceleratorFileExtensions} order ("" when none). */
+    static String acceleratorExtensions(Map<String, long[]> countsByFileExtension) {
+        List<String> found = new ArrayList<>();
+        for (String e : AcceleratorFileExtensions.EXTENSIONS) if (countsByFileExtension.containsKey(e)) found.add(e);
+        return String.join(";", found);
     }
 
     /**

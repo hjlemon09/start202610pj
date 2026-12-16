@@ -4,6 +4,7 @@ SAP Commerce의 **조사대상 extension 안에 있는 모든 파일**의 파일
 
 - 기본은 **활성 extension만** 조사합니다. 활성 여부는 extension-analyzer의 **최신 결과**(`extensions.csv`)로 판단합니다.
 - `ONLY_ACTIVE_EXTENSIONS = false`(인자 `--all-extensions`)로 바꾸면 활성 여부와 관계없이 extension-analyzer가 **발견한 모든 extension**(`extension-activation.csv`)을 조사합니다.
+- `ACCELERATOR_RESOURCE_ONLY = true`(인자 `--accelerator-only`)로 바꾸면 **Accelerator 화면 리소스(jsp, less, css, js 등)가 있는 extension만** 리포트에 출력합니다. 자세한 내용은 [Accelerator 리소스가 있는 extension만 출력](#accelerator-리소스가-있는-extension만-출력)을 보세요.
 - SAP Commerce 폴더는 읽기만 합니다. 심볼릭 링크와 정션은 따라가지 않습니다.
 - Java 21, 표준 라이브러리만 씁니다. 실행 클래스는 이 저장소의 규칙대로 `execute.Execute`입니다.
 
@@ -39,6 +40,7 @@ static final String[] EXCLUDED_DIRS = {                           // 들어가�
         // "node_modules", ".git", "classes", "testclasses", "eclipsebin",
 };
 static final boolean INCLUDE_NESTED_EXTENSIONS = false;           // false: 대상 폴더 안의 다른 extension 폴더는 건너뜀
+static final boolean ACCELERATOR_RESOURCE_ONLY = false;           // true: Accelerator 화면 리소스가 있는 extension만 출력
 static final String OUT_DIR = "reports";                          // 결과 상위 폴더
 ```
 
@@ -66,6 +68,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 | `--exclude-dir <이름>` | 들어가지 않을 폴더 이름. 여러 번 줄 수 있음 |
 | `--include-nested` | 대상 폴더 안의 다른 extension 폴더도 일람에 넣음 |
 | `--all-extensions` | 활성 여부와 관계없이 발견된 모든 extension을 조사(`ONLY_ACTIVE_EXTENSIONS = false`와 같음) |
+| `--accelerator-only` | Accelerator 화면 리소스가 있는 extension만 리포트에 출력(`ACCELERATOR_RESOURCE_ONLY = true`와 같음) |
 | `--out <폴더>` | 결과 상위 폴더. 생략하면 `reports` |
 
 메모리 등 JVM 옵션은 `EXTENSION_RESOURCE_ANALYZER_OPTS`로 넘깁니다. 예: `$env:EXTENSION_RESOURCE_ANALYZER_OPTS='-Xmx2g'`
@@ -75,7 +78,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 | 코드 | 의미 |
 |---|---|
 | `0` | 모든 대상 extension을 조사했고 읽기 실패가 없음 |
-| `1` | 조사하지 못한 대상이 있음(`target-extensions.csv`의 `status`가 `SCANNED`가 아님), 읽기 실패가 있음(`scan-failures.csv`), 또는 실행 오류. 실행 오류가 아니면 CSV는 저장합니다. |
+| `1` | 조사하지 못한 대상이 있음(`target-extensions.csv`의 `status`가 `SCANNED`나 `NO_ACCELERATOR_RESOURCE`가 아님), 읽기 실패가 있음(`scan-failures.csv`), 또는 실행 오류. 실행 오류가 아니면 CSV는 저장합니다. |
 | `2` | 인자 오류 |
 
 다음 경우에는 CSV를 만들지 않고 오류로 끝납니다.
@@ -94,6 +97,43 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 - **순서**: 폴더마다 파일을 먼저, 그다음 하위 폴더를 내려갑니다. 파일과 하위 폴더는 각각 이름순입니다.
 - **파일 확장자**(`file_extension`): 파일 이름의 마지막 `.` 뒤를 소문자로 바꾼 값입니다. `.`이 없거나, 맨 앞에만 있거나(`.gitignore`), 맨 끝에 있으면 빈 값입니다. `a.tar.gz`는 `gz`입니다.
 
+## Accelerator 리소스가 있는 extension만 출력
+
+`ACCELERATOR_RESOURCE_ONLY = true`(인자 `--accelerator-only`)로 실행하면, 기존 Accelerator 화면에 쓰이던 리소스 파일이 **하나라도 있는 extension만** 리포트에 출력합니다. Composable Storefront로 옮길 때 화면 리소스를 가진 extension을 추려 보는 용도입니다.
+
+```powershell
+.\run.cmd --accelerator-only
+```
+
+### Accelerator 리소스로 보는 파일 확장자
+
+판정에 쓰는 목록은 [`src/com/sapcommerce/resource/AcceleratorFileExtensions.java`](src/com/sapcommerce/resource/AcceleratorFileExtensions.java)의 `TABLE`에 있습니다. 바꿀 때는 그 파일과 아래 표를 함께 고칩니다.
+
+| 파일 확장자 | 내용 |
+|---|---|
+| `jsp` | JSP 페이지 (화면, CMS 컴포넌트·페이지 템플릿) |
+| `jspf` | JSP 페이지에서 include하는 JSP 조각 |
+| `tag` | JSP 태그 파일 (`WEB-INF/tags`) |
+| `tld` | JSP 태그 라이브러리 정의 |
+| `less` | LESS 스타일 소스 (CSS로 컴파일됨) |
+| `css` | 스타일 시트 |
+| `js` | JavaScript |
+
+판정은 `file_extension` 칼럼과 같은 규칙(파일 이름의 마지막 `.` 뒤, 소문자)으로 합니다. 폴더 위치는 보지 않습니다.
+
+### 동작
+
+- 조사 대상과 탐색 방법은 옵션이 없을 때와 같습니다. 탐색한 뒤에 위 확장자의 파일이 있는지로 extension을 고릅니다.
+- **출력되는 extension**: `resource-files.csv`에는 그 extension의 **모든 파일**이 나옵니다(Accelerator 리소스 파일만이 아님). `file-extension-counts.csv`, `file-extension-totals.csv`, `skipped-paths.csv`도 출력되는 extension만 대상입니다.
+- **빠지는 extension**: `target-extensions.csv`에만 `status` = `NO_ACCELERATOR_RESOURCE`로 남습니다. 오류가 아니므로 종료 코드에는 영향이 없습니다. 다만 그 extension에서 읽기 실패가 있으면 `scan-failures.csv`에는 남깁니다(읽지 못한 곳에 리소스가 있었을 수 있기 때문).
+- `target-extensions.csv`의 `accelerator_file_count`(Accelerator 리소스 파일 수)와 `accelerator_file_extensions`(발견된 확장자, `;` 구분)는 옵션과 관계없이 항상 채워집니다.
+
+### 주의
+
+- `css`와 `js`는 Backoffice, SmartEdit 등 Accelerator가 아닌 extension에도 있습니다. 그런 extension도 출력되므로, `target-extensions.csv`의 `accelerator_file_extensions`가 `css;js`뿐인지, `jsp`나 `less`도 있는지를 함께 보세요.
+- `node_modules` 같은 폴더의 `js`도 판정에 들어갑니다. 빼려면 `EXCLUDED_DIRS`(`--exclude-dir`)에 지정하세요.
+- `web/addonsrc`, `web/commonwebsrc` 아래의 파일(빌드 때 복사되어 생기는 파일)도 판정에 들어갑니다. 원본인지는 `resource-files.csv`의 `generated_source`로 확인합니다.
+
 ## 결과 파일
 
 실행마다 `reports/yyyyMMdd_HHmmss_고유값/` 폴더를 만듭니다. CSV는 UTF-8(BOM), CRLF, 모든 값에 따옴표를 붙입니다.
@@ -101,14 +141,14 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 | 파일 | 내용 |
 |---|---|
 | `resource-files.csv` | **파일 일람(본 결과).** `extension`, `extension_relative_dir`(extension 폴더의 HYBRIS_HOME 기준 상대 경로, `/` 구분. 입력 CSV의 `relative_dir`, 없으면 폴더 위치로 계산. HYBRIS_HOME 밖이면 빈 값), `selection_status`, `reason`, `selected_by`, `core_module`, `web_module`, `platform_extension`(extension-analyzer 결과의 같은 이름 칼럼을 그대로 옮김. 입력 CSV에 그 칼럼이 없으면 빈 값), `file_path`(절대 경로), `relative_path`(extension 폴더 기준, `/` 구분), `file_name`, `file_extension`, `top_dir`(extension 바로 아래 폴더 이름. 루트의 파일이면 빈 값), `size_bytes`, `generated_source`(`relative_path`가 `web/addonsrc/` 또는 `web/commonwebsrc/`로 시작하면 `TRUE`, 아니면 `FALSE`. 빌드 때 다른 extension에서 복사되어 생기는 파일), `original_extension`(`generated_source`가 `TRUE`일 때 그 바로 아래 폴더 이름 = 복사 원본 extension 이름. 예: `web/commonwebsrc/acceleratorstorefrontcommons/...` → `acceleratorstorefrontcommons`. `FALSE`이면 빈 값) |
-| `target-extensions.csv` | 대상마다 `status`(`SCANNED`, `NOT_ACTIVE`, `UNKNOWN_EXTENSION`, `NOT_ACTIVE_OR_UNKNOWN`, `FOLDER_NOT_FOUND`), 폴더, 파일 수, 바이트 수, 건너뛴 경로 수, 실패 수 |
+| `target-extensions.csv` | 대상마다 `status`(`SCANNED`, `NOT_ACTIVE`, `UNKNOWN_EXTENSION`, `NOT_ACTIVE_OR_UNKNOWN`, `FOLDER_NOT_FOUND`, `NO_ACCELERATOR_RESOURCE`), 폴더, 파일 수, 바이트 수, 건너뛴 경로 수, 실패 수, `accelerator_file_count`, `accelerator_file_extensions` |
 | `file-extension-counts.csv` | extension × 파일 확장자별 파일 수와 바이트 수 |
 | `file-extension-totals.csv` | 파일 확장자별 합계(파일 수, 그 확장자가 나온 extension 수, 바이트 수) |
 | `skipped-paths.csv` | 일람하지 않은 경로와 이유(`NESTED_EXTENSION`, `EXCLUDED_DIR`, `LINK`, `OTHER`), `generated_source`(그 경로가 extension 폴더 기준 `web/addonsrc/` 또는 `web/commonwebsrc/` 아래면 `TRUE`, 아니면 `FALSE`), `original_extension`(`TRUE`일 때 그 바로 아래 폴더 이름 = 복사 원본 extension. 아니면 빈 값). `resource-files.csv`와 같은 규칙 |
 | `scan-failures.csv` | 목록이나 속성을 읽지 못한 경로와 메시지, `generated_source`, `original_extension`(`skipped-paths.csv`와 같음) |
-| `summary.csv` | 사용한 `extensions.csv`, `hybris_home`, `target_mode`(`SPECIFIED`/`ALL_ACTIVE`/`ALL_EXTENSIONS`), `only_active_extensions`, 대상 수, 파일 수, `scan_complete`, 설정값 등 |
+| `summary.csv` | 사용한 `extensions.csv`, `hybris_home`, `target_mode`(`SPECIFIED`/`ALL_ACTIVE`/`ALL_EXTENSIONS`), `only_active_extensions`, 대상 수, 파일 수, `scan_complete`, 설정값, `accelerator_resource_only`, `accelerator_file_extensions`(판정에 쓴 확장자 목록), `no_accelerator_resource_extensions`(빠진 extension 수) 등 |
 
-`NOT_ACTIVE_OR_UNKNOWN`은 `extension-activation.csv`가 없어 둘을 구분할 수 없을 때 씁니다.
+`NOT_ACTIVE_OR_UNKNOWN`은 `extension-activation.csv`가 없어 둘을 구분할 수 없을 때 씁니다. `NO_ACCELERATOR_RESOURCE`는 `ACCELERATOR_RESOURCE_ONLY = true`일 때 탐색은 했지만 Accelerator 리소스 파일이 없어 리포트에서 뺀 extension입니다.
 
 ## 테스트
 
@@ -124,6 +164,7 @@ static final String OUT_DIR = "reports";                          // 결과 상�
 - 제외 폴더, 안쪽 extension
 - 집계 CSV와 summary
 - `scan_complete=false`일 때 멈추는지
+- Accelerator 리소스만 옵션(빠지는 extension의 status, 출력되는 extension의 전체 파일, 집계와 건너뛴 경로에서 빠지는지, 추가 칼럼과 summary)
 
 ## 소스 구조
 
@@ -132,6 +173,7 @@ src/execute/
 └── Execute.java                 실행 클래스: EDIT HERE 설정, 인자 처리, 콘솔 요약
 src/com/sapcommerce/resource/
 ├── ResourceInventory.java       대상 결정, extension 폴더 전수 탐색, 파일 확장자 규칙
+├── AcceleratorFileExtensions.java  Accelerator 화면 리소스로 보는 파일 확장자 목록
 ├── ActiveExtensions.java        extension-analyzer 결과 읽기(최신 결과 선택, 활성 extension, 비활성/미정의 구분)
 ├── ReportWriter.java            결과 폴더와 CSV 출력
 └── Csv.java                     CSV 읽기/쓰기 (occ-response-analyzer와 같은 코드)

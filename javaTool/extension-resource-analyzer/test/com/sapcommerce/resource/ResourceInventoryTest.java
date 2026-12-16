@@ -205,10 +205,49 @@ public final class ResourceInventoryTest {
             check(expected.getMessage().contains("extension-activation.csv not found"), "missing activation message");
         }
 
+        // 10) Accelerator resource only: extensions without jsp/less/css/js... are left out of the report.
+        check(AcceleratorFileExtensions.contains("JSP") && AcceleratorFileExtensions.contains("less")
+                && !AcceleratorFileExtensions.contains("xml") && !AcceleratorFileExtensions.contains("")
+                && !AcceleratorFileExtensions.contains(null)
+                && AcceleratorFileExtensions.EXTENSIONS.containsAll(List.of("jsp", "less", "css", "js")),
+                "AcceleratorFileExtensions");
+        check(!AcceleratorFileExtensions.description("tag").isEmpty() && AcceleratorFileExtensions.description("xml").isEmpty(),
+                "AcceleratorFileExtensions description");
+        r = ResourceInventory.run(new ResourceInventory.Options(reports, null, List.of(), false, Set.of("node_modules"), out,
+                true, true));
+        status = r.targets().stream().collect(Collectors.toMap(ResourceInventory.Target::name, ResourceInventory.Target::status));
+        check("NO_ACCELERATOR_RESOURCE".equals(status.get("platform")) && "NO_ACCELERATOR_RESOURCE".equals(status.get("core"))
+                && "SCANNED".equals(status.get("shop")) && "FOLDER_NOT_FOUND".equals(status.get("ghost")),
+                "accelerator only status: " + status);
+        check(r.noAcceleratorResource() == 2 && r.scanned() == 3 && r.notScanned() == 1, "accelerator only counts");
+        rows = Csv.read(r.reportDir().resolve("resource-files.csv"), "extension");
+        check(!rows.isEmpty() && rows.stream().allMatch(m -> "shop".equals(m.get("extension"))),
+                "only shop rows in resource-files.csv");
+        check(rows.size() == 10 && r.files() == 10, "all files of shop are listed, not only accelerator files: " + rows.size());
+        check(Csv.read(r.reportDir().resolve("file-extension-counts.csv"), "extension").stream()
+                .allMatch(m -> "shop".equals(m.get("extension"))), "counts only for shop");
+        check(Csv.read(r.reportDir().resolve("skipped-paths.csv"), "extension").stream()
+                .allMatch(m -> "shop".equals(m.get("extension"))), "skipped paths of left-out extensions removed");
+        Map<String, Map<String, String>> targetRows = Csv.read(r.reportDir().resolve("target-extensions.csv"), "extension",
+                "accelerator_file_count", "accelerator_file_extensions").stream()
+                .collect(Collectors.toMap(m -> m.get("extension"), m -> m));
+        check("1".equals(targetRows.get("shop").get("accelerator_file_count"))
+                && "jsp".equals(targetRows.get("shop").get("accelerator_file_extensions"))
+                && "0".equals(targetRows.get("core").get("accelerator_file_count")), "target-extensions accelerator columns");
+        check(!Files.exists(r.reportDir().resolve(".part-resource-files.csv")), "part file removed");
+        summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
+        check(summary.contains("\"accelerator_resource_only\",\"true\"")
+                && summary.contains("\"no_accelerator_resource_extensions\",\"2\"")
+                && summary.contains("\"accelerator_file_extensions\",\"jsp;"), "accelerator summary: " + summary);
+        // Without the option the accelerator columns are still filled, and every extension is reported.
+        r = ResourceInventory.run(new ResourceInventory.Options(reports, null, List.of("shop", "core"), false, Set.of(), out));
+        check(r.targets().get(0).acceleratorFiles() == 3 && "jsp;js".equals(r.targets().get(0).acceleratorExtensions())
+                && "SCANNED".equals(r.targets().get(1).status()), "accelerator columns without the option");
+
         System.out.println("PASS: latest report selection, active filter (NOT_ACTIVE/UNKNOWN_EXTENSION/FOLDER_NOT_FOUND),"
                 + " all-extensions mode,"
                 + " name-ordered full listing, file extension rule, excluded dirs, nested extensions, counts, summary,"
-                + " scan_complete=false stop. Fixtures: " + root);
+                + " scan_complete=false stop, accelerator resource only. Fixtures: " + root);
     }
 
     private static void fileExtensionRule() {

@@ -1,5 +1,6 @@
 package execute;
 
+import com.sapcommerce.resource.AcceleratorFileExtensions;
 import com.sapcommerce.resource.ResourceInventory;
 
 import java.nio.file.Path;
@@ -14,7 +15,7 @@ import java.util.Set;
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument they are all ignored:
  * <pre>Execute [--extensions-csv &lt;csv|dir&gt;] [--base &lt;HYBRIS_HOME&gt;] [--exclude-dir &lt;name&gt; ...]
- *         [--include-nested] [--all-extensions] [--out &lt;reports dir&gt;] [extension-name ...]</pre>
+ *         [--include-nested] [--all-extensions] [--accelerator-only] [--out &lt;reports dir&gt;] [extension-name ...]</pre>
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
 public final class Execute {
@@ -34,6 +35,9 @@ public final class Execute {
     };
     static final boolean INCLUDE_NESTED_EXTENSIONS = false;           // false: 대상 폴더 안의 다른 extension 폴더(자체
                                                                       //   extensioninfo.xml 보유, 예: bin/custom/aaa 안의 bin/custom/aaa/bbb)는 건너뜀
+    static final boolean ACCELERATOR_RESOURCE_ONLY = false;           // true: Accelerator 화면 리소스(jsp, less, css, js 등.
+                                                                      //   목록은 AcceleratorFileExtensions.java)가 하나라도 있는
+                                                                      //   extension만 리포트에 출력
     static final String OUT_DIR = "reports";                          // 결과 상위 폴더. 실행마다 yyyyMMdd_HHmmss_고유값 폴더를 만듦
     // ===================== end of EDIT HERE =====================
 
@@ -58,7 +62,7 @@ public final class Execute {
         if (args.length == 0) {
             options = new ResourceInventory.Options(Path.of(EXTENSIONS_CSV), HYBRIS_HOME == null ? null : Path.of(HYBRIS_HOME),
                     List.of(TARGET_EXTENSIONS), INCLUDE_NESTED_EXTENSIONS, new LinkedHashSet<>(List.of(EXCLUDED_DIRS)),
-                    Path.of(OUT_DIR), ONLY_ACTIVE_EXTENSIONS);
+                    Path.of(OUT_DIR), ONLY_ACTIVE_EXTENSIONS, ACCELERATOR_RESOURCE_ONLY);
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path extensions = Path.of("../extension-analyzer/reports");
@@ -66,6 +70,7 @@ public final class Execute {
             Path out = Path.of("reports");
             boolean nested = false;
             boolean activeOnly = true;
+            boolean acceleratorOnly = false;
             Set<String> excluded = new LinkedHashSet<>();
             List<String> targets = new ArrayList<>();
             for (int i = 0; i < args.length; i++) {
@@ -76,6 +81,7 @@ public final class Execute {
                     case "--exclude-dir" -> excluded.add(value(args, ++i, "--exclude-dir"));
                     case "--include-nested" -> nested = true;
                     case "--all-extensions" -> activeOnly = false;
+                    case "--accelerator-only" -> acceleratorOnly = true;
                     case "-h", "--help" -> {
                         usage();
                         return 0;
@@ -86,13 +92,16 @@ public final class Execute {
                     }
                 }
             }
-            options = new ResourceInventory.Options(extensions, base, targets, nested, excluded, out, activeOnly);
+            options = new ResourceInventory.Options(extensions, base, targets, nested, excluded, out, activeOnly,
+                    acceleratorOnly);
         }
         System.err.println("[info]   extensions-csv=" + abs(options.extensionsCsv()) + ", base=" + abs(options.base())
                 + ", only-active=" + options.activeOnly()
                 + ", targets=" + (!options.targets().isEmpty() ? options.targets()
                         : options.activeOnly() ? "(all activated)" : "(all extensions)")
                 + ", excluded-dirs=" + options.excludedDirs() + ", include-nested=" + options.includeNested()
+                + ", accelerator-only=" + options.acceleratorOnly()
+                + (options.acceleratorOnly() ? " " + AcceleratorFileExtensions.EXTENSIONS : "")
                 + ", out=" + abs(options.outRoot()));
 
         ResourceInventory.Result result = ResourceInventory.run(options);
@@ -102,6 +111,8 @@ public final class Execute {
         for (ResourceInventory.Target t : result.targets()) {
             if ("SCANNED".equals(t.status())) {
                 System.out.println("[SCANNED] " + t.name() + " : " + t.files() + " files, " + t.bytes() + " bytes"
+                        + (t.acceleratorFiles() > 0 ? ", accelerator files " + t.acceleratorFiles() + " ("
+                                + t.acceleratorExtensions() + ")" : "")
                         + (t.skipped() > 0 ? ", skipped paths " + t.skipped() : "")
                         + (t.failures() > 0 ? ", failures " + t.failures() : ""));
             } else {
@@ -109,7 +120,9 @@ public final class Execute {
             }
         }
         System.out.println("targets: " + result.targets().size() + ", scanned: " + result.scanned() + ", not scanned: "
-                + result.notScanned() + ", files: " + result.files() + ", skipped paths: " + result.skipped().size()
+                + result.notScanned()
+                + (options.acceleratorOnly() ? ", no accelerator resource (not reported): " + result.noAcceleratorResource() : "")
+                + ", files: " + result.files() + ", skipped paths: " + result.skipped().size()
                 + ", failures: " + result.failures().size());
         System.out.println("report: " + result.reportDir());
         if (!result.complete())
@@ -130,9 +143,12 @@ public final class Execute {
     private static void usage() {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd [--extensions-csv <extensions.csv|dir>] [--base <HYBRIS_HOME>]"
-                + " [--exclude-dir <name>]... [--include-nested] [--all-extensions] [--out <reports dir>]"
+                + " [--exclude-dir <name>]... [--include-nested] [--all-extensions] [--accelerator-only]"
+                + " [--out <reports dir>]"
                 + " [extension-name ...]");
         System.err.println("       no extension-name: every activated extension of extensions.csv");
         System.err.println("       --all-extensions: every extension of extension-activation.csv, activated or not");
+        System.err.println("       --accelerator-only: report only extensions having an Accelerator resource file "
+                + AcceleratorFileExtensions.EXTENSIONS);
     }
 }
