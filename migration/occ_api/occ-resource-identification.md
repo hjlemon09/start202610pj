@@ -5,6 +5,7 @@
 - 대상: SAP 공식 문서에 나오는 엑스텐션은 물론, **공식 문서에 나오지 않는 엑스텐션**(어떤 경위로 들어왔는지 모르지만 지금 있는 것)도 포함한다.
 - 범위: 소스 폴더와 설정 파일을 보고 정적으로 판단하는 방법. 서버를 띄워 실제 API를 호출해 확인하는 방법은 다루지 않는다.
 - 근거 표시: SAP 공식 문서에 적힌 내용에는 출처 번호([O1] 등)를 단다. 공식 문서의 규칙이나 예시에서 이 문서가 끌어낸 판단에는 **「이 문서의 판단」**이라고 적는다.
+- deprecated 표시: deprecated된 AddOn 방식 OCC를 다루는 공식 문서([O2 (deprecated)][o2], [O3 (deprecated)][o3], [O4 (deprecated)][o4])는 참조할 때마다 번호 옆에 `(deprecated)`를 붙인다.
 
 ---
 
@@ -38,17 +39,17 @@
 | 엑스텐션 | 역할 | deprecated | 근거 |
 |---|---|---|---|
 | `commercewebservices` | Commerce Facade의 일부를 REST 웹 서비스로 공개한다. Spring MVC 기반. 상품·사용자·장바구니·주문 등 공통 커머스 기능의 OCC 서버이고, OCC 엑스텐션은 이 엑스텐션에 의존해 그 웹 컨텍스트에 통합된다 | | [O1] [O8] [O9] |
-| `commercewebservicescommons` | 웹 서비스 캐시 제어, 데이터 매핑, 오류 정의. OCC에서 공개하는 DTO Bean 정의와, Model과 DTO 사이의 매퍼가 이 엑스텐션에 있다 | | [O3] [O8] |
+| `commercewebservicescommons` | 웹 서비스 캐시 제어, 데이터 매핑, 오류 정의. OCC에서 공개하는 DTO Bean 정의와, Model과 DTO 사이의 매퍼가 이 엑스텐션에 있다 | | [O3 (deprecated)][o3] [O8] |
 | `yocc` | OCC 엑스텐션을 만드는 템플릿. 만든 엑스텐션은 이름이 `occ`로 끝나야 하고 `commercewebservices`에 의존한다 | | [O1] [O15] |
 | `cmsocc` | CMS 페이지·컴포넌트를 OCC로 조회한다. `cmsfacades`(CMS 로직), `cmswebservices`(CMS 관련 REST 계층)와는 별개의 엑스텐션이다 | | [O10] [O11] |
 | `b2bocc` | B2B 기능을 OCC로 공개한다 | | [O8] |
 | `acceleratorocc` | Core Accelerator 기능을 OCC로 공개한다. 2211 API 문서의 SOP 결제와 merchant callback 설명이 이 엑스텐션과 연결된다 | | [O12] [O13] |
 | `customerticketingocc` | 고객문의(Customer Service) 기능의 OCC. Composable Storefront의 Customer Service 기능을 쓰려면 필요하다 | | [O14] |
-| `ycommercewebservices`, `ycommercewebservicestest` | AddOn 방식 OCC의 템플릿 엑스텐션과 그 테스트 엑스텐션 | ✓ | [O2] [O3] [O8] [O16] |
-| `yoccaddon` | OCC AddOn을 만드는 템플릿 | ✓ | [O4] |
-| `acceleratorwebservicesaddon`, `cmsoccaddon`, `b2boccaddon`, `consignmenttrackingoccaddon`, `savedorderformsoccaddon`, `occ-addon-converter` | 삭제 예정인 OCC AddOn과 관련 엑스텐션 | ✓ | [O2] [O8] [O16] |
+| `ycommercewebservices`, `ycommercewebservicestest` | AddOn 방식 OCC의 템플릿 엑스텐션과 그 테스트 엑스텐션 | ✓ | [O2 (deprecated)][o2] [O3 (deprecated)][o3] [O8] [O16] |
+| `yoccaddon` | OCC AddOn을 만드는 템플릿 | ✓ | [O4 (deprecated)][o4] |
+| `acceleratorwebservicesaddon`, `cmsoccaddon`, `b2boccaddon`, `consignmenttrackingoccaddon`, `savedorderformsoccaddon`, `occ-addon-converter` | 삭제 예정인 OCC AddOn과 관련 엑스텐션 | ✓ | [O2 (deprecated)][o2] [O8] [O16] |
 
-- deprecated: AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다. SAP는 extension 방식 구현을 권장한다. [O2] [O16]
+- deprecated: AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다. SAP는 extension 방식 구현을 권장한다. [O2 (deprecated)][o2] [O16]
 - `cmsocc`와 `yocc`의 개별 페이지([O10] [O15])는 2205 문서다. `cmsocc`의 2211 역할은 [O11]로 확인했다.
 - `webservicescommons`(Web Services Commons 모듈)는 이 표에 넣지 않는다. OCC 전용인지는 공식 문서에서 확인하지 못했다(3.3).
 - 위 표에 없는 엑스텐션은 SAP Help Portal에서 **엑스텐션 이름으로 검색**한다. 공식 문서에서 OCC용이라는 설명을 찾으면 `OCC_OFFICIAL`로 분류하고 그 문서의 URL을 근거로 남긴다. 찾지 못하면 3장으로 넘어간다.
@@ -84,14 +85,14 @@
 
 ### 3.2 OCC AddOn으로 설치되어 있는가 → `OCC_STRUCTURE`
 
-공식 문서의 규칙은 다음과 같다. [O4]
+공식 문서의 규칙은 다음과 같다. [O4 (deprecated)][o4]
 
 - OCC AddOn은 `yoccaddon` 템플릿으로 extgen해서 만든다.
 - `addoninstall`에서 `-DaddonStorefront.ycommercewebservices=<OCC 웹 서비스 엑스텐션>`을 지정해 설치한다.
 - `addoninstall` 스크립트는 **Commerce Web Services의 `extensioninfo.xml`에 AddOn 항목을 추가**한다.
 - AddOn의 `resources/<AddOn 이름>/web/spring/<AddOn 이름>-web-spring.xml`에 OCC 웹 서비스의 웹 컨텍스트에 추가되는 Bean을 정의한다.
 
-**이 문서의 판단**: 먼저 그 엑스텐션이 AddOn인지 확인한다. AddOn은 웹 부분을 `acceleratoraddon` 폴더에 둔다. [O4] OCC 웹 서비스 엑스텐션은 AddOn이 아닌 엑스텐션도 `requires-extension`으로 요구할 수 있으므로, `acceleratoraddon` 폴더가 없는 엑스텐션은 이 규칙으로 판단하지 않는다.
+**이 문서의 판단**: 먼저 그 엑스텐션이 AddOn인지 확인한다. AddOn은 웹 부분을 `acceleratoraddon` 폴더에 둔다. [O4 (deprecated)][o4] OCC 웹 서비스 엑스텐션은 AddOn이 아닌 엑스텐션도 `requires-extension`으로 요구할 수 있으므로, `acceleratoraddon` 폴더가 없는 엑스텐션은 이 규칙으로 판단하지 않는다.
 
 그다음, AddOn이 어느 쪽에 설치됐는지는 **어느 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어가 있는지**로 구분한다.
 
@@ -142,12 +143,12 @@
 
 | 위치 | 내용 | 근거 |
 |---|---|---|
-| `resources/<AddOn 이름>/web/spring/<AddOn 이름>-web-spring.xml` | OCC 웹 서비스의 웹 컨텍스트에 추가되는 AddOn 웹 컨텍스트 | [O4] |
-| `acceleratoraddon/web/src` | Controller. `<AddOn 패키지>.controllers` 패키지면 Commerce Web Services의 Spring 웹 컨텍스트에 자동으로 추가된다 | [O4] |
+| `resources/<AddOn 이름>/web/spring/<AddOn 이름>-web-spring.xml` | OCC 웹 서비스의 웹 컨텍스트에 추가되는 AddOn 웹 컨텍스트 | [O4 (deprecated)][o4] |
+| `acceleratoraddon/web/src` | Controller. `<AddOn 패키지>.controllers` 패키지면 Commerce Web Services의 Spring 웹 컨텍스트에 자동으로 추가된다 | [O4 (deprecated)][o4] |
 
 ### 4.3 빌드 때 복사되어 생기는 파일
 
-빌드할 때 AddOn의 `acceleratoraddon` 폴더의 파일이 설치 대상 엑스텐션으로 복사된다. 복사되는 곳은 다음 두 곳이다. [O4]
+빌드할 때 AddOn의 `acceleratoraddon` 폴더의 파일이 설치 대상 엑스텐션으로 복사된다. 복사되는 곳은 다음 두 곳이다. [O4 (deprecated)][o4]
 
 - `web/addonsrc`: 소스 코드
 - `web/webroot/WEB-INF/<resourceDir>/addons`: 메시지 번들(`messages`), 캐시 설정(`cache`) 등
@@ -163,7 +164,7 @@
 | `@WsDTOMapping` 어노테이션 | 웹 서비스 매핑 전용 Orika converter, mapper, filter. `DefaultDataMapper`는 이 어노테이션이 붙은 Bean만 등록한다 | [O5] |
 | `AbstractCustomMapper`를 상속한 클래스 | 웹 서비스 매핑용 커스텀 mapper (`webservicescommons`) | [O5] |
 | Spring XML의 `<bean parent="fieldMapper">` | 웹 서비스 매핑의 필드 이름 매핑 | [O5] |
-| `...WsDTO` 클래스를 반환하는 Controller | OCC 응답 DTO를 반환하는 REST Controller | [O1] [O4] (예시 코드) |
+| `...WsDTO` 클래스를 반환하는 Controller | OCC 응답 DTO를 반환하는 REST Controller | [O1] [O4 (deprecated)][o4] (예시 코드) |
 
 **이 문서의 판단**: `WsDTO`로 끝나는 클래스 이름은 공식 문서의 예시(`NewResourceWsDTO`, `PaymentDetailsWsDTO`, `SpellingSuggestionWsDTO`)에서 쓰이는 이름 규칙이다. 다만 이름 규칙을 강제하는 근거는 찾지 못했으므로, **단서로만 쓰고 확정 근거로 쓰지 않는다.**
 
@@ -171,8 +172,8 @@
 
 | 대상 | 이유 | 근거 |
 |---|---|---|
-| Facade, Data 객체, Converter·Populator | OCC는 Commerce Facade를 REST로 공개하는 쪽이고, Facade는 Converter·Populator로 Data 객체를 만든다. Accelerator storefront도 같은 Facade를 쓴다 | [O1] [O3] [O6] |
-| Accelerator 화면 리소스 (`jsp`, `tag`, `less` 등) | storefront의 화면 리소스. OCC AddOn에서는 이 부분이 필요하지 않을 수 있다고 공식 문서에 적혀 있다 | [O4] |
+| Facade, Data 객체, Converter·Populator | OCC는 Commerce Facade를 REST로 공개하는 쪽이고, Facade는 Converter·Populator로 Data 객체를 만든다. Accelerator storefront도 같은 Facade를 쓴다 | [O1] [O3 (deprecated)][o3] [O6] |
+| Accelerator 화면 리소스 (`jsp`, `tag`, `less` 등) | storefront의 화면 리소스. OCC AddOn에서는 이 부분이 필요하지 않을 수 있다고 공식 문서에 적혀 있다 | [O4 (deprecated)][o4] |
 
 ---
 
@@ -187,7 +188,7 @@
 | 이 엑스텐션을 요구하는 엑스텐션 | `reverse-dependencies.csv`, `extensions.csv`의 `selected_dependent_count` | 빼면 영향을 받는 엑스텐션 |
 | 이 엑스텐션이 요구하는 엑스텐션 | `dependencies.csv` | 같이 따라 들어오는 엑스텐션 |
 | 위치 | `extensions.csv`의 `relative_dir`, `platform_extension` | SAP 배포물인지 프로젝트가 만든 것인지 구분하는 단서 |
-| OCC AddOn이면 deprecated 여부 | [O2] | AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다 |
+| OCC AddOn이면 deprecated 여부 | [O2 (deprecated)][o2] | AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다 |
 
 **이 문서의 판단**: 위치는 단서일 뿐이다. 프로젝트가 SAP 배포물을 복사해 `bin/custom` 아래에 둔 경우도 있으므로 위치만으로 출처를 정하지 않는다.
 
@@ -206,7 +207,7 @@
 ## 8. 한계
 
 - 정적 판단이다. 실제로 API가 노출되는지는 서버를 띄워 호출하거나 API 문서 화면으로 확인해야 한다.
-- 3.1의 import 패턴은 `commercewebservices`의 기본 Spring 설정 기준이다. 프로젝트에서 웹 컨텍스트 설정을 바꿨다면 그 설정을 따로 확인한다. Controller를 `controllers` 패키지 밖에 둔 경우도 웹 컨텍스트 설정을 바꿨을 가능성이 있다. [O1] [O4]
+- 3.1의 import 패턴은 `commercewebservices`의 기본 Spring 설정 기준이다. 프로젝트에서 웹 컨텍스트 설정을 바꿨다면 그 설정을 따로 확인한다. Controller를 `controllers` 패키지 밖에 둔 경우도 웹 컨텍스트 설정을 바꿨을 가능성이 있다. [O1] [O4 (deprecated)][o4]
 - 5장의 요소가 없는 OCC 클래스도 있을 수 있다. 5장은 "있으면 OCC 관련"이지 "없으면 OCC가 아님"이 아니다. 따라서 `NOT_OCC`는 "이 방법으로는 OCC 관련 근거를 찾지 못했다"는 뜻이다.
 - `OCC_RELATED`는 확정이 아니다. 사람이 소스를 보고 확인한다.
 
@@ -215,9 +216,9 @@
 | 번호 | 문서 | 이 문서에서 쓴 내용 |
 |---|---|---|
 | [O1] | [Creating an OCC Extension for OCC Web Services (2211)][o1] | `commercewebservices`의 역할, OCC 엑스텐션 이름 규칙, 디렉터리 구조, import 패턴, `controllers` 패키지 |
-| [O2] | [Deprecated AddOn-Based OCC V2 Extensions - Removal from SAP Commerce Cloud 2211 in 2027][o2] | AddOn 방식 OCC v2의 deprecated와 삭제 예정 AddOn 이름 |
-| [O3] | [OCC AddOn-based Architecture (2211)][o3] | `commercewebservicescommons`, `ycommercewebservices`, `ycommercewebservicestest`의 역할, Controller → Facade → DTO 변환 흐름 |
-| [O4] | [Creating an AddOn for OCC Web Services (2211)][o4] | OCC AddOn 구조, `yoccaddon`, `addoninstall`, 빌드 때 복사되는 위치 |
+| [O2 (deprecated)][o2] | [Deprecated AddOn-Based OCC V2 Extensions - Removal from SAP Commerce Cloud 2211 in 2027][o2] | AddOn 방식 OCC v2의 deprecated와 삭제 예정 AddOn 이름 |
+| [O3 (deprecated)][o3] | [OCC AddOn-based Architecture (2211)][o3] | `commercewebservicescommons`, `ycommercewebservices`, `ycommercewebservicestest`의 역할, Controller → Facade → DTO 변환 흐름 |
+| [O4 (deprecated)][o4] | [Creating an AddOn for OCC Web Services (2211)][o4] | OCC AddOn 구조, `yoccaddon`, `addoninstall`, 빌드 때 복사되는 위치 |
 | [O5] | [Extending Orika (2205)][o5] | `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` |
 | [O6] | [Converters and Populators][o6] | Facade, Data 객체, Converter·Populator의 관계 |
 | [O7] | [Extension Dependencies][o7] | `requires-extension`의 의미(다른 엑스텐션의 타입과 기능에 의존) |
