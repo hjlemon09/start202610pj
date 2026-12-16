@@ -91,16 +91,6 @@ mocc에는 items.xml을 두지 않는다. 역할은 다음처럼 나눈다.
 
 이렇게 하면 1번의 "mocc는 얇게" 원칙과도 맞다.
 
-### 주의: OCC 엑스텐션의 웹 구조
-
-OCC 엑스텐션은 자체 `<webmodule>`을 갖지 않고, `commercewebservices`의 웹 컨텍스트에 끼어 들어가는 구조다. `project.properties`에 다음과 같은 설정이 생성되어 있다.
-
-```properties
-mocc.additionalWebSpringConfigs.commercewebservices=...
-```
-
-이 줄을 지우거나 webmodule을 따로 추가하면 엔드포인트가 등록되지 않는다.
-
 ---
 
 ## 정리
