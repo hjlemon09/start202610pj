@@ -20,11 +20,19 @@ mocc(`yocc` 템플릿으로 만든 프로젝트용 OCC 엑스텐션)를 만들�
 | mstorefront 안의 것 | 옮길 곳 |
 |---|---|
 | Controller 안의 업무 로직 (계산, 판정, DB 조회) | Service/DAO는 core 엑스텐션, Facade는 mfacade |
-| 화면에 보낼 데이터 조립 (Data 객체, Populator) | mfacade |
+| Model을 Data 객체로 바꾸는 Converter·Populator와 Data 객체 정의 | mfacade (Facade 레이어) |
 | 외부에 공개하는 엔드포인트 (REST Controller, WsDTO, 필드 매핑, 입력 검증) | **mocc** |
 | JSP, tag, JS, CSS, 화면 흐름 | Angular (Spartacus) |
 | Form Validator | 서버 검증은 mocc의 Validator, 입력 중 검증은 Angular 쪽 |
 | 웹 컨텍스트 Filter나 Interceptor (세션, 쿠키, SSO, 리다이렉트 등) | 항목마다 판단한다. OCC 쪽 Filter로 옮기거나, Angular로 옮기거나, 불필요해지거나 |
+
+Data 객체와 Converter·Populator를 Facade 레이어에 두는 근거는 SAP 공식 문서 [Converters and Populators][s-convpop]에 있다.
+
+- Data 객체는 Model 등 Service Layer 객체로부터 Converter와 Populator로 만들어진다.
+- Facade는 항상 Converter로 Data 객체를 만들고, Populator로 내용을 채운다.
+- Data 객체는 엑스텐션의 `beans.xml`에 정의한다.
+
+따라서 프로젝트의 Facade 엑스텐션인 mfacade에 둔다. 단, mstorefront에 있는 변환 중 Model→Data가 아닌 것(예: 화면 Form과의 변환)은 이 근거에 해당하지 않으므로 항목마다 판단한다.
 
 ### 원칙: mocc는 얇게
 
@@ -105,7 +113,9 @@ mocc에는 items.xml을 두지 않는다. 역할은 다음처럼 나눈다.
 ## 출처
 
 [s-extconf]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/20125f0eca6340dba918bda360e3cdfa/8bbf6b5e86691014ad49fd1bc0172e5c.html
+[s-convpop]: https://help.sap.com/docs/SAP_COMMERCE/9d346683b0084da2938be8a285c0c27a/8b937ff886691014815fcd31ff1de47a.html
 [s-xsd]: https://help.sap.com/doc/cb16fb8fc9af43bd915b2adfeb7d33d9/2211.8/en-US/de/hybris/platform/core/resources/extensioninfo-xsd.html
 
 - [Extension Configurations (SAP Help)][s-extconf]
 - [extensioninfo.xsd XML Schema Documentation (SAP Help, 2211)][s-xsd]
+- [Converters and Populators (SAP Help)][s-convpop]
