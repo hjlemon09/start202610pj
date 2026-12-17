@@ -5,7 +5,9 @@
 - 조사일: 2026-12-01
 - 대응 항목: `migration_content.txt`의 `1-2-1.`
 - 대상: SAP Commerce **2211-jdk21**에서 기존 Accelerator 프로젝트를 유지하며 Composable Storefront용 백엔드 API를 구성하는 로컬 개발 환경
-- 입력 자료: [이행 조사 목차](../migration_content.txt), [현행 활성 엑스텐션 목록](../accelerator_extension_activated_list.txt)
+- 입력 자료:
+  - [이행 조사 목차](../migration_content.txt)(`migration_content.txt`): 대상 버전, 대응 항목 `1-2-1.`, 조사 전제(`1-1-1.`, `1-1-2.`)
+  - [현행 활성 엑스텐션 목록](../accelerator_extension_activated_list.txt)(`accelerator_extension_activated_list.txt`): 현행에 활성으로 기록된 엑스텐션과 그 항목 번호
 - 범위: 명시 등록할 엑스텐션, 이미 활성으로 기록된 엑스텐션, 자동 로딩 의존성, 기능별 선택 구성
 - 범위 밖: 실제 SAP 설치본 수정·빌드·기동, 데이터 이행 상세, 프런트엔드 구현, CCv2의 `manifest.json` 상세 작성
 - deprecated 표시: deprecated된 AddOn 방식 OCC를 다루는 공식 문서([S18 (deprecated)][s18])는 참조할 때마다 번호 옆에 `(deprecated)`를 붙인다.
