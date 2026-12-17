@@ -18,13 +18,16 @@ spring-bean-analyzer-from-xml ──(spring-beans.csv, 선택)──────
 
 | 입력 | 필수 | 쓰는 것 |
 |---|---|---|
-| extension-analyzer `extension-activation.csv` | 필수 | 판정 대상 extension 전체(활성이 아닌 것 포함)와 `selection_status`, `reason`, `selected_by`, `relative_dir`, `platform_extension` |
+| extension-analyzer `extension-activation.csv` | 필수 | 판정 대상 extension 전체(활성이 아닌 것 포함)와 `selection_status`(`EXPLICIT`/`AUTOLOAD`/`PLATFORM`/`DEPENDENCY`/`NOT_SELECTED`/`UNKNOWN`), `reason`, `selected_by`, `relative_dir`, `platform_extension` |
 | extension-analyzer `dependencies.csv` | 필수 | `requires-extension` 관계(요구하는 쪽, 요구받는 쪽) |
 | extension-analyzer `summary.csv` | 있으면 | `scan_complete=false`이면 경고 |
 | extension-resource-analyzer `resource-files.csv` | 필수 | extension 안의 파일 경로(`relative_path`, `file_name`) |
 | extension-resource-analyzer `target-extensions.csv`, `summary.csv` | 있으면 | 어느 extension을 조사했는지(`status`), `scan_complete`, Accelerator 옵션 사용 여부, 사용한 extension-analyzer 결과 |
 | java-ancestor-analyzer `java-ancestors.csv` | 선택 | `AbstractCustomMapper`를 상속한 클래스 |
 | spring-bean-analyzer-from-xml `spring-beans.csv` | 선택 | `parent="fieldMapper"`인 Bean |
+
+- `extensions.csv`는 읽지 않습니다. 같은 열이 있지만 활성 extension만 담기 때문입니다. `extension-activation.csv`는 활성이 아닌 extension(`NOT_SELECTED`)과 판단할 수 없는 extension(`UNKNOWN`)도 담습니다.
+- `reverse-dependencies.csv`는 읽지 않습니다. 이 extension을 요구하는 쪽(`dependents`, `occ_dependents` 열)은 `dependencies.csv`에서 거꾸로 계산합니다. 내용은 같으므로, 사람이 검토할 때는 [occ-resource-identification.md](../../migration/occ_api/occ-resource-identification.md)의 6.처럼 `reverse-dependencies.csv`를 봐도 됩니다.
 
 각 입력은 CSV 파일, 결과 폴더, 또는 그 도구의 `reports` 폴더(가장 최근 결과 폴더를 자동 선택)로 지정합니다.
 
