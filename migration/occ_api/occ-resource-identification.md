@@ -4,9 +4,9 @@
 
 - 작성일: 2026-12-16
 - 대상 버전: SAP Commerce Cloud **2211-jdk21** (`migration_content.txt`의 `1-1-1.`). 근거는 2211 공식 문서를 기준으로 조사했다. 2211 문서에서 찾지 못한 내용은 2205 문서([O5] [O10] [O15])로 보충했다. 2211-jdk21 전용 문서에서 따로 확인한 것은 아니다.
-- 목적: 프로젝트에 있는 엑스텐션이 **OCC(REST 웹 서비스)용인지 먼저 구분**하고, 그다음 **필요한지 아닌지 검토**할 수 있게 한다.
+- 목적: 프로젝트에 있는 엑스텐션이 **OCC(REST 웹 서비스)용인지 구분**한다.
 - 대상: SAP 공식 문서에 나오는 엑스텐션은 물론, **공식 문서에 나오지 않는 엑스텐션**(어떤 경위로 들어왔는지 모르지만 지금 있는 것)도 포함한다.
-- 범위: 소스 폴더와 설정 파일을 보고 정적으로 판단하는 방법. 서버를 띄워 실제 API를 호출해 확인하는 방법은 다루지 않는다.
+- 범위: 소스 폴더와 설정 파일을 보고 정적으로 판단하는 방법. 서버를 띄워 실제 API를 호출해 확인하는 방법과, 엑스텐션이 필요한지 아닌지의 검토는 다루지 않는다.
 - 입력 자료:
   - [이행 조사 목차](../migration_content.txt)(`migration_content.txt`): 대상 버전
   - extension-analyzer의 결과(`localextensions.xml`, `extensioninfo.xml`): `extension-activation.csv`, `dependencies.csv`, `reverse-dependencies.csv`
@@ -28,7 +28,7 @@
 | `NOT_OCC` | 위 어느 것에도 해당하지 않는다 | 이 방법으로는 OCC 관련 근거가 없음 |
 | `UNDETERMINED` | 엑스텐션의 파일 목록을 확인하지 못했고, 의존관계에서도 단서가 없다 | 판단 불가 (파일 목록을 만든 뒤 다시 판단) |
 
-`OCC_RELATED`와 `NOT_OCC`는 정적 판단의 한계가 있다(5.).
+`OCC_RELATED`와 `NOT_OCC`는 정적 판단의 한계가 있다(4.).
 
 ### 1-2. 판단 흐름
 
@@ -97,7 +97,7 @@
 
 ## 3. 공식 문서에 나오지 않는 엑스텐션
 
-2.의 표에 없는 엑스텐션은 아래 순서로 판단한다. 해당하는 단계가 나오면 그 단계의 라벨로 정한다. 라벨이 정해진 뒤에도 남은 단계를 확인해, 해당하는 것을 근거로 함께 남긴다(4.).
+2.의 표에 없는 엑스텐션은 아래 순서로 판단한다. 해당하는 단계가 나오면 그 단계의 라벨로 정한다. 라벨이 정해진 뒤에도 남은 단계를 확인해, 해당하는 것을 근거로 함께 남긴다.
 
 | 단계 | 해당하면 | 해당하지 않으면 |
 |---|---|---|
@@ -221,24 +221,7 @@
 
 ---
 
-## 4. 필요 여부 검토로 넘길 정보
-
-분류는 검토의 입구일 뿐이고, 필요한지는 따로 판단한다. 검토할 때 쓸 수 있게 엑스텐션마다 다음을 함께 기록한다.
-
-| 기록할 것 | 확인 방법 | 검토에서의 쓰임 |
-|---|---|---|
-| 분류 라벨과 근거 | 2., 3. | 근거가 공식 문서인지, 구조인지, 단서뿐인지 |
-| 활성화된 경위 | extension-analyzer `extension-activation.csv`의 `selection_status`(`EXPLICIT`/`AUTOLOAD`/`PLATFORM`/`DEPENDENCY`/`NOT_SELECTED`/`UNKNOWN`)와 `selected_by` | `localextensions.xml`에 직접 적혀 있는지, 다른 엑스텐션의 의존이나 자동 로딩으로 들어왔는지. 어떤 경위로 들어왔는지 모를 때 출발점이 된다. `NOT_SELECTED`면 활성화되지 않은 엑스텐션이므로, 빼도 되는지 검토 대상이 된다. `UNKNOWN`이면 설정이나 스캔에 문제가 있어 활성 여부를 판단하지 못한 것이다 |
-| 이 엑스텐션을 요구하는 엑스텐션 | `reverse-dependencies.csv`, `extension-activation.csv`의 `selected_dependent_count` | 빼면 영향을 받는 엑스텐션 |
-| 이 엑스텐션이 요구하는 엑스텐션 | `dependencies.csv` | 같이 따라 들어오는 엑스텐션 |
-| 위치 | `extension-activation.csv`의 `relative_dir`, `platform_extension` | SAP 배포물인지 프로젝트가 만든 것인지 구분하는 단서 |
-| OCC AddOn이면 deprecated 여부 | [O2 (deprecated)][o2] | AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다 |
-
-**이 문서의 판단**: 위치는 단서일 뿐이다. 프로젝트가 SAP 배포물을 복사해 `bin/custom` 아래에 둔 경우도 있으므로 위치만으로 출처를 정하지 않는다.
-
----
-
-## 5. 한계
+## 4. 한계
 
 - 정적 판단이다. 실제로 API가 노출되는지는 서버를 띄워 호출하거나 API 문서 화면으로 확인해야 한다.
 - 3-1.의 import 패턴은 `commercewebservices`의 기본 Spring 설정 기준이다. 프로젝트에서 웹 컨텍스트 설정을 바꿨다면 그 설정을 따로 확인한다. Controller를 `controllers` 패키지 밖에 둔 경우도 웹 컨텍스트 설정을 바꿨을 가능성이 있다. [O1] [O4 (deprecated)][o4]
