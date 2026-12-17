@@ -142,17 +142,6 @@
 - 이름만 `occ`로 끝나고 3-1-1-2.의 파일이 없으면, 위 import에 걸리는 설정이 없다.
 - 3-1-1-2.의 파일이 있어도 이름이 `occ`로 끝나지 않으면, import 패턴(`*occ`)에 맞지 않는다.
 
-**참고: OCC 엑스텐션 안의 위치**
-
-분류를 마친 뒤, OCC 엑스텐션 안에서 어느 파일이 OCC 부분인지 볼 때 쓴다. 이 가운데 판단에 쓰는 것은 `web-spring.xml`(3-1-1-2.)뿐이다.
-
-| 위치 | 내용 | 근거 |
-|---|---|---|
-| `src/` | REST Controller와 관련 클래스. `<엑스텐션 패키지>.controllers` 패키지의 Controller는 Commerce Web Services의 Spring 웹 컨텍스트에 자동으로 추가된다 | [O1] |
-| `resources/occ/v2/<엑스텐션 이름>/web/spring/*-web-spring.xml` | `commercewebservices`의 웹 컨텍스트에 import되는 Bean 정의 | [O1] |
-| `resources/occ/v2/<엑스텐션 이름>/messages` | OCC 엑스텐션의 다국어 메시지 | [O1] |
-| `resources/impex` | 규칙에 맞을 때만 로드되는 ImpEx. OCC 전용이라고는 할 수 없다 | [O1] |
-
 ### 3-2. OCC AddOn으로 설치되어 있는가 → `OCC_STRUCTURE`
 
 #### 3-2-1. 판정 방법 및 판정
@@ -193,15 +182,6 @@
 - `web/webroot/WEB-INF/<resourceDir>/addons`: 메시지 번들(`messages`), 캐시 설정(`cache`) 등
 
 **이 문서의 판단**: OCC 웹 서비스 엑스텐션 안의 `web/addonsrc/<AddOn 이름>/`은 OCC AddOn의 복사본이다. 원본은 AddOn 쪽에 있으므로 원본 쪽에서 판단한다. extension-resource-analyzer의 `resource-files.csv`에서는 `generated_source`=`TRUE`, `original_extension`=AddOn 이름으로 나온다. 반대로, 이름을 모르는 엑스텐션 안에 `web/addonsrc/<OCC AddOn 이름>/`이 있으면 그 엑스텐션이 OCC 웹 서비스 엑스텐션일 가능성이 있다(3-3.).
-
-**참고: OCC AddOn 안의 위치**
-
-분류를 마친 뒤, OCC AddOn 안에서 어느 파일이 OCC 부분인지 볼 때 쓴다. 이 가운데 판단에 쓰는 것은 `acceleratoraddon` 폴더가 있는지뿐이다.
-
-| 위치 | 내용 | 근거 |
-|---|---|---|
-| `resources/<AddOn 이름>/web/spring/<AddOn 이름>-web-spring.xml` | OCC 웹 서비스의 웹 컨텍스트에 추가되는 AddOn 웹 컨텍스트 | [O4 (deprecated)][o4] |
-| `acceleratoraddon/web/src` | Controller. `<AddOn 패키지>.controllers` 패키지면 Commerce Web Services의 Spring 웹 컨텍스트에 자동으로 추가된다 | [O4 (deprecated)][o4] |
 
 ### 3-3. OCC 모듈에 의존하는가 → `OCC_RELATED`
 

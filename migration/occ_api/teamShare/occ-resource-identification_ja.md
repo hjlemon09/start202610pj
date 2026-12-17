@@ -141,17 +141,6 @@
 - 名前だけ`occ`で終わり、3-1-1-2.のファイルがなければ、上のimportにかかる設定がない。
 - 3-1-1-2.のファイルがあっても、名前が`occ`で終わらなければ、importのパターン（`*occ`）に合わない。
 
-**参考：OCCエクステンション内の場所**
-
-分類を終えた後、OCCエクステンション内のどのファイルがOCCの部分かを見るときに使う。このうち判断に使うのは`web-spring.xml`（3-1-1-2.）だけである。
-
-| 場所 | 内容 | 根拠 |
-|---|---|---|
-| `src/` | REST Controllerと関連クラス。`<エクステンションのパッケージ>.controllers`パッケージのControllerは、Commerce Web ServicesのSpringウェブコンテキストに自動で追加される | [O1] |
-| `resources/occ/v2/<エクステンション名>/web/spring/*-web-spring.xml` | `commercewebservices`のウェブコンテキストにimportされるBean定義 | [O1] |
-| `resources/occ/v2/<エクステンション名>/messages` | OCCエクステンションの多言語メッセージ | [O1] |
-| `resources/impex` | 規則に合う場合にだけロードされるImpEx。OCC専用とは言えない | [O1] |
-
 ### 3-2. OCC AddOnとしてインストールされているか → `OCC_STRUCTURE`
 
 #### 3-2-1. 判定方法と判定
@@ -192,15 +181,6 @@
 - `web/webroot/WEB-INF/<resourceDir>/addons`：メッセージバンドル（`messages`）、キャッシュ設定（`cache`）など
 
 **このドキュメントの判断**：OCCウェブサービスエクステンション内の`web/addonsrc/<AddOn名>/`は、OCC AddOnのコピーである。元はAddOn側にあるため、元の側で判断する。`resource-files.csv`では`generated_source`=`TRUE`、`original_extension`=AddOn名として出る。逆に、名前の分からないエクステンションの中に`web/addonsrc/<OCC AddOn名>/`があれば、そのエクステンションはOCCウェブサービスエクステンションの可能性がある（3-3.）。
-
-**参考：OCC AddOn内の場所**
-
-分類を終えた後、OCC AddOn内のどのファイルがOCCの部分かを見るときに使う。このうち判断に使うのは`acceleratoraddon`フォルダがあるかどうかだけである。
-
-| 場所 | 内容 | 根拠 |
-|---|---|---|
-| `resources/<AddOn名>/web/spring/<AddOn名>-web-spring.xml` | OCCウェブサービスのウェブコンテキストに追加されるAddOnのウェブコンテキスト | [O4 (deprecated)][o4] |
-| `acceleratoraddon/web/src` | Controller。`<AddOnのパッケージ>.controllers`パッケージなら、Commerce Web ServicesのSpringウェブコンテキストに自動で追加される | [O4 (deprecated)][o4] |
 
 ### 3-3. OCCモジュールに依存しているか → `OCC_RELATED`
 
