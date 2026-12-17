@@ -18,12 +18,7 @@
 
 ## 1. 결론
 
-- 1-1. **공식 문서에 OCC용으로 나오는 엑스텐션**은 그대로 OCC로 분류해 검토 대상에 넣는다(2.).
-- 1-2. **공식 문서에 나오지 않는 엑스텐션**은 엑스텐션 자체의 설명이 없으므로, 공식 문서에 적힌 **OCC의 구조 규칙**(이름, 설정 파일 위치, 설치 방식)에 맞는지로 판단한다(3.).
-- 1-3. 구조 규칙에 맞지 않으면 **의존관계와 파일 내용**에서 단서를 찾고, 단서만 있는 것은 "OCC 관련 가능성"으로 분류해 사람이 확인한다(3., 5.).
-- 1-4. 분류 결과마다 **근거와, 필요 여부 검토에 쓸 정보**(누가 이 엑스텐션을 요구하는지, 어떻게 활성화됐는지)를 함께 남긴다(6.).
-
-### 분류 라벨
+### 1-1. 판단 카테고리(분류 라벨)
 
 | 라벨 | 뜻 | 확실도 |
 |---|---|---|
@@ -33,7 +28,22 @@
 | `NOT_OCC` | 위 어느 것에도 해당하지 않는다 | 이 방법으로는 OCC 관련 근거가 없음 |
 | `UNDETERMINED` | 엑스텐션의 파일 목록을 확인하지 못했고, 의존관계에서도 단서가 없다 | 판단 불가 (파일 목록을 만든 뒤 다시 판단) |
 
-`OCC_RELATED`와 `NOT_OCC`는 정적 판단의 한계가 있다(8.).
+`OCC_RELATED`와 `NOT_OCC`는 정적 판단의 한계가 있다(7.).
+
+### 1-2. 판단 흐름
+
+위에서부터 차례로 확인해, 처음 해당하는 항목의 라벨로 정한다. 라벨이 정해진 뒤에도 남은 항목을 확인해, 해당하는 것을 근거로 함께 남긴다.
+
+- 1-2-1. 2.의 표(공식 문서에 OCC용으로 나오는 엑스텐션)에 있다 → `OCC_OFFICIAL` (2.)
+- 1-2-2. 이름이 `occ`로 끝나고, `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있다 → `OCC_STRUCTURE` (3-1.)
+- 1-2-3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn이다 → `OCC_STRUCTURE` (3-2.)
+- 1-2-4. 1-2-2.의 두 조건 중 한쪽만 맞는다 → `OCC_RELATED` (3-1.)
+- 1-2-5. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하거나, `web/addonsrc/<OCC AddOn 이름>/`이 있다 → `OCC_RELATED` (3-3.)
+- 1-2-6. `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` 등 OCC 전용 요소가 있다 → `OCC_RELATED` (3-4., 5.)
+- 1-2-7. 위 어느 것에도 해당하지 않고, 엑스텐션의 파일 목록을 확인하지 못했다 → `UNDETERMINED`
+- 1-2-8. 위 어느 것에도 해당하지 않는다 → `NOT_OCC`
+
+분류가 끝나면 엑스텐션마다 라벨과 근거에 6.의 정보를 붙여, 필요 여부 검토로 넘긴다.
 
 이 절차는 [occ-extension-classifier](../../javaTool/occ-extension-classifier/README.md)로 자동 판정할 수 있다. 그 도구는 extension-analyzer와 extension-resource-analyzer의 결과를 읽어 엑스텐션마다 라벨과 근거를 CSV로 낸다.
 
@@ -212,17 +222,7 @@
 
 ---
 
-## 7. 판단 순서 (체크리스트)
-
-- 7-1. 2.의 표(공식 문서에 OCC용으로 나오는 엑스텐션)에 있는가? (2.) → `OCC_OFFICIAL`
-- 7-2. 이름이 `occ`로 끝나고 `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있는가? (3-1.) → `OCC_STRUCTURE`
-- 7-3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn인가? (3-2.) → `OCC_STRUCTURE`
-- 7-4. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하거나, `web/addonsrc/<OCC AddOn 이름>/`이 있는가? (3-3.) → `OCC_RELATED`
-- 7-5. `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` 등 OCC 전용 요소가 있는가? (3-4., 5.) → `OCC_RELATED`
-- 7-6. 어느 것에도 해당하지 않음 → `NOT_OCC`. 단, 엑스텐션의 파일 목록을 확인하지 못했다면 → `UNDETERMINED`
-- 7-7. 각 엑스텐션에 6.의 정보를 붙여 필요 여부 검토로 넘긴다.
-
-## 8. 한계
+## 7. 한계
 
 - 정적 판단이다. 실제로 API가 노출되는지는 서버를 띄워 호출하거나 API 문서 화면으로 확인해야 한다.
 - 3-1.의 import 패턴은 `commercewebservices`의 기본 Spring 설정 기준이다. 프로젝트에서 웹 컨텍스트 설정을 바꿨다면 그 설정을 따로 확인한다. Controller를 `controllers` 패키지 밖에 둔 경우도 웹 컨텍스트 설정을 바꿨을 가능성이 있다. [O1] [O4 (deprecated)][o4]
