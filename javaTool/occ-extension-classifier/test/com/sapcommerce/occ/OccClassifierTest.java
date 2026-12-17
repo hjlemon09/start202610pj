@@ -32,7 +32,7 @@ public final class OccClassifierTest {
                 {"brokenocc", "EXPLICIT"}, {"myoccaddon", "EXPLICIT"}, {"storeaddon", "EXPLICIT"},
                 {"mstorefront", "EXPLICIT"}, {"mhelper", "DEPENDENCY"}, {"mfacade", "EXPLICIT"}, {"mws", "EXPLICIT"},
                 {"wsaddon", "EXPLICIT"}, {"springonly", "EXPLICIT"}, {"mapperext", "EXPLICIT"}, {"beanext", "EXPLICIT"},
-                {"dtoext", "EXPLICIT"}, {"annotext", "EXPLICIT"}, {"chainext", "EXPLICIT"}, {"notscanned", "NOT_SELECTED"}, {"emptyext", "EXPLICIT"},
+                {"dtoext", "EXPLICIT"}, {"annotext", "EXPLICIT"}, {"chainext", "EXPLICIT"}, {"importext", "EXPLICIT"}, {"notscanned", "NOT_SELECTED"}, {"emptyext", "EXPLICIT"},
         };
         List<List<String>> act = new ArrayList<>();
         act.add(List.of("extension", "selection_status", "reason", "selected_by", "relative_dir", "platform_extension"));
@@ -67,6 +67,7 @@ public final class OccClassifierTest {
         file(files, "dtoext", "src/com/d/FooWsDTO.java", "FALSE");
         file(files, "annotext", "src/com/a/AConverter.java", "FALSE");
         file(files, "chainext", "resources/chainext-spring.xml", "FALSE");
+        file(files, "importext", "src/com/i/IController.java", "FALSE");
         write(res.resolve("resource-files.csv"), files);
         List<List<String>> targets = new ArrayList<>();
         targets.add(List.of("extension", "status"));
@@ -123,6 +124,20 @@ public final class OccClassifierTest {
                 List.of("mws", "web/addonsrc/x/C.java", "TRUE", "5", "WsDTOMapping", "WsDTOMapping", "UNRESOLVED", "TYPE",
                         "com.x.C")));
         write(ann.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("complete", "true")));
+        List<String> importHeader = List.of("extension", "relative_path", "generated_source", "line", "import", "kind",
+                "imported_type", "simple_name");
+        write(ann.resolve("imports.csv"), List.of(importHeader,
+                List.of("importext", "src/com/i/IController.java", "FALSE", "3",
+                        "de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO", "SINGLE_TYPE",
+                        "de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO", "ProductWsDTO"),
+                List.of("importext", "src/com/i/IHelper.java", "FALSE", "4", "com.i.dto.CartWsDTO", "SINGLE_TYPE",
+                        "com.i.dto.CartWsDTO", "CartWsDTO"),
+                List.of("importext", "src/com/i/IHelper.java", "FALSE", "5", "java.util.List", "SINGLE_TYPE",
+                        "java.util.List", "List"),
+                List.of("importext", "src/com/i/IHelper.java", "FALSE", "6", "com.i.dto.*", "TYPE_ON_DEMAND", "", ""),
+                List.of("mfacade", "src/F.java", "FALSE", "3", "com.x.WsDTO", "SINGLE_TYPE", "com.x.WsDTO", "WsDTO"),
+                List.of("mws", "web/addonsrc/x/C.java", "TRUE", "3", "com.x.OrderWsDTO", "SINGLE_TYPE", "com.x.OrderWsDTO",
+                        "OrderWsDTO")));
 
         Path out = root.resolve("out");
         OccClassifier.Result r = OccClassifier.run(new OccClassifier.Options(extensionReports,
@@ -173,6 +188,11 @@ public final class OccClassifierTest {
         check(by.get("annotext").reasonCodes().equals(List.of("WSDTO_MAPPING_ANNOTATION")), "WsDTOMapping: "
                 + by.get("annotext").reasonCodes());
         check(by.get("annotext").evidence().get(0).path().equals("src/com/a/AConverter.java:12"), "annotation path");
+        label(by, "importext", "OCC_RELATED");
+        List<OccClassifier.Evidence> importEv = by.get("importext").evidence();
+        check(importEv.size() == 1 && importEv.get(0).reasonCode().equals("WSDTO_IMPORT")
+                && importEv.get(0).detail().startsWith("2 import(s)") && importEv.get(0).detail().contains("CartWsDTO")
+                && importEv.get(0).path().equals("src/com/i/IController.java:3"), "WsDTO import: " + importEv);
         label(by, "notscanned", "UNDETERMINED");
         check(by.get("notscanned").resourceStatus().equals("NOT_ACTIVE"), "resource status");
         label(by, "emptyext", "NOT_OCC");
@@ -191,7 +211,7 @@ public final class OccClassifierTest {
         check(ev.stream().anyMatch(m -> m.get("extension").equals("mocc")
                 && m.get("path_or_source").equals("resources/occ/v2/mocc/web/spring/mocc-web-spring.xml")), "evidence path");
         String summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
-        check(summary.contains("\"label_OCC_RELATED\",\"9\"") && summary.contains("\"label_UNDETERMINED\",\"1\""),
+        check(summary.contains("\"label_OCC_RELATED\",\"10\"") && summary.contains("\"label_UNDETERMINED\",\"1\""),
                 "summary counts: " + summary);
 
         // --occ-web-extension: an AddOn required by the project's web service extension becomes OCC_STRUCTURE.
@@ -226,6 +246,16 @@ public final class OccClassifierTest {
             check(expected.getMessage().contains("spring-bean-final-references.csv not found"), "final references message");
         }
 
+        // imports.csv is required next to annotation-usages.csv.
+        Path noImports = root.resolve("noimports/annotation-usages.csv");
+        write(noImports, List.of(annHeader));
+        try {
+            OccClassifier.run(new OccClassifier.Options(ext, res, anc, beans, noImports, Set.of(), false, out));
+            check(false, "missing imports.csv must fail");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("imports.csv not found"), "imports message");
+        }
+
         // Missing report.
         try {
             OccClassifier.run(new OccClassifier.Options(root.resolve("none"), res, anc, beans, ann, Set.of(), false, out));
@@ -246,7 +276,7 @@ public final class OccClassifierTest {
             check(expected.getMessage().contains("--annotation-report"), "required message");
         }
         System.out.println("PASS: latest report, OCC_OFFICIAL/OCC_STRUCTURE (extension, AddOn)/OCC_RELATED (name, spring"
-                + " file, dependency, addon copy, mapper, field mapper (direct, indirect per context, not loaded), WsDTOMapping, WsDTO)/NOT_OCC/UNDETERMINED, only-active,"
+                + " file, dependency, addon copy, mapper, field mapper (direct, indirect per context, not loaded), WsDTOMapping, WsDTO name and import)/NOT_OCC/UNDETERMINED, only-active,"
                 + " extra OCC web extension, warnings, CSV output. Fixtures: " + root);
     }
 

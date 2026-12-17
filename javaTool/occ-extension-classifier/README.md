@@ -14,7 +14,7 @@ extension-analyzer ──(extension-activation.csv, dependencies.csv)───�
 extension-resource-analyzer --all-extensions ──(resource-files.csv, target-extensions.csv)──┼──▶ occ-extension-classifier
 java-ancestor-analyzer ──(java-ancestors.csv)───────────────────────────────────┤
 spring-bean-analyzer-from-xml ──(spring-beans.csv, spring-bean-final-references.csv)──┤
-java-file-detail-analyzer ──(annotation-usages.csv)──────────────────────────────┘
+java-file-detail-analyzer ──(annotation-usages.csv, imports.csv)─────────────────┘
 ```
 
 | 입력 | 필수 | 쓰는 것 |
@@ -28,6 +28,7 @@ java-file-detail-analyzer ──(annotation-usages.csv)────────�
 | spring-bean-analyzer-from-xml `spring-beans.csv` | 필수 | Bean의 extension, XML, `parent` |
 | spring-bean-analyzer-from-xml `spring-bean-final-references.csv` | 필수 | `spring-beans.csv`와 같은 폴더에서 읽음. 컨텍스트별로 `parent`가 실제로 연결되는 정의(alias, 부모 컨텍스트 포함). 이름 없는 Bean(`owner_status`=`ANONYMOUS`)도 나오는 버전이어야 함 |
 | java-file-detail-analyzer `annotation-usages.csv` | 필수 | `@WsDTOMapping`이 쓰인 곳. 옆의 `summary.csv`가 `complete=false`이면 경고 |
+| java-file-detail-analyzer `imports.csv` | 필수 | `annotation-usages.csv`와 같은 폴더에서 읽음. `...WsDTO` 타입의 import |
 
 - `extensions.csv`는 읽지 않습니다. 같은 열이 있지만 활성 extension만 담기 때문입니다. `extension-activation.csv`는 활성이 아닌 extension(`NOT_SELECTED`)과 판단할 수 없는 extension(`UNKNOWN`)도 담습니다.
 - `reverse-dependencies.csv`는 읽지 않습니다. 이 extension을 요구하는 쪽(`dependents`, `occ_dependents` 열)은 `dependencies.csv`에서 거꾸로 계산합니다.
@@ -119,6 +120,7 @@ extension마다 라벨 하나를 붙입니다. 위에 있는 것이 우선입니
 | `ABSTRACT_CUSTOM_MAPPER` | `OCC_RELATED` | (java-ancestors.csv) `extends` 경로에 `AbstractCustomMapper`가 있는 클래스. 빌드 복사본(`generated_source`=`TRUE`)은 제외 |
 | `FIELD_MAPPER_BEAN` | `OCC_RELATED` | (spring-bean-final-references.csv) `parent`를 컨텍스트별로 위로 따라가서 `fieldMapper` 또는 `defaultFieldMapper`에 닿는 Bean(간접 상속 포함). `detail`에 컨텍스트, `owner_status`(`WINNER`/`OVERRIDDEN`/`ANONYMOUS` 등), 경로(예: `baseMapping > fieldMapper`)를 적음. 어느 컨텍스트에도 로드되지 않는 Bean(활성이 아닌 extension 등)은 `parent`에 직접 `fieldMapper`라고 쓴 것만 `not loaded ...`로 기록 |
 | `WSDTO_CLASS_NAME` | `OCC_RELATED` | 이름이 `...WsDTO.java`인 파일. 이름 규칙일 뿐이므로 단서로만 씀 |
+| `WSDTO_IMPORT` | `OCC_RELATED` | (imports.csv) 단순 이름이 `WsDTO`로 끝나는 타입(`WsDTO` 자체는 제외)의 import. extension당 한 행으로 import 수와 예를 적고, `path_or_source`는 첫 import의 `파일:줄`. 이름 규칙일 뿐이므로 단서로만 씀. 빌드 복사본(`generated_source`=`TRUE`)과 `.*` import는 제외 |
 
 라벨이 `OCC_OFFICIAL`/`OCC_STRUCTURE`여도 해당하는 다른 근거 코드는 모두 기록합니다.
 

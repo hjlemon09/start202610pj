@@ -81,6 +81,7 @@ public final class ReportWriter {
             Csv.row(out, "java_ancestors_csv", result.ancestorCsv() == null ? "" : result.ancestorCsv());
             Csv.row(out, "spring_beans_csv", result.springBeanCsv() == null ? "" : result.springBeanCsv());
             Csv.row(out, "annotation_usages_csv", result.annotationCsv() == null ? "" : result.annotationCsv());
+            Csv.row(out, "imports_csv", result.importsCsv() == null ? "" : result.importsCsv());
             Csv.row(out, "only_active_extensions", o.activeOnly());
             Csv.row(out, "occ_web_extensions", String.join(";", result.occWebExtensions()));
             Csv.row(out, "occ_modules", String.join(";", new java.util.TreeSet<>(OccClassifier.OCC_MODULES)));

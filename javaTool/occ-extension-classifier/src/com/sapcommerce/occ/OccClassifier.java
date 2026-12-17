@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * <li>java-ancestor-analyzer: java-ancestors.csv (classes extending AbstractCustomMapper)</li>
  * <li>spring-bean-analyzer-from-xml: spring-beans.csv and spring-bean-final-references.csv (beans whose parent chain
  * reaches fieldMapper, per context)</li>
- * <li>java-file-detail-analyzer: annotation-usages.csv (uses of @WsDTOMapping)</li>
+ * <li>java-file-detail-analyzer: annotation-usages.csv (uses of @WsDTOMapping), imports.csv (imports of *WsDTO types)</li>
  * </ul>
  * Rules: migration/occ_api/occ-resource-identification.md.
  */
@@ -45,6 +45,8 @@ public final class OccClassifier {
     static final Set<String> FIELD_MAPPER_PARENTS = Set.of("fieldMapper", "defaultFieldMapper");
     /** Simple name of the web services mapping annotation (its package is not checked). */
     static final String WSDTO_MAPPING = "WsDTOMapping";
+    /** Name suffix of OCC response DTO classes (naming clue). */
+    static final String WSDTO_SUFFIX = "WsDTO";
     private static final Set<String> SELECTED = Set.of("EXPLICIT", "AUTOLOAD", "PLATFORM", "DEPENDENCY");
     private static final Pattern OCC_SPRING = Pattern.compile("^resources/occ/v2/([^/]+)/web/spring/([^/]+-web-spring\\.xml)$");
     private static final Pattern ADDON_COPY = Pattern.compile("^web/addonsrc/([^/]+)/.+");
@@ -75,7 +77,7 @@ public final class OccClassifier {
     }
 
     public record Result(Path reportDir, Path extensionCsv, Path dependenciesCsv, Path resourceCsv, Path ancestorCsv,
-            Path springBeanCsv, Path annotationCsv, Options options, Set<String> occWebExtensions, List<Classified> extensions,
+            Path springBeanCsv, Path annotationCsv, Path importsCsv, Options options, Set<String> occWebExtensions, List<Classified> extensions,
             List<String> warnings, boolean inputsComplete) {
         public long count(String label) {
             return extensions.stream().filter(e -> e.label().equals(label)).count();
@@ -172,6 +174,12 @@ public final class OccClassifier {
                     + " or some extensions were not in its input)");
         Map<String, List<Evidence>> mappingEvidence = new TreeMap<>();
         readAnnotations(annotationCsv, mappingEvidence);
+        Path importsCsv = annotationCsv.resolveSibling("imports.csv");
+        if (!java.nio.file.Files.isRegularFile(importsCsv))
+            throw new IOException("imports.csv not found next to " + annotationCsv
+                    + ": run java-file-detail-analyzer again (a version that writes it)");
+        Map<String, List<Evidence>> wsdtoImportEvidence = new TreeMap<>();
+        readImports(importsCsv, wsdtoImportEvidence);
 
         Set<String> occWeb = new TreeSet<>(DEFAULT_OCC_WEB_EXTENSIONS);
         for (String name : options.occWebExtensions()) if (name != null && !name.isBlank()) occWeb.add(name.trim());
@@ -246,6 +254,7 @@ public final class OccClassifier {
             if (hasResources && r.wsdtoFiles > 0)
                 ev.add(new Evidence(name, "WSDTO_CLASS_NAME", r.wsdtoFiles + " file(s) named *WsDTO.java (naming clue only),"
                         + " e.g. " + String.join(";", r.wsdtoExamples), ""));
+            ev.addAll(wsdtoImportEvidence.getOrDefault(name, List.of()));
 
             String label = strongLabel.getOrDefault(name, ev.isEmpty() ? (hasResources ? NOT_OCC : UNDETERMINED) : OCC_RELATED);
             List<String> codes = new ArrayList<>(new LinkedHashSet<>(ev.stream().map(Evidence::reasonCode).toList()));
@@ -253,7 +262,7 @@ public final class OccClassifier {
                     occDependents, status, ev));
         }
         Result result = new Result(ReportWriter.createDirectory(options.outRoot()), activationCsv, dependenciesCsv,
-                resourceCsv, ancestorCsv, springBeanCsv, annotationCsv, options, Collections.unmodifiableSet(occWeb), out, warnings,
+                resourceCsv, ancestorCsv, springBeanCsv, annotationCsv, importsCsv, options, Collections.unmodifiableSet(occWeb), out, warnings,
                 inputsComplete);
         ReportWriter.write(result);
         return result;
@@ -314,6 +323,35 @@ public final class OccClassifier {
                                 + " (web services mapping bean), resolution " + row.getOrDefault("resolution", ""),
                         row.get("relative_path") + ":" + row.get("line")));
             }
+        }
+    }
+
+    /**
+     * Imports of types whose simple name ends with WsDTO (naming clue only, like WSDTO_CLASS_NAME), one evidence per
+     * extension. Copies from another extension (generated_source TRUE) are skipped.
+     */
+    static void readImports(Path csv, Map<String, List<Evidence>> out) throws IOException {
+        Map<String, long[]> counts = new TreeMap<>();
+        Map<String, Set<String>> types = new TreeMap<>();
+        Map<String, String> firstPath = new TreeMap<>();
+        try (Csv.Reader reader = new Csv.Reader(csv, "extension", "relative_path", "line", "imported_type", "simple_name")) {
+            Map<String, String> row;
+            while ((row = reader.next()) != null) {
+                if ("TRUE".equalsIgnoreCase(row.getOrDefault("generated_source", ""))) continue;
+                String simple = row.get("simple_name").trim();
+                String ext = row.get("extension");
+                if (ext.isEmpty() || !simple.endsWith(WSDTO_SUFFIX) || simple.length() == WSDTO_SUFFIX.length()) continue;
+                counts.computeIfAbsent(ext, k -> new long[1])[0]++;
+                Set<String> t = types.computeIfAbsent(ext, k -> new LinkedHashSet<>());
+                if (t.size() < EXAMPLES) t.add(row.get("imported_type"));
+                firstPath.putIfAbsent(ext, row.get("relative_path") + ":" + row.get("line"));
+            }
+        }
+        for (Map.Entry<String, long[]> e : counts.entrySet()) {
+            String ext = e.getKey();
+            out.computeIfAbsent(ext, k -> new ArrayList<>()).add(new Evidence(ext, "WSDTO_IMPORT", e.getValue()[0]
+                    + " import(s) of *WsDTO types (naming clue only), e.g. " + String.join(";", types.get(ext)),
+                    firstPath.get(ext)));
         }
     }
 

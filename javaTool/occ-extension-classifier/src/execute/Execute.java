@@ -102,6 +102,7 @@ public final class Execute {
         System.out.println("java-ancestors.csv       : " + result.ancestorCsv());
         System.out.println("spring-beans.csv         : " + result.springBeanCsv());
         System.out.println("annotation-usages.csv    : " + result.annotationCsv());
+        System.out.println("imports.csv              : " + result.importsCsv());
         for (OccClassifier.Classified c : result.extensions()) {
             if (OccClassifier.NOT_OCC.equals(c.label())) continue;
             System.out.println("[" + c.label() + "] " + c.name()

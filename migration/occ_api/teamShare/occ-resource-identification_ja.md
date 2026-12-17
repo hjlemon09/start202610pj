@@ -16,7 +16,7 @@
     - 開発環境の格納場所：（ここに記入）
   - Spring XMLのBean定義の調査結果：`spring-beans.csv`、`spring-bean-final-references.csv`
     - 開発環境の格納場所：（ここに記入）
-  - Javaソースで使われているアノテーションの調査結果：`annotation-usages.csv`
+  - Javaソースで使われているアノテーションとimportの調査結果：`annotation-usages.csv`、`imports.csv`
     - 開発環境の格納場所：（ここに記入）
 - 根拠の表示：SAP公式ドキュメントに書かれている内容には出典番号（[O1]など）を付ける。公式ドキュメントの規則や例からこのドキュメントが導いた判断には、**「このドキュメントの判断」**と書く。
 - deprecatedの表示：deprecatedになったAddOn方式のOCCを扱う公式ドキュメント（[O2 (deprecated)][o2]、[O3 (deprecated)][o3]、[O4 (deprecated)][o4]、[O16 (deprecated)][o16]）は、参照するたびに番号の横に`(deprecated)`を付ける。
@@ -211,7 +211,8 @@
   - 3-4-1-2. `AbstractCustomMapper`を継承したクラス
   - 3-4-1-3. Spring XMLの`<bean parent="fieldMapper">`（間接的な継承を含む）
     - `parent`をさかのぼって`fieldMapper`にたどり着くBeanも含む。例：`<bean id="baseMapping" parent="fieldMapper">`を継承する`<bean parent="baseMapping">`。`parent`の名前は、そのBeanが読み込まれるコンテキストで探す（このドキュメントの判断）。
-  - 3-4-1-4. 名前が`...WsDTO.java`で終わるファイル（命名規則による手がかり）
+  - 3-4-1-4. 名前が`...WsDTO`で終わるクラス（命名規則による手がかり）
+    - 名前が`...WsDTO.java`で終わるファイルがあるか、Javaソースが名前が`...WsDTO`で終わるクラスをimportしている。`import a.b.*;`のようにクラス名が分からないimportは見ない。
 - 判定：`OCC_RELATED`
 - 何もなければ`NOT_OCC`である。
 - Facade、Dataオブジェクト、Converter・Populator、Acceleratorの画面リソースは、OCC専用の要素とみなさない。
@@ -223,7 +224,7 @@
 | `@WsDTOMapping`アノテーション | ウェブサービスのマッピング専用のOrika converter、mapper、filter。`DefaultDataMapper`はこのアノテーションが付いたBeanだけを登録する | [O5] |
 | `AbstractCustomMapper`を継承したクラス | ウェブサービスのマッピング用のカスタムmapper（`webservicescommons`） | [O5] |
 | Spring XMLの`<bean parent="fieldMapper">`（間接的な継承を含む） | ウェブサービスのマッピングのフィールド名マッピング | [O5] |
-| 名前が`...WsDTO.java`で終わるファイル | OCCのレスポンスDTOクラス。公式ドキュメントの例（`NewResourceWsDTO`、`PaymentDetailsWsDTO`、`SpellingSuggestionWsDTO`）の命名規則 | [O1] [O4 (deprecated)][o4]（例のコード） |
+| 名前が`...WsDTO`で終わるクラス（ファイル、import） | OCCのレスポンスDTOクラス。公式ドキュメントの例（`NewResourceWsDTO`、`PaymentDetailsWsDTO`、`SpellingSuggestionWsDTO`）の命名規則 | [O1] [O4 (deprecated)][o4]（例のコード） |
 
 **OCC専用に分類しないもの**
 
