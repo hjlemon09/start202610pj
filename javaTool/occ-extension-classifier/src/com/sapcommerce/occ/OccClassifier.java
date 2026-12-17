@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
  * <li>spring-bean-analyzer-from-xml: spring-beans.csv and spring-bean-final-references.csv (beans whose parent chain
  * reaches fieldMapper, per context)</li>
  * <li>java-file-detail-analyzer: annotation-usages.csv (uses of @WsDTOMapping), imports.csv (imports of *WsDTO types)</li>
+ * <li>data-bean-xml-analyzer: data-beans.csv (*WsDTO beans defined in *-beans.xml)</li>
  * </ul>
  * Rules: migration/occ_api/occ-resource-identification.md.
  */
@@ -58,12 +59,13 @@ public final class OccClassifier {
      * @param ancestorReport   java-ancestor-analyzer java-ancestors.csv, a result folder, or its reports folder
      * @param springBeanReport spring-bean-analyzer-from-xml spring-beans.csv, a result folder, or its reports folder
      * @param annotationReport java-file-detail-analyzer annotation-usages.csv, a result folder, or its reports folder
+     * @param dataBeanReport   data-bean-xml-analyzer data-beans.csv, a result folder, or its reports folder
      * @param occWebExtensions extra OCC web service extensions (copies of ycommercewebservices) besides the defaults
      * @param activeOnly       true: only activated extensions (selection_status EXPLICIT/AUTOLOAD/PLATFORM/DEPENDENCY)
      * @param outRoot          parent folder of the per-run result folder
      */
     public record Options(Path extensionReport, Path resourceReport, Path ancestorReport, Path springBeanReport,
-            Path annotationReport, Set<String> occWebExtensions, boolean activeOnly, Path outRoot) {
+            Path annotationReport, Path dataBeanReport, Set<String> occWebExtensions, boolean activeOnly, Path outRoot) {
     }
 
     /** One piece of evidence. */
@@ -77,7 +79,7 @@ public final class OccClassifier {
     }
 
     public record Result(Path reportDir, Path extensionCsv, Path dependenciesCsv, Path resourceCsv, Path ancestorCsv,
-            Path springBeanCsv, Path annotationCsv, Path importsCsv, Options options, Set<String> occWebExtensions, List<Classified> extensions,
+            Path springBeanCsv, Path annotationCsv, Path importsCsv, Path dataBeanCsv, Options options, Set<String> occWebExtensions, List<Classified> extensions,
             List<String> warnings, boolean inputsComplete) {
         public long count(String label) {
             return extensions.stream().filter(e -> e.label().equals(label)).count();
@@ -180,6 +182,13 @@ public final class OccClassifier {
                     + ": run java-file-detail-analyzer again (a version that writes it)");
         Map<String, List<Evidence>> wsdtoImportEvidence = new TreeMap<>();
         readImports(importsCsv, wsdtoImportEvidence);
+        Path dataBeanCsv = ReportLocator.locate(required(options.dataBeanReport(), "data-bean"), "data-beans.csv",
+                "data-bean-xml-analyzer");
+        if ("false".equalsIgnoreCase(ReportLocator.summary(dataBeanCsv.getParent()).get("complete")))
+            warnings.add("data-bean-xml-analyzer summary.csv: complete=false (some *-beans.xml could not be read"
+                    + " or some extensions were not in its input)");
+        Map<String, List<Evidence>> wsdtoBeanEvidence = new TreeMap<>();
+        readDataBeans(dataBeanCsv, wsdtoBeanEvidence);
 
         Set<String> occWeb = new TreeSet<>(DEFAULT_OCC_WEB_EXTENSIONS);
         for (String name : options.occWebExtensions()) if (name != null && !name.isBlank()) occWeb.add(name.trim());
@@ -255,6 +264,7 @@ public final class OccClassifier {
                 ev.add(new Evidence(name, "WSDTO_CLASS_NAME", r.wsdtoFiles + " file(s) named *WsDTO.java (naming clue only),"
                         + " e.g. " + String.join(";", r.wsdtoExamples), ""));
             ev.addAll(wsdtoImportEvidence.getOrDefault(name, List.of()));
+            ev.addAll(wsdtoBeanEvidence.getOrDefault(name, List.of()));
 
             String label = strongLabel.getOrDefault(name, ev.isEmpty() ? (hasResources ? NOT_OCC : UNDETERMINED) : OCC_RELATED);
             List<String> codes = new ArrayList<>(new LinkedHashSet<>(ev.stream().map(Evidence::reasonCode).toList()));
@@ -262,7 +272,7 @@ public final class OccClassifier {
                     occDependents, status, ev));
         }
         Result result = new Result(ReportWriter.createDirectory(options.outRoot()), activationCsv, dependenciesCsv,
-                resourceCsv, ancestorCsv, springBeanCsv, annotationCsv, importsCsv, options, Collections.unmodifiableSet(occWeb), out, warnings,
+                resourceCsv, ancestorCsv, springBeanCsv, annotationCsv, importsCsv, dataBeanCsv, options, Collections.unmodifiableSet(occWeb), out, warnings,
                 inputsComplete);
         ReportWriter.write(result);
         return result;
@@ -351,6 +361,40 @@ public final class OccClassifier {
             String ext = e.getKey();
             out.computeIfAbsent(ext, k -> new ArrayList<>()).add(new Evidence(ext, "WSDTO_IMPORT", e.getValue()[0]
                     + " import(s) of *WsDTO types (naming clue only), e.g. " + String.join(";", types.get(ext)),
+                    firstPath.get(ext)));
+        }
+    }
+
+    /**
+     * Data beans (bean kind) in *-beans.xml whose simple name ends with WsDTO (naming clue only), one evidence per
+     * extension. A class also defined by other extensions is a definition merged into theirs (e.g. properties added
+     * to an SAP WsDTO). Copies from another extension (generated_source TRUE) are skipped.
+     */
+    static void readDataBeans(Path csv, Map<String, List<Evidence>> out) throws IOException {
+        Map<String, List<String>> examples = new TreeMap<>();
+        Map<String, long[]> counts = new TreeMap<>();
+        Map<String, String> firstPath = new TreeMap<>();
+        try (Csv.Reader reader = new Csv.Reader(csv, "extension", "relative_path", "line", "kind", "raw_class",
+                "simple_name", "other_extensions")) {
+            Map<String, String> row;
+            while ((row = reader.next()) != null) {
+                if ("TRUE".equalsIgnoreCase(row.getOrDefault("generated_source", ""))) continue;
+                String simple = row.get("simple_name").trim();
+                String ext = row.get("extension");
+                if (ext.isEmpty() || !"bean".equals(row.get("kind")) || !simple.endsWith(WSDTO_SUFFIX)
+                        || simple.length() == WSDTO_SUFFIX.length()) continue;
+                counts.computeIfAbsent(ext, k -> new long[1])[0]++;
+                List<String> ex = examples.computeIfAbsent(ext, k -> new ArrayList<>());
+                String others = row.get("other_extensions");
+                if (ex.size() < EXAMPLES)
+                    ex.add(row.get("raw_class") + (others.isEmpty() ? " (only here)" : " (also defined in " + others + ")"));
+                firstPath.putIfAbsent(ext, row.get("relative_path") + ":" + row.get("line"));
+            }
+        }
+        for (Map.Entry<String, long[]> e : counts.entrySet()) {
+            String ext = e.getKey();
+            out.computeIfAbsent(ext, k -> new ArrayList<>()).add(new Evidence(ext, "WSDTO_BEAN_DEFINITION", e.getValue()[0]
+                    + " *WsDTO bean definition(s) in *-beans.xml (naming clue only), e.g. " + String.join("; ", examples.get(ext)),
                     firstPath.get(ext)));
         }
     }

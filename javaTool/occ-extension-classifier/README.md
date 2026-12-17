@@ -14,7 +14,8 @@ extension-analyzer ──(extension-activation.csv, dependencies.csv)───�
 extension-resource-analyzer --all-extensions ──(resource-files.csv, target-extensions.csv)──┼──▶ occ-extension-classifier
 java-ancestor-analyzer ──(java-ancestors.csv)───────────────────────────────────┤
 spring-bean-analyzer-from-xml ──(spring-beans.csv, spring-bean-final-references.csv)──┤
-java-file-detail-analyzer ──(annotation-usages.csv, imports.csv)─────────────────┘
+java-file-detail-analyzer ──(annotation-usages.csv, imports.csv)─────────────────┤
+data-bean-xml-analyzer ──(data-beans.csv)───────────────────────────────────────┘
 ```
 
 | 입력 | 필수 | 쓰는 것 |
@@ -29,6 +30,7 @@ java-file-detail-analyzer ──(annotation-usages.csv, imports.csv)────
 | spring-bean-analyzer-from-xml `spring-bean-final-references.csv` | 필수 | `spring-beans.csv`와 같은 폴더에서 읽음. 컨텍스트별로 `parent`가 실제로 연결되는 정의(alias, 부모 컨텍스트 포함). 이름 없는 Bean(`owner_status`=`ANONYMOUS`)도 나오는 버전이어야 함 |
 | java-file-detail-analyzer `annotation-usages.csv` | 필수 | `@WsDTOMapping`이 쓰인 곳. 옆의 `summary.csv`가 `complete=false`이면 경고 |
 | java-file-detail-analyzer `imports.csv` | 필수 | `annotation-usages.csv`와 같은 폴더에서 읽음. `...WsDTO` 타입의 import |
+| data-bean-xml-analyzer `data-beans.csv` | 필수 | `*-beans.xml`에 정의한 `...WsDTO` 빈. 옆의 `summary.csv`가 `complete=false`이면 경고 |
 
 - `extensions.csv`는 읽지 않습니다. 같은 열이 있지만 활성 extension만 담기 때문입니다. `extension-activation.csv`는 활성이 아닌 extension(`NOT_SELECTED`)과 판단할 수 없는 extension(`UNKNOWN`)도 담습니다.
 - `reverse-dependencies.csv`는 읽지 않습니다. 이 extension을 요구하는 쪽(`dependents`, `occ_dependents` 열)은 `dependencies.csv`에서 거꾸로 계산합니다.
@@ -39,7 +41,7 @@ java-file-detail-analyzer ──(annotation-usages.csv, imports.csv)────
 
 1. extension-analyzer를 실행합니다.
 2. extension-resource-analyzer를 **`--all-extensions`로**(EDIT HERE에서는 `ONLY_ACTIVE_EXTENSIONS = false`) 실행합니다. 활성이 아닌 extension의 파일도 있어야 판정할 수 있기 때문입니다. **`--accelerator-only`는 쓰지 않습니다**(그 옵션으로 빠진 extension은 파일이 없어 `UNDETERMINED`가 됩니다).
-3. java-ancestor-analyzer, spring-bean-analyzer-from-xml, java-file-detail-analyzer를 실행합니다. 셋 중 하나라도 결과가 없으면 이 도구는 오류로 끝납니다(3-4.의 OCC 전용 요소를 빠짐없이 보기 위해). java-file-detail-analyzer는 2.의 `resource-files.csv`를 입력으로 씁니다.
+3. java-ancestor-analyzer, spring-bean-analyzer-from-xml, java-file-detail-analyzer, data-bean-xml-analyzer를 실행합니다. 하나라도 결과가 없으면 이 도구는 오류로 끝납니다(3-4.의 OCC 전용 요소를 빠짐없이 보기 위해). java-file-detail-analyzer와 data-bean-xml-analyzer는 2.의 `resource-files.csv`를 입력으로 씁니다.
 4. 이 도구를 실행합니다.
 
 ### 1. 소스 안의 설정값으로 실행 (인자 없음, 이클립스 기본)
@@ -52,6 +54,7 @@ static final String RESOURCE_REPORT = "../extension-resource-analyzer/reports";
 static final String ANCESTOR_REPORT = "../java-ancestor-analyzer/reports";
 static final String SPRING_BEAN_REPORT = "../spring-bean-analyzer-from-xml/reports";
 static final String ANNOTATION_REPORT = "../java-file-detail-analyzer/reports";
+static final String DATA_BEAN_REPORT = "../data-bean-xml-analyzer/reports";
 static final String[] OCC_WEB_EXTENSIONS = {       // ycommercewebservices로 만든 프로젝트의 웹 서비스 extension 이름
         // "mycommercewebservices",
 };
@@ -78,6 +81,7 @@ static final String OUT_DIR = "reports";
 | `--ancestor-report <csv\|폴더>` | 생략하면 `../java-ancestor-analyzer/reports` |
 | `--spring-bean-report <csv\|폴더>` | 생략하면 `../spring-bean-analyzer-from-xml/reports` |
 | `--annotation-report <csv\|폴더>` | 생략하면 `../java-file-detail-analyzer/reports` |
+| `--data-bean-report <csv\|폴더>` | 생략하면 `../data-bean-xml-analyzer/reports` |
 | `--occ-web-extension <이름>` | OCC AddOn이 설치되는 웹 서비스 extension을 추가. 여러 번 줄 수 있음. `commercewebservices`, `ycommercewebservices`는 항상 포함 |
 | `--only-active` | 활성 extension만 판정 |
 | `--out <폴더>` | 결과 상위 폴더. 생략하면 `reports` |
@@ -121,6 +125,7 @@ extension마다 라벨 하나를 붙입니다. 위에 있는 것이 우선입니
 | `FIELD_MAPPER_BEAN` | `OCC_RELATED` | (spring-bean-final-references.csv) `parent`를 컨텍스트별로 위로 따라가서 `fieldMapper` 또는 `defaultFieldMapper`에 닿는 Bean(간접 상속 포함). `detail`에 컨텍스트, `owner_status`(`WINNER`/`OVERRIDDEN`/`ANONYMOUS` 등), 경로(예: `baseMapping > fieldMapper`)를 적음. 어느 컨텍스트에도 로드되지 않는 Bean(활성이 아닌 extension 등)은 `parent`에 직접 `fieldMapper`라고 쓴 것만 `not loaded ...`로 기록 |
 | `WSDTO_CLASS_NAME` | `OCC_RELATED` | 이름이 `...WsDTO.java`인 파일. 이름 규칙일 뿐이므로 단서로만 씀 |
 | `WSDTO_IMPORT` | `OCC_RELATED` | (imports.csv) 단순 이름이 `WsDTO`로 끝나는 타입(`WsDTO` 자체는 제외)의 import. extension당 한 행으로 import 수와 예를 적고, `path_or_source`는 첫 import의 `파일:줄`. 이름 규칙일 뿐이므로 단서로만 씀. 빌드 복사본(`generated_source`=`TRUE`)과 `.*` import는 제외 |
+| `WSDTO_BEAN_DEFINITION` | `OCC_RELATED` | (data-beans.csv) `*-beans.xml`의 `<bean>` 중 단순 이름이 `WsDTO`로 끝나는 클래스(`WsDTO` 자체, `enum`, `event`는 제외). 빌드가 이 정의로 클래스를 생성하므로 `.java` 파일이 없어도 잡힘. extension당 한 행으로 정의 수와 예를 적고, 다른 extension도 같은 클래스를 정의하면(속성 추가 등) `also defined in ...`으로 적음. `path_or_source`는 첫 정의의 `파일:줄`. 빌드 복사본은 제외 |
 
 라벨이 `OCC_OFFICIAL`/`OCC_STRUCTURE`여도 해당하는 다른 근거 코드는 모두 기록합니다.
 

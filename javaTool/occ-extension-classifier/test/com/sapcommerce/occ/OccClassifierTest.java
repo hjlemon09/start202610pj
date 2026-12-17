@@ -32,7 +32,7 @@ public final class OccClassifierTest {
                 {"brokenocc", "EXPLICIT"}, {"myoccaddon", "EXPLICIT"}, {"storeaddon", "EXPLICIT"},
                 {"mstorefront", "EXPLICIT"}, {"mhelper", "DEPENDENCY"}, {"mfacade", "EXPLICIT"}, {"mws", "EXPLICIT"},
                 {"wsaddon", "EXPLICIT"}, {"springonly", "EXPLICIT"}, {"mapperext", "EXPLICIT"}, {"beanext", "EXPLICIT"},
-                {"dtoext", "EXPLICIT"}, {"annotext", "EXPLICIT"}, {"chainext", "EXPLICIT"}, {"importext", "EXPLICIT"}, {"notscanned", "NOT_SELECTED"}, {"emptyext", "EXPLICIT"},
+                {"dtoext", "EXPLICIT"}, {"annotext", "EXPLICIT"}, {"chainext", "EXPLICIT"}, {"importext", "EXPLICIT"}, {"beanxmlext", "EXPLICIT"}, {"notscanned", "NOT_SELECTED"}, {"emptyext", "EXPLICIT"},
         };
         List<List<String>> act = new ArrayList<>();
         act.add(List.of("extension", "selection_status", "reason", "selected_by", "relative_dir", "platform_extension"));
@@ -68,6 +68,7 @@ public final class OccClassifierTest {
         file(files, "annotext", "src/com/a/AConverter.java", "FALSE");
         file(files, "chainext", "resources/chainext-spring.xml", "FALSE");
         file(files, "importext", "src/com/i/IController.java", "FALSE");
+        file(files, "beanxmlext", "resources/beanxmlext-beans.xml", "FALSE");
         write(res.resolve("resource-files.csv"), files);
         List<List<String>> targets = new ArrayList<>();
         targets.add(List.of("extension", "status"));
@@ -138,11 +139,30 @@ public final class OccClassifierTest {
                 List.of("mfacade", "src/F.java", "FALSE", "3", "com.x.WsDTO", "SINGLE_TYPE", "com.x.WsDTO", "WsDTO"),
                 List.of("mws", "web/addonsrc/x/C.java", "TRUE", "3", "com.x.OrderWsDTO", "SINGLE_TYPE", "com.x.OrderWsDTO",
                         "OrderWsDTO")));
+        // data-bean-xml-analyzer
+        Path dbReports = root.resolve("data-bean-xml-analyzer/reports");
+        Path db = dbReports.resolve("20261216_130000_5");
+        String product = "de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO";
+        write(db.resolve("data-beans.csv"), List.of(
+                List.of("extension", "relative_path", "generated_source", "line", "kind", "raw_class", "simple_name",
+                        "other_extensions"),
+                List.of("commercewebservicescommons", "resources/commercewebservicescommons-beans.xml", "FALSE", "10",
+                        "bean", product, "ProductWsDTO", "beanxmlext"),
+                List.of("beanxmlext", "resources/beanxmlext-beans.xml", "FALSE", "5", "bean", "com.b.dto.MyWsDTO",
+                        "MyWsDTO", ""),
+                List.of("beanxmlext", "resources/beanxmlext-beans.xml", "FALSE", "9", "bean", product, "ProductWsDTO",
+                        "commercewebservicescommons"),
+                List.of("beanxmlext", "resources/beanxmlext-beans.xml", "FALSE", "12", "enum", "com.b.StatusWsDTO",
+                        "StatusWsDTO", ""),
+                List.of("mfacade", "resources/mfacade-beans.xml", "FALSE", "3", "bean", "com.m.WsDTO", "WsDTO", ""),
+                List.of("mfacade", "resources/mfacade-beans.xml", "FALSE", "4", "bean", "com.m.FacadeData", "FacadeData", ""),
+                List.of("mws", "web/addonsrc/x/x-beans.xml", "TRUE", "3", "bean", "com.x.CopyWsDTO", "CopyWsDTO", "")));
+        write(db.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("complete", "true")));
 
         Path out = root.resolve("out");
         OccClassifier.Result r = OccClassifier.run(new OccClassifier.Options(extensionReports,
-                root.resolve("extension-resource-analyzer/reports"), anc.getParent(), beans, annReports, Set.of(), false,
-                out));
+                root.resolve("extension-resource-analyzer/reports"), anc.getParent(), beans, annReports, dbReports, Set.of(),
+                false, out));
         check(r.extensionCsv().getParent().getFileName().toString().equals("20261216_100000_2"), "latest extension report");
         check(r.warnings().isEmpty(), "no warnings: " + r.warnings());
         Map<String, OccClassifier.Classified> by = r.extensions().stream()
@@ -193,6 +213,13 @@ public final class OccClassifierTest {
         check(importEv.size() == 1 && importEv.get(0).reasonCode().equals("WSDTO_IMPORT")
                 && importEv.get(0).detail().startsWith("2 import(s)") && importEv.get(0).detail().contains("CartWsDTO")
                 && importEv.get(0).path().equals("src/com/i/IController.java:3"), "WsDTO import: " + importEv);
+        label(by, "beanxmlext", "OCC_RELATED");
+        List<OccClassifier.Evidence> beanXmlEv = by.get("beanxmlext").evidence();
+        check(beanXmlEv.size() == 1 && beanXmlEv.get(0).reasonCode().equals("WSDTO_BEAN_DEFINITION")
+                && beanXmlEv.get(0).detail().startsWith("2 *WsDTO bean definition(s)")
+                && beanXmlEv.get(0).detail().contains("com.b.dto.MyWsDTO (only here)")
+                && beanXmlEv.get(0).detail().contains(product + " (also defined in commercewebservicescommons)")
+                && beanXmlEv.get(0).path().equals("resources/beanxmlext-beans.xml:5"), "WsDTO bean: " + beanXmlEv);
         label(by, "notscanned", "UNDETERMINED");
         check(by.get("notscanned").resourceStatus().equals("NOT_ACTIVE"), "resource status");
         label(by, "emptyext", "NOT_OCC");
@@ -211,11 +238,11 @@ public final class OccClassifierTest {
         check(ev.stream().anyMatch(m -> m.get("extension").equals("mocc")
                 && m.get("path_or_source").equals("resources/occ/v2/mocc/web/spring/mocc-web-spring.xml")), "evidence path");
         String summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
-        check(summary.contains("\"label_OCC_RELATED\",\"10\"") && summary.contains("\"label_UNDETERMINED\",\"1\""),
+        check(summary.contains("\"label_OCC_RELATED\",\"11\"") && summary.contains("\"label_UNDETERMINED\",\"1\""),
                 "summary counts: " + summary);
 
         // --occ-web-extension: an AddOn required by the project's web service extension becomes OCC_STRUCTURE.
-        r = OccClassifier.run(new OccClassifier.Options(extensionReports, res, anc, beans, ann, Set.of("mws"), true, out));
+        r = OccClassifier.run(new OccClassifier.Options(extensionReports, res, anc, beans, ann, db, Set.of("mws"), true, out));
         by = r.extensions().stream().collect(Collectors.toMap(OccClassifier.Classified::name, c -> c));
         label(by, "wsaddon", "OCC_STRUCTURE");
         check(!by.containsKey("notscanned") && r.complete(), "only active: notscanned left out, complete");
@@ -225,14 +252,14 @@ public final class OccClassifierTest {
         write(res.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("scan_complete", "false"),
                 List.of("extensions_csv", oldExt.resolve("extensions.csv").toString()),
                 List.of("accelerator_resource_only", "true")));
-        r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), anc, beans, ann, Set.of(), true,
+        r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), anc, beans, ann, db, Set.of(), true,
                 out));
         check(r.warnings().size() == 3 && !r.inputsComplete(), "warnings: " + r.warnings());
 
         // Incomplete annotation report.
         write(ann.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("complete", "false")));
         r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), anc, beans,
-                ann.resolve("annotation-usages.csv"), Set.of(), true, out));
+                ann.resolve("annotation-usages.csv"), db, Set.of(), true, out));
         check(r.warnings().stream().anyMatch(w -> w.contains("java-file-detail-analyzer")), "annotation warning: "
                 + r.warnings());
 
@@ -240,7 +267,7 @@ public final class OccClassifierTest {
         Path lonely = root.resolve("lonely/spring-beans.csv");
         write(lonely, List.of(List.of("declaration_key", "owner_extension", "declared_parent", "source_xml")));
         try {
-            OccClassifier.run(new OccClassifier.Options(ext, res, anc, lonely, ann, Set.of(), false, out));
+            OccClassifier.run(new OccClassifier.Options(ext, res, anc, lonely, ann, db, Set.of(), false, out));
             check(false, "missing final references must fail");
         } catch (IOException expected) {
             check(expected.getMessage().contains("spring-bean-final-references.csv not found"), "final references message");
@@ -250,33 +277,44 @@ public final class OccClassifierTest {
         Path noImports = root.resolve("noimports/annotation-usages.csv");
         write(noImports, List.of(annHeader));
         try {
-            OccClassifier.run(new OccClassifier.Options(ext, res, anc, beans, noImports, Set.of(), false, out));
+            OccClassifier.run(new OccClassifier.Options(ext, res, anc, beans, noImports, db, Set.of(), false, out));
             check(false, "missing imports.csv must fail");
         } catch (IOException expected) {
             check(expected.getMessage().contains("imports.csv not found"), "imports message");
         }
 
+        // data-bean-xml-analyzer: required, and complete=false is warned.
+        try {
+            OccClassifier.run(new OccClassifier.Options(ext, res, anc, beans, ann, null, Set.of(), false, out));
+            check(false, "data bean report must be required");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("--data-bean-report"), "data bean required message");
+        }
+        write(db.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("complete", "false")));
+        r = OccClassifier.run(new OccClassifier.Options(ext, res, anc, beans, ann, db, Set.of(), true, out));
+        check(r.warnings().stream().anyMatch(w -> w.contains("data-bean-xml-analyzer")), "data bean warning: " + r.warnings());
+
         // Missing report.
         try {
-            OccClassifier.run(new OccClassifier.Options(root.resolve("none"), res, anc, beans, ann, Set.of(), false, out));
+            OccClassifier.run(new OccClassifier.Options(root.resolve("none"), res, anc, beans, ann, db, Set.of(), false, out));
             check(false, "missing report must fail");
         } catch (IOException expected) {
             check(expected.getMessage().contains("extension-activation.csv not found"), "missing message");
         }
         try {
-            OccClassifier.run(new OccClassifier.Options(ext, res, root.resolve("none"), beans, ann, Set.of(), false, out));
+            OccClassifier.run(new OccClassifier.Options(ext, res, root.resolve("none"), beans, ann, db, Set.of(), false, out));
             check(false, "missing ancestor report must fail");
         } catch (IOException expected) {
             check(expected.getMessage().contains("java-ancestors.csv not found"), "missing ancestor message");
         }
         try {
-            OccClassifier.run(new OccClassifier.Options(ext, res, anc, beans, null, Set.of(), false, out));
+            OccClassifier.run(new OccClassifier.Options(ext, res, anc, beans, null, db, Set.of(), false, out));
             check(false, "annotation report must be required");
         } catch (IllegalArgumentException expected) {
             check(expected.getMessage().contains("--annotation-report"), "required message");
         }
         System.out.println("PASS: latest report, OCC_OFFICIAL/OCC_STRUCTURE (extension, AddOn)/OCC_RELATED (name, spring"
-                + " file, dependency, addon copy, mapper, field mapper (direct, indirect per context, not loaded), WsDTOMapping, WsDTO name and import)/NOT_OCC/UNDETERMINED, only-active,"
+                + " file, dependency, addon copy, mapper, field mapper (direct, indirect per context, not loaded), WsDTOMapping, WsDTO name, import and beans.xml)/NOT_OCC/UNDETERMINED, only-active,"
                 + " extra OCC web extension, warnings, CSV output. Fixtures: " + root);
     }
 
