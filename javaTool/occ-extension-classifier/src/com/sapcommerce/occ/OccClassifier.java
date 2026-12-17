@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
  * <li>extension-analyzer: extension-activation.csv (extensions, selection), dependencies.csv (requires-extension)</li>
  * <li>extension-resource-analyzer: resource-files.csv (file paths), target-extensions.csv (which were scanned)</li>
  * <li>java-ancestor-analyzer: java-ancestors.csv (classes extending AbstractCustomMapper)</li>
- * <li>spring-bean-analyzer-from-xml: spring-beans.csv (beans with parent fieldMapper)</li>
+ * <li>spring-bean-analyzer-from-xml: spring-beans.csv and spring-bean-final-references.csv (beans whose parent chain
+ * reaches fieldMapper, per context)</li>
  * <li>java-annotation-analyzer: annotation-usages.csv (uses of @WsDTOMapping)</li>
  * </ul>
  * Rules: migration/occ_api/occ-resource-identification.md.
@@ -158,8 +159,12 @@ public final class OccClassifier {
         readAncestors(ancestorCsv, mapperEvidence);
         Path springBeanCsv = ReportLocator.locate(required(options.springBeanReport(), "spring-bean"), "spring-beans.csv",
                 "spring-bean-analyzer-from-xml");
+        Path finalReferencesCsv = springBeanCsv.resolveSibling("spring-bean-final-references.csv");
+        if (!java.nio.file.Files.isRegularFile(finalReferencesCsv))
+            throw new IOException("spring-bean-final-references.csv not found next to " + springBeanCsv
+                    + ": run spring-bean-analyzer-from-xml again (a version that writes it)");
         Map<String, List<Evidence>> fieldMapperEvidence = new TreeMap<>();
-        readSpringBeans(springBeanCsv, fieldMapperEvidence);
+        readSpringBeans(springBeanCsv, finalReferencesCsv, fieldMapperEvidence);
         Path annotationCsv = ReportLocator.locate(required(options.annotationReport(), "annotation"),
                 "annotation-usages.csv", "java-annotation-analyzer");
         if ("false".equalsIgnoreCase(ReportLocator.summary(annotationCsv.getParent()).get("complete")))
@@ -332,18 +337,71 @@ public final class OccClassifier {
         }
     }
 
-    /** Beans whose parent is fieldMapper (web services field mapping). */
-    static void readSpringBeans(Path csv, Map<String, List<Evidence>> out) throws IOException {
-        try (Csv.Reader reader = new Csv.Reader(csv, "owner_extension", "declared_parent", "source_xml")) {
+    /** One parent reference of spring-bean-final-references.csv. */
+    private record ParentRef(String context, String ownerKey, String ownerStatus, String target, String status,
+            String resolvedName, String resolvedContext, String resolvedKey) {
+    }
+
+    /**
+     * Beans whose parent chain reaches fieldMapper (web services field mapping). The chain is followed per context
+     * the way Spring looks it up (aliases, parent context), from spring-bean-final-references.csv. Beans not loaded in
+     * any modeled context (e.g. of extensions that are not active) only count when their own parent is fieldMapper.
+     */
+    static void readSpringBeans(Path beansCsv, Path finalReferencesCsv, Map<String, List<Evidence>> out)
+            throws IOException {
+        Map<String, String[]> beans = new LinkedHashMap<>(); // declaration_key -> {extension, xml, declared parent}
+        try (Csv.Reader reader = new Csv.Reader(beansCsv, "declaration_key", "owner_extension", "declared_parent",
+                "source_xml")) {
+            Map<String, String> row;
+            while ((row = reader.next()) != null)
+                beans.put(row.get("declaration_key"), new String[] {row.get("owner_extension"), row.get("source_xml"),
+                        row.get("declared_parent").trim()});
+        }
+        Map<String, ParentRef> parents = new LinkedHashMap<>(); // context + key -> parent reference
+        Set<String> loaded = new java.util.HashSet<>();
+        try (Csv.Reader reader = new Csv.Reader(finalReferencesCsv, "context", "owner_declaration_key", "owner_status",
+                "relation_kind", "target_name", "status", "resolved_name", "resolved_context",
+                "resolved_declaration_key")) {
             Map<String, String> row;
             while ((row = reader.next()) != null) {
-                if (!FIELD_MAPPER_PARENTS.contains(row.get("declared_parent").trim())) continue;
-                String ext = row.get("owner_extension");
-                if (ext.isEmpty()) continue;
-                out.computeIfAbsent(ext, k -> new ArrayList<>()).add(new Evidence(ext, "FIELD_MAPPER_BEAN",
-                        "bean with parent=\"" + row.get("declared_parent").trim() + "\" (web services field mapping)",
-                        row.get("source_xml")));
+                loaded.add(row.get("owner_declaration_key"));
+                if (!"PARENT_DEFINITION".equals(row.get("relation_kind"))) continue;
+                ParentRef ref = new ParentRef(row.get("context"), row.get("owner_declaration_key"), row.get("owner_status"),
+                        row.get("target_name").trim(), row.get("status"), row.get("resolved_name"),
+                        row.get("resolved_context"), row.get("resolved_declaration_key"));
+                parents.putIfAbsent(ref.context() + "\n" + ref.ownerKey(), ref);
             }
         }
+        for (ParentRef ref : parents.values()) {
+            List<String> chain = fieldMapperChain(ref, parents);
+            if (chain == null) continue;
+            add(out, beans.get(ref.ownerKey()), "context " + ref.context() + " (" + ref.ownerStatus() + "): parent chain "
+                    + String.join(" > ", chain) + " (web services field mapping)");
+        }
+        for (Map.Entry<String, String[]> e : beans.entrySet()) {
+            if (loaded.contains(e.getKey()) || !FIELD_MAPPER_PARENTS.contains(e.getValue()[2])) continue;
+            add(out, e.getValue(), "not loaded in any modeled context: parent=\"" + e.getValue()[2]
+                    + "\" (web services field mapping)");
+        }
+    }
+
+    /** Names from the bean's parent up to fieldMapper, or null when the chain does not reach it. */
+    private static List<String> fieldMapperChain(ParentRef start, Map<String, ParentRef> parents) {
+        List<String> chain = new ArrayList<>();
+        Set<String> visited = new java.util.HashSet<>();
+        for (ParentRef ref = start; ref != null && visited.add(ref.context() + "\n" + ref.ownerKey()); ) {
+            chain.add(ref.target());
+            if (FIELD_MAPPER_PARENTS.contains(ref.target()) || FIELD_MAPPER_PARENTS.contains(ref.resolvedName()))
+                return chain;
+            if (ref.resolvedKey().isEmpty()) return null; // not found, undetermined or dynamic
+            ref = parents.get(ref.resolvedContext() + "\n" + ref.resolvedKey());
+        }
+        return null;
+    }
+
+    private static void add(Map<String, List<Evidence>> out, String[] bean, String detail) {
+        if (bean == null || bean[0].isEmpty()) return;
+        out.computeIfAbsent(bean[0], k -> new ArrayList<>()).add(new Evidence(bean[0], "FIELD_MAPPER_BEAN", detail,
+                bean[1]));
     }
 }

@@ -32,7 +32,7 @@ public final class OccClassifierTest {
                 {"brokenocc", "EXPLICIT"}, {"myoccaddon", "EXPLICIT"}, {"storeaddon", "EXPLICIT"},
                 {"mstorefront", "EXPLICIT"}, {"mhelper", "DEPENDENCY"}, {"mfacade", "EXPLICIT"}, {"mws", "EXPLICIT"},
                 {"wsaddon", "EXPLICIT"}, {"springonly", "EXPLICIT"}, {"mapperext", "EXPLICIT"}, {"beanext", "EXPLICIT"},
-                {"dtoext", "EXPLICIT"}, {"annotext", "EXPLICIT"}, {"notscanned", "NOT_SELECTED"}, {"emptyext", "EXPLICIT"},
+                {"dtoext", "EXPLICIT"}, {"annotext", "EXPLICIT"}, {"chainext", "EXPLICIT"}, {"notscanned", "NOT_SELECTED"}, {"emptyext", "EXPLICIT"},
         };
         List<List<String>> act = new ArrayList<>();
         act.add(List.of("extension", "selection_status", "reason", "selected_by", "relative_dir", "platform_extension"));
@@ -66,6 +66,7 @@ public final class OccClassifierTest {
         file(files, "beanext", "resources/beanext-spring.xml", "FALSE");
         file(files, "dtoext", "src/com/d/FooWsDTO.java", "FALSE");
         file(files, "annotext", "src/com/a/AConverter.java", "FALSE");
+        file(files, "chainext", "resources/chainext-spring.xml", "FALSE");
         write(res.resolve("resource-files.csv"), files);
         List<List<String>> targets = new ArrayList<>();
         targets.add(List.of("extension", "status"));
@@ -81,9 +82,30 @@ public final class OccClassifierTest {
                         "com.m.MMapper > " + OccClassifier.ABSTRACT_CUSTOM_MAPPER + " > ma.glasnost.orika.CustomMapper", "FALSE"),
                 List.of("mws", "web/addonsrc/x/C.java", "com.x.C", "com.x.C > AbstractCustomMapper", "TRUE")));
         Path beans = root.resolve("beans/spring-beans.csv");
-        write(beans, List.of(List.of("owner_extension", "declared_parent", "source_xml"),
-                List.of("beanext", "fieldMapper", "/x/beanext-spring.xml"),
-                List.of("mfacade", "someParent", "/x/mfacade-spring.xml")));
+        write(beans, List.of(List.of("declaration_key", "owner_extension", "declared_parent", "source_xml"),
+                List.of("B0", "beanext", "fieldMapper", "/x/beanext-unloaded.xml"),   // not loaded: direct parent only
+                List.of("B1", "beanext", "fieldMapper", "/x/beanext-spring.xml"),     // id baseMapping
+                List.of("C1", "chainext", "baseMapping", "/x/chainext-spring.xml"),   // anonymous, indirect
+                List.of("C2", "chainext", "baseMapping", "/x/chainext-web.xml"),      // WEB: baseMapping is another bean
+                List.of("W1", "chainext", "otherParent", "/x/chainext-web.xml"),      // id baseMapping in WEB:chainext
+                List.of("M1", "mfacade", "someParent", "/x/mfacade-spring.xml"),
+                List.of("M2", "mfacade", "loopB", "/x/mfacade-spring.xml"),
+                List.of("M3", "mfacade", "loopA", "/x/mfacade-spring.xml")));
+        List<String> refHeader = List.of("context", "owner_declaration_key", "owner_status", "relation_kind", "target_name",
+                "status", "resolved_name", "resolved_context", "resolved_declaration_key");
+        write(beans.resolveSibling("spring-bean-final-references.csv"), List.of(refHeader,
+                List.of("CORE", "B1", "WINNER", "PARENT_DEFINITION", "fieldMapper", "RESOLVED", "defaultFieldMapper",
+                        "CORE", "DFM"),
+                List.of("CORE", "B1", "WINNER", "PROPERTY_REF", "x", "RESOLVED", "x", "CORE", "X"),
+                List.of("CORE", "C1", "ANONYMOUS", "PARENT_DEFINITION", "baseMapping", "RESOLVED", "baseMapping", "CORE",
+                        "B1"),
+                List.of("WEB:chainext", "C2", "ANONYMOUS", "PARENT_DEFINITION", "baseMapping", "RESOLVED", "baseMapping",
+                        "WEB:chainext", "W1"),
+                List.of("WEB:chainext", "W1", "WINNER", "PARENT_DEFINITION", "otherParent", "NOT_FOUND", "otherParent", "",
+                        ""),
+                List.of("CORE", "M1", "WINNER", "PARENT_DEFINITION", "someParent", "NOT_FOUND", "someParent", "", ""),
+                List.of("CORE", "M2", "WINNER", "PARENT_DEFINITION", "loopB", "RESOLVED", "loopB", "CORE", "M3"),
+                List.of("CORE", "M3", "WINNER", "PARENT_DEFINITION", "loopA", "RESOLVED", "loopA", "CORE", "M2")));
         // java-annotation-analyzer: an older result folder (must not be chosen) and the latest one.
         Path annReports = root.resolve("java-annotation-analyzer/reports");
         List<String> annHeader = List.of("extension", "relative_path", "generated_source", "line", "annotation",
@@ -136,6 +158,15 @@ public final class OccClassifierTest {
         check(by.get("mapperext").reasonCodes().equals(List.of("ABSTRACT_CUSTOM_MAPPER")), "mapper");
         label(by, "beanext", "OCC_RELATED");
         check(by.get("beanext").reasonCodes().equals(List.of("FIELD_MAPPER_BEAN")), "field mapper bean");
+        List<OccClassifier.Evidence> beanEv = by.get("beanext").evidence();
+        check(beanEv.size() == 2 && beanEv.get(0).detail().contains("context CORE (WINNER): parent chain fieldMapper")
+                && beanEv.get(1).detail().startsWith("not loaded") && beanEv.get(1).path().equals("/x/beanext-unloaded.xml"),
+                "direct parent, loaded and not loaded: " + beanEv);
+        label(by, "chainext", "OCC_RELATED");
+        List<OccClassifier.Evidence> chainEv = by.get("chainext").evidence();
+        check(chainEv.size() == 1 && chainEv.get(0).detail().contains("context CORE (ANONYMOUS): parent chain baseMapping > fieldMapper")
+                && chainEv.get(0).path().equals("/x/chainext-spring.xml"),
+                "indirect parent only in the context where baseMapping reaches fieldMapper: " + chainEv);
         label(by, "dtoext", "OCC_RELATED");
         check(by.get("dtoext").reasonCodes().equals(List.of("WSDTO_CLASS_NAME")), "wsdto");
         label(by, "annotext", "OCC_RELATED");
@@ -160,7 +191,7 @@ public final class OccClassifierTest {
         check(ev.stream().anyMatch(m -> m.get("extension").equals("mocc")
                 && m.get("path_or_source").equals("resources/occ/v2/mocc/web/spring/mocc-web-spring.xml")), "evidence path");
         String summary = Files.readString(r.reportDir().resolve("summary.csv"), StandardCharsets.UTF_8);
-        check(summary.contains("\"label_OCC_RELATED\",\"8\"") && summary.contains("\"label_UNDETERMINED\",\"1\""),
+        check(summary.contains("\"label_OCC_RELATED\",\"9\"") && summary.contains("\"label_UNDETERMINED\",\"1\""),
                 "summary counts: " + summary);
 
         // --occ-web-extension: an AddOn required by the project's web service extension becomes OCC_STRUCTURE.
@@ -185,6 +216,16 @@ public final class OccClassifierTest {
         check(r.warnings().stream().anyMatch(w -> w.contains("java-annotation-analyzer")), "annotation warning: "
                 + r.warnings());
 
+        // spring-bean-final-references.csv is required next to spring-beans.csv.
+        Path lonely = root.resolve("lonely/spring-beans.csv");
+        write(lonely, List.of(List.of("declaration_key", "owner_extension", "declared_parent", "source_xml")));
+        try {
+            OccClassifier.run(new OccClassifier.Options(ext, res, anc, lonely, ann, Set.of(), false, out));
+            check(false, "missing final references must fail");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("spring-bean-final-references.csv not found"), "final references message");
+        }
+
         // Missing report.
         try {
             OccClassifier.run(new OccClassifier.Options(root.resolve("none"), res, anc, beans, ann, Set.of(), false, out));
@@ -205,7 +246,7 @@ public final class OccClassifierTest {
             check(expected.getMessage().contains("--annotation-report"), "required message");
         }
         System.out.println("PASS: latest report, OCC_OFFICIAL/OCC_STRUCTURE (extension, AddOn)/OCC_RELATED (name, spring"
-                + " file, dependency, addon copy, mapper, field mapper, WsDTOMapping, WsDTO)/NOT_OCC/UNDETERMINED, only-active,"
+                + " file, dependency, addon copy, mapper, field mapper (direct, indirect per context, not loaded), WsDTOMapping, WsDTO)/NOT_OCC/UNDETERMINED, only-active,"
                 + " extra OCC web extension, warnings, CSV output. Fixtures: " + root);
     }
 

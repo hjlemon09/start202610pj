@@ -14,7 +14,7 @@
     - 開発環境の格納場所：（ここに記入）
   - Javaクラスの継承関係の調査結果：`java-ancestors.csv`
     - 開発環境の格納場所：（ここに記入）
-  - Spring XMLのBean定義の調査結果：`spring-beans.csv`
+  - Spring XMLのBean定義の調査結果：`spring-beans.csv`、`spring-bean-final-references.csv`
     - 開発環境の格納場所：（ここに記入）
   - Javaソースで使われているアノテーションの調査結果：`annotation-usages.csv`
     - 開発環境の格納場所：（ここに記入）

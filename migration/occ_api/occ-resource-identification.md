@@ -12,7 +12,7 @@
   - extension-analyzer의 결과(`localextensions.xml`, `extensioninfo.xml`): `extension-activation.csv`, `dependencies.csv`, `reverse-dependencies.csv`
   - extension-resource-analyzer의 결과: `resource-files.csv`
   - java-ancestor-analyzer의 결과: `java-ancestors.csv`
-  - spring-bean-analyzer-from-xml의 결과: `spring-beans.csv`
+  - spring-bean-analyzer-from-xml의 결과: `spring-beans.csv`, `spring-bean-final-references.csv`
   - java-annotation-analyzer의 결과: `annotation-usages.csv`
 - 근거 표시: SAP 공식 문서에 적힌 내용에는 출처 번호([O1] 등)를 단다. 공식 문서의 규칙이나 예시에서 이 문서가 끌어낸 판단에는 **「이 문서의 판단」**이라고 적는다.
 - deprecated 표시: deprecated된 AddOn 방식 OCC를 다루는 공식 문서([O2 (deprecated)][o2], [O3 (deprecated)][o3], [O4 (deprecated)][o4], [O16 (deprecated)][o16])는 참조할 때마다 번호 옆에 `(deprecated)`를 붙인다.

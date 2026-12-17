@@ -13,7 +13,7 @@ SAP Commerce의 **extension마다 OCC(REST 웹 서비스)용인지 판정**해�
 extension-analyzer ──(extension-activation.csv, dependencies.csv)──────────────┐
 extension-resource-analyzer --all-extensions ──(resource-files.csv, target-extensions.csv)──┼──▶ occ-extension-classifier
 java-ancestor-analyzer ──(java-ancestors.csv)───────────────────────────────────┤
-spring-bean-analyzer-from-xml ──(spring-beans.csv)──────────────────────────────┤
+spring-bean-analyzer-from-xml ──(spring-beans.csv, spring-bean-final-references.csv)──┤
 java-annotation-analyzer ──(annotation-usages.csv)──────────────────────────────┘
 ```
 
@@ -25,7 +25,8 @@ java-annotation-analyzer ──(annotation-usages.csv)────────�
 | extension-resource-analyzer `resource-files.csv` | 필수 | extension 안의 파일 경로(`relative_path`, `file_name`) |
 | extension-resource-analyzer `target-extensions.csv`, `summary.csv` | 있으면 | 어느 extension을 조사했는지(`status`), `scan_complete`, Accelerator 옵션 사용 여부, 사용한 extension-analyzer 결과 |
 | java-ancestor-analyzer `java-ancestors.csv` | 필수 | `AbstractCustomMapper`를 상속한 클래스 |
-| spring-bean-analyzer-from-xml `spring-beans.csv` | 필수 | `parent="fieldMapper"`인 Bean |
+| spring-bean-analyzer-from-xml `spring-beans.csv` | 필수 | Bean의 extension, XML, `parent` |
+| spring-bean-analyzer-from-xml `spring-bean-final-references.csv` | 필수 | `spring-beans.csv`와 같은 폴더에서 읽음. 컨텍스트별로 `parent`가 실제로 연결되는 정의(alias, 부모 컨텍스트 포함). 이름 없는 Bean(`owner_status`=`ANONYMOUS`)도 나오는 버전이어야 함 |
 | java-annotation-analyzer `annotation-usages.csv` | 필수 | `@WsDTOMapping`이 쓰인 곳. 옆의 `summary.csv`가 `complete=false`이면 경고 |
 
 - `extensions.csv`는 읽지 않습니다. 같은 열이 있지만 활성 extension만 담기 때문입니다. `extension-activation.csv`는 활성이 아닌 extension(`NOT_SELECTED`)과 판단할 수 없는 extension(`UNKNOWN`)도 담습니다.
@@ -116,7 +117,7 @@ extension마다 라벨 하나를 붙입니다. 위에 있는 것이 우선입니
 | `CONTAINS_OCC_ADDON_COPY` | `OCC_RELATED` | `web/addonsrc/<AddOn>/`에 `OCC_OFFICIAL`/`OCC_STRUCTURE` AddOn의 복사본이 있음. 이 extension이 OCC 웹 서비스 extension일 수 있으므로, 맞다면 `--occ-web-extension`에 넣고 다시 실행 |
 | `WSDTO_MAPPING_ANNOTATION` | `OCC_RELATED` | (annotation-usages.csv) 단순 이름이 `WsDTOMapping`인 어노테이션이 쓰인 곳. 패키지는 조건에 넣지 않으며 `detail`에 해결 결과(`resolution`)를 적음. `path_or_source`는 `파일:줄`. 빌드 복사본(`generated_source`=`TRUE`)은 제외 |
 | `ABSTRACT_CUSTOM_MAPPER` | `OCC_RELATED` | (java-ancestors.csv) `extends` 경로에 `AbstractCustomMapper`가 있는 클래스. 빌드 복사본(`generated_source`=`TRUE`)은 제외 |
-| `FIELD_MAPPER_BEAN` | `OCC_RELATED` | (spring-beans.csv) `parent`가 `fieldMapper` 또는 `defaultFieldMapper`인 Bean |
+| `FIELD_MAPPER_BEAN` | `OCC_RELATED` | (spring-bean-final-references.csv) `parent`를 컨텍스트별로 위로 따라가서 `fieldMapper` 또는 `defaultFieldMapper`에 닿는 Bean(간접 상속 포함). `detail`에 컨텍스트, `owner_status`(`WINNER`/`OVERRIDDEN`/`ANONYMOUS` 등), 경로(예: `baseMapping > fieldMapper`)를 적음. 어느 컨텍스트에도 로드되지 않는 Bean(활성이 아닌 extension 등)은 `parent`에 직접 `fieldMapper`라고 쓴 것만 `not loaded ...`로 기록 |
 | `WSDTO_CLASS_NAME` | `OCC_RELATED` | 이름이 `...WsDTO.java`인 파일. 이름 규칙일 뿐이므로 단서로만 씀 |
 
 라벨이 `OCC_OFFICIAL`/`OCC_STRUCTURE`여도 해당하는 다른 근거 코드는 모두 기록합니다.
@@ -170,6 +171,7 @@ extension마다 라벨 하나를 붙입니다. 위에 있는 것이 우선입니
 
 - 정적 판정입니다. 실제로 API가 노출되는지는 서버에서 확인해야 합니다.
 - `@WsDTOMapping`은 이름만으로 판정하므로 다른 패키지의 같은 이름 어노테이션도 근거가 됩니다. `occ-evidence.csv`의 `detail`에서 해결 결과를 확인하세요.
+- `fieldMapper` 간접 상속의 컨텍스트 판정은 spring-bean-analyzer-from-xml의 모델(SAP 표준 컨텍스트 구성 가정, XML로 정의한 Bean만)을 따릅니다. 코드로 등록한 Bean은 보지 않습니다.
 - `NOT_OCC`는 "이 방법으로는 OCC 근거를 찾지 못했다"는 뜻입니다.
 - `ycommercewebservices`로 만든 프로젝트의 웹 서비스 extension은 이름이 자유라서 자동으로 알 수 없습니다. `CONTAINS_OCC_ADDON_COPY`가 나온 extension이 그것인지 확인하고 `--occ-web-extension`에 넣으세요.
 
