@@ -34,6 +34,31 @@
 
 위에서부터 차례로 확인해, 처음 해당하는 항목의 라벨로 정한다. 라벨이 정해진 뒤에도 남은 항목을 확인해, 해당하는 것을 근거로 함께 남긴다.
 
+```text
+1-2-1. 2.의 표에 있다 -------------------------------- 예 --> OCC_OFFICIAL
+  | 아니요
+  v
+1-2-2. 이름이 occ로 끝나고 web-spring.xml이 있다 ----- 예 --> OCC_STRUCTURE
+  | 아니요
+  v
+1-2-3. OCC 웹 서비스 엑스텐션에 설치된 AddOn이다 ----- 예 --> OCC_STRUCTURE
+  | 아니요
+  v
+1-2-4. 1-2-2.의 조건이 한쪽만 맞는다 ----------------- 예 --> OCC_RELATED
+  | 아니요
+  v
+1-2-5. OCC 모듈 의존 / OCC만 요구 / addonsrc 복사본 -- 예 --> OCC_RELATED
+  | 아니요
+  v
+1-2-6. OCC 전용 요소가 있다 -------------------------- 예 --> OCC_RELATED
+  | 아니요
+  v
+1-2-7. 파일 목록을 확인하지 못했다 ------------------- 예 --> UNDETERMINED
+  | 아니요
+  v
+1-2-8. NOT_OCC
+```
+
 - 1-2-1. 2.의 표(공식 문서에 OCC용으로 나오는 엑스텐션)에 있다 → `OCC_OFFICIAL` (2.)
 - 1-2-2. 이름이 `occ`로 끝나고, `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있다 → `OCC_STRUCTURE` (3-1.)
 - 1-2-3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn이다 → `OCC_STRUCTURE` (3-2.)
