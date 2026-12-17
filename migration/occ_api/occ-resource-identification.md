@@ -133,6 +133,7 @@
 |---|---|
 | `commercewebservices` 또는 `commercewebservicescommons`를 `requires-extension`으로 가진다 | OCC의 기능이나 DTO·매퍼를 쓰려고 의존했을 가능성이 높다 |
 | 이 엑스텐션을 요구하는 쪽이 OCC 엑스텐션(`OCC_OFFICIAL`, `OCC_STRUCTURE`)뿐이다 | OCC를 위한 부품일 가능성이 높다 |
+| `web/addonsrc/<OCC AddOn 이름>/`(OCC AddOn의 빌드 복사본)을 가지고 있다 | OCC AddOn이 설치된 OCC 웹 서비스 엑스텐션일 가능성이 있다(4-3.) |
 
 - `webservicescommons`(Web Services Commons 모듈)에 대한 의존만으로는 OCC로 보지 않는다. 이 모듈이 OCC 전용인지는 공식 문서에서 확인하지 못했다.
 - 의존관계는 extension-analyzer의 `extension-activation.csv`(`dependencies`), `dependencies.csv`, `reverse-dependencies.csv`로 확인할 수 있다.
@@ -145,7 +146,7 @@
 
 ## 4. 파일 경로로 판단하기
 
-엑스텐션을 분류한 뒤, 어느 파일이 OCC 부분인지 볼 때 쓴다. 3-4.의 판단에도 쓴다.
+엑스텐션 안에서 어느 파일이 OCC 부분인지 경로로 구분한다. 4-1.과 4-2.의 경로는 3-1.(OCC 엑스텐션의 구조), 3-2.(AddOn인지)의 조건이고, 4-3.은 3-2.에서 OCC 웹 서비스 엑스텐션을 찾을 때와 3-3.의 단서에 쓴다. 분류를 마친 뒤, 어느 파일이 OCC 부분인지 볼 때도 쓴다.
 
 ### 4-1. OCC 엑스텐션 안의 위치
 
@@ -170,7 +171,7 @@
 - `web/addonsrc`: 소스 코드
 - `web/webroot/WEB-INF/<resourceDir>/addons`: 메시지 번들(`messages`), 캐시 설정(`cache`) 등
 
-**이 문서의 판단**: OCC 웹 서비스 엑스텐션 안의 `web/addonsrc/<AddOn 이름>/`은 OCC AddOn의 복사본이다. 원본은 AddOn 쪽에 있으므로 원본 쪽에서 판단한다. extension-resource-analyzer의 `resource-files.csv`에서는 `generated_source`=`TRUE`, `original_extension`=AddOn 이름으로 나온다. 반대로, 이름을 모르는 엑스텐션 안에 `web/addonsrc/<OCC AddOn 이름>/`이 있으면 그 엑스텐션이 OCC 웹 서비스 엑스텐션일 가능성이 있다(3-2.).
+**이 문서의 판단**: OCC 웹 서비스 엑스텐션 안의 `web/addonsrc/<AddOn 이름>/`은 OCC AddOn의 복사본이다. 원본은 AddOn 쪽에 있으므로 원본 쪽에서 판단한다. extension-resource-analyzer의 `resource-files.csv`에서는 `generated_source`=`TRUE`, `original_extension`=AddOn 이름으로 나온다. 반대로, 이름을 모르는 엑스텐션 안에 `web/addonsrc/<OCC AddOn 이름>/`이 있으면 그 엑스텐션이 OCC 웹 서비스 엑스텐션일 가능성이 있다(3-2., 3-3.).
 
 ---
 
@@ -216,7 +217,7 @@
 - 7-1. 2.의 표(공식 문서에 OCC용으로 나오는 엑스텐션)에 있는가? (2.) → `OCC_OFFICIAL`
 - 7-2. 이름이 `occ`로 끝나고 `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있는가? (3-1.) → `OCC_STRUCTURE`
 - 7-3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn인가? (3-2.) → `OCC_STRUCTURE`
-- 7-4. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하는가? (3-3.) → `OCC_RELATED`
+- 7-4. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하거나, `web/addonsrc/<OCC AddOn 이름>/`이 있는가? (3-3.) → `OCC_RELATED`
 - 7-5. `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` 등 OCC 전용 요소가 있는가? (3-4., 5.) → `OCC_RELATED`
 - 7-6. 어느 것에도 해당하지 않음 → `NOT_OCC`. 단, 엑스텐션의 파일 목록을 확인하지 못했다면 → `UNDETERMINED`
 - 7-7. 각 엑스텐션에 6.의 정보를 붙여 필요 여부 검토로 넘긴다.

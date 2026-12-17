@@ -132,6 +132,7 @@
 |---|---|
 | `commercewebservices`または`commercewebservicescommons`を`requires-extension`として持つ | OCCの機能やDTO・マッパーを使うために依存した可能性が高い |
 | このエクステンションを要求しているのがOCCエクステンション（`OCC_OFFICIAL`、`OCC_STRUCTURE`）だけである | OCCのための部品である可能性が高い |
+| `web/addonsrc/<OCC AddOn名>/`（OCC AddOnのビルド時のコピー）を持っている | OCC AddOnがインストールされたOCCウェブサービスエクステンションである可能性がある（4-3.） |
 
 - `webservicescommons`（Web Services Commonsモジュール）への依存だけではOCCとみなさない。このモジュールがOCC専用かどうかは公式ドキュメントで確認できなかった。
 - 依存関係は`extension-activation.csv`（`dependencies`列）、`dependencies.csv`、`reverse-dependencies.csv`で確認できる。
@@ -144,7 +145,7 @@
 
 ## 4. ファイルのパスで判断する
 
-エクステンションを分類した後、どのファイルがOCCの部分かを見るときに使う。3-4.の判断にも使う。
+エクステンション内のどのファイルがOCCの部分かを、パスで区別する。4-1.と4-2.のパスは3-1.（OCCエクステンションの構造）、3-2.（AddOnかどうか）の条件で、4-3.は3-2.でOCCウェブサービスエクステンションを探すときと、3-3.の手がかりに使う。分類を終えた後、どのファイルがOCCの部分かを見るときにも使う。
 
 ### 4-1. OCCエクステンション内の場所
 
@@ -169,7 +170,7 @@
 - `web/addonsrc`：ソースコード
 - `web/webroot/WEB-INF/<resourceDir>/addons`：メッセージバンドル（`messages`）、キャッシュ設定（`cache`）など
 
-**このドキュメントの判断**：OCCウェブサービスエクステンション内の`web/addonsrc/<AddOn名>/`は、OCC AddOnのコピーである。元はAddOn側にあるため、元の側で判断する。`resource-files.csv`では`generated_source`=`TRUE`、`original_extension`=AddOn名として出る。逆に、名前の分からないエクステンションの中に`web/addonsrc/<OCC AddOn名>/`があれば、そのエクステンションはOCCウェブサービスエクステンションの可能性がある（3-2.）。
+**このドキュメントの判断**：OCCウェブサービスエクステンション内の`web/addonsrc/<AddOn名>/`は、OCC AddOnのコピーである。元はAddOn側にあるため、元の側で判断する。`resource-files.csv`では`generated_source`=`TRUE`、`original_extension`=AddOn名として出る。逆に、名前の分からないエクステンションの中に`web/addonsrc/<OCC AddOn名>/`があれば、そのエクステンションはOCCウェブサービスエクステンションの可能性がある（3-2.、3-3.）。
 
 ---
 
@@ -215,7 +216,7 @@
 - 7-1. 2.の表（公式ドキュメントにOCC用として載っているエクステンション）にあるか？（2.） → `OCC_OFFICIAL`
 - 7-2. 名前が`occ`で終わり、`resources/occ/v2/<名前>/web/spring/*-web-spring.xml`があるか？（3-1.） → `OCC_STRUCTURE`
 - 7-3. `acceleratoraddon`フォルダがあり、OCCウェブサービスエクステンションの`extensioninfo.xml`に`requires-extension`として入っているAddOnか？（3-2.） → `OCC_STRUCTURE`
-- 7-4. `commercewebservices`または`commercewebservicescommons`に依存しているか、またはOCCエクステンションだけがこのエクステンションを要求しているか？（3-3.） → `OCC_RELATED`
+- 7-4. `commercewebservices`または`commercewebservicescommons`に依存しているか、OCCエクステンションだけがこのエクステンションを要求しているか、または`web/addonsrc/<OCC AddOn名>/`があるか？（3-3.） → `OCC_RELATED`
 - 7-5. `@WsDTOMapping`、`AbstractCustomMapper`、`fieldMapper`などOCC専用の要素があるか？（3-4.、5.） → `OCC_RELATED`
 - 7-6. どれにも当てはまらない → `NOT_OCC`。ただし、エクステンションのファイル一覧を確認できなかった場合 → `UNDETERMINED`
 - 7-7. 各エクステンションに6.の情報を付けて、要否の検討に渡す。
