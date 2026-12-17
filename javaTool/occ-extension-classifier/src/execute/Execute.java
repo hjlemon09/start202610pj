@@ -24,12 +24,12 @@ public final class Execute {
     static final String RESOURCE_REPORT = "../extension-resource-analyzer/reports"; // extension-resource-analyzer의
                                                                                    //   resource-files.csv, 결과 폴더, 또는 reports 폴더.
                                                                                    //   --all-extensions로, accelerator-only 없이 만든 것
-    static final String ANCESTOR_REPORT = null;                                    // (선택) java-ancestor-analyzer의
-                                                                                   //   java-ancestors.csv 또는 폴더. null이면 사용 안 함
-    static final String SPRING_BEAN_REPORT = null;                                 // (선택) spring-bean-analyzer-from-xml의
-                                                                                   //   spring-beans.csv 또는 폴더. null이면 사용 안 함
-    static final String ANNOTATION_REPORT = null;                                  // (선택) java-annotation-analyzer의
-                                                                                   //   annotation-usages.csv 또는 폴더. null이면 사용 안 함
+    static final String ANCESTOR_REPORT = "../java-ancestor-analyzer/reports";     // java-ancestor-analyzer의
+                                                                                   //   java-ancestors.csv, 결과 폴더, 또는 reports 폴더
+    static final String SPRING_BEAN_REPORT = "../spring-bean-analyzer-from-xml/reports"; // spring-bean-analyzer-from-xml의
+                                                                                   //   spring-beans.csv, 결과 폴더, 또는 reports 폴더
+    static final String ANNOTATION_REPORT = "../java-annotation-analyzer/reports"; // java-annotation-analyzer의
+                                                                                   //   annotation-usages.csv, 결과 폴더, 또는 reports 폴더
     static final String[] OCC_WEB_EXTENSIONS = {                                   // ycommercewebservices로 만든 프로젝트의
             // "mycommercewebservices",                                            //   웹 서비스 extension 이름(OCC AddOn 설치 대상).
     };                                                                             //   commercewebservices, ycommercewebservices는 항상 포함
@@ -58,15 +58,16 @@ public final class Execute {
         OccClassifier.Options options;
         if (args.length == 0) {
             options = new OccClassifier.Options(Path.of(EXTENSION_REPORT), Path.of(RESOURCE_REPORT),
-                    ANCESTOR_REPORT == null ? null : Path.of(ANCESTOR_REPORT),
-                    SPRING_BEAN_REPORT == null ? null : Path.of(SPRING_BEAN_REPORT),
-                    ANNOTATION_REPORT == null ? null : Path.of(ANNOTATION_REPORT),
+                    Path.of(ANCESTOR_REPORT), Path.of(SPRING_BEAN_REPORT), Path.of(ANNOTATION_REPORT),
                     new LinkedHashSet<>(List.of(OCC_WEB_EXTENSIONS)), ONLY_ACTIVE_EXTENSIONS, Path.of(OUT_DIR));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path extension = Path.of("../extension-analyzer/reports");
             Path resource = Path.of("../extension-resource-analyzer/reports");
-            Path ancestor = null, springBean = null, annotation = null, out = Path.of("reports");
+            Path ancestor = Path.of("../java-ancestor-analyzer/reports");
+            Path springBean = Path.of("../spring-bean-analyzer-from-xml/reports");
+            Path annotation = Path.of("../java-annotation-analyzer/reports");
+            Path out = Path.of("reports");
             Set<String> occWeb = new LinkedHashSet<>();
             boolean activeOnly = false;
             for (int i = 0; i < args.length; i++) {
@@ -98,9 +99,9 @@ public final class Execute {
         for (String w : result.warnings()) System.err.println("[warn] " + w);
         System.out.println("extension-activation.csv : " + result.extensionCsv());
         System.out.println("resource-files.csv       : " + result.resourceCsv());
-        if (result.ancestorCsv() != null) System.out.println("java-ancestors.csv       : " + result.ancestorCsv());
-        if (result.springBeanCsv() != null) System.out.println("spring-beans.csv         : " + result.springBeanCsv());
-        if (result.annotationCsv() != null) System.out.println("annotation-usages.csv    : " + result.annotationCsv());
+        System.out.println("java-ancestors.csv       : " + result.ancestorCsv());
+        System.out.println("spring-beans.csv         : " + result.springBeanCsv());
+        System.out.println("annotation-usages.csv    : " + result.annotationCsv());
         for (OccClassifier.Classified c : result.extensions()) {
             if (OccClassifier.NOT_OCC.equals(c.label())) continue;
             System.out.println("[" + c.label() + "] " + c.name()

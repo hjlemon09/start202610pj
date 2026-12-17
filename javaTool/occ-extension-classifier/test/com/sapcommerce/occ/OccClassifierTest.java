@@ -164,33 +164,45 @@ public final class OccClassifierTest {
                 "summary counts: " + summary);
 
         // --occ-web-extension: an AddOn required by the project's web service extension becomes OCC_STRUCTURE.
-        r = OccClassifier.run(new OccClassifier.Options(extensionReports, res, null, null, null, Set.of("mws"), true, out));
+        r = OccClassifier.run(new OccClassifier.Options(extensionReports, res, anc, beans, ann, Set.of("mws"), true, out));
         by = r.extensions().stream().collect(Collectors.toMap(OccClassifier.Classified::name, c -> c));
         label(by, "wsaddon", "OCC_STRUCTURE");
         check(!by.containsKey("notscanned") && r.complete(), "only active: notscanned left out, complete");
-        label(by, "mapperext", "NOT_OCC");
+        label(by, "mapperext", "OCC_RELATED");
 
         // Warnings: accelerator-only resource report and another extension-analyzer result.
         write(res.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("scan_complete", "false"),
                 List.of("extensions_csv", oldExt.resolve("extensions.csv").toString()),
                 List.of("accelerator_resource_only", "true")));
-        r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), null, null, null, Set.of(), true,
+        r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), anc, beans, ann, Set.of(), true,
                 out));
         check(r.warnings().size() == 3 && !r.inputsComplete(), "warnings: " + r.warnings());
 
         // Incomplete annotation report.
         write(ann.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("complete", "false")));
-        r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), null, null,
+        r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), anc, beans,
                 ann.resolve("annotation-usages.csv"), Set.of(), true, out));
         check(r.warnings().stream().anyMatch(w -> w.contains("java-annotation-analyzer")), "annotation warning: "
                 + r.warnings());
 
         // Missing report.
         try {
-            OccClassifier.run(new OccClassifier.Options(root.resolve("none"), res, null, null, null, Set.of(), false, out));
+            OccClassifier.run(new OccClassifier.Options(root.resolve("none"), res, anc, beans, ann, Set.of(), false, out));
             check(false, "missing report must fail");
         } catch (IOException expected) {
             check(expected.getMessage().contains("extension-activation.csv not found"), "missing message");
+        }
+        try {
+            OccClassifier.run(new OccClassifier.Options(ext, res, root.resolve("none"), beans, ann, Set.of(), false, out));
+            check(false, "missing ancestor report must fail");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("java-ancestors.csv not found"), "missing ancestor message");
+        }
+        try {
+            OccClassifier.run(new OccClassifier.Options(ext, res, anc, beans, null, Set.of(), false, out));
+            check(false, "annotation report must be required");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("--annotation-report"), "required message");
         }
         System.out.println("PASS: latest report, OCC_OFFICIAL/OCC_STRUCTURE (extension, AddOn)/OCC_RELATED (name, spring"
                 + " file, dependency, addon copy, mapper, field mapper, WsDTOMapping, WsDTO)/NOT_OCC/UNDETERMINED, only-active,"

@@ -19,9 +19,9 @@ import java.util.regex.Pattern;
  * <ul>
  * <li>extension-analyzer: extension-activation.csv (extensions, selection), dependencies.csv (requires-extension)</li>
  * <li>extension-resource-analyzer: resource-files.csv (file paths), target-extensions.csv (which were scanned)</li>
- * <li>optional java-ancestor-analyzer: java-ancestors.csv (classes extending AbstractCustomMapper)</li>
- * <li>optional spring-bean-analyzer-from-xml: spring-beans.csv (beans with parent fieldMapper)</li>
- * <li>optional java-annotation-analyzer: annotation-usages.csv (uses of @WsDTOMapping)</li>
+ * <li>java-ancestor-analyzer: java-ancestors.csv (classes extending AbstractCustomMapper)</li>
+ * <li>spring-bean-analyzer-from-xml: spring-beans.csv (beans with parent fieldMapper)</li>
+ * <li>java-annotation-analyzer: annotation-usages.csv (uses of @WsDTOMapping)</li>
  * </ul>
  * Rules: migration/occ_api/occ-resource-identification.md.
  */
@@ -52,9 +52,9 @@ public final class OccClassifier {
     /**
      * @param extensionReport  extension-analyzer extension-activation.csv, a result folder, or its reports folder
      * @param resourceReport   extension-resource-analyzer resource-files.csv, a result folder, or its reports folder
-     * @param ancestorReport   optional java-ancestor-analyzer java-ancestors.csv or folder; null = not used
-     * @param springBeanReport optional spring-bean-analyzer-from-xml spring-beans.csv or folder; null = not used
-     * @param annotationReport optional java-annotation-analyzer annotation-usages.csv or folder; null = not used
+     * @param ancestorReport   java-ancestor-analyzer java-ancestors.csv, a result folder, or its reports folder
+     * @param springBeanReport spring-bean-analyzer-from-xml spring-beans.csv, a result folder, or its reports folder
+     * @param annotationReport java-annotation-analyzer annotation-usages.csv, a result folder, or its reports folder
      * @param occWebExtensions extra OCC web service extensions (copies of ycommercewebservices) besides the defaults
      * @param activeOnly       true: only activated extensions (selection_status EXPLICIT/AUTOLOAD/PLATFORM/DEPENDENCY)
      * @param outRoot          parent folder of the per-run result folder
@@ -151,30 +151,22 @@ public final class OccClassifier {
         }
         Map<String, Resources> resources = readResources(resourceCsv, resourceStatus);
 
-        // 3) optional reports
-        Path ancestorCsv = null;
+        // 3) reports of the OCC-only elements (3-4 of the rule document)
+        Path ancestorCsv = ReportLocator.locate(required(options.ancestorReport(), "ancestor"), "java-ancestors.csv",
+                "java-ancestor-analyzer");
         Map<String, List<Evidence>> mapperEvidence = new TreeMap<>();
-        if (options.ancestorReport() != null) {
-            ancestorCsv = ReportLocator.locate(options.ancestorReport(), "java-ancestors.csv", "java-ancestor-analyzer");
-            readAncestors(ancestorCsv, mapperEvidence);
-        }
-        Path springBeanCsv = null;
+        readAncestors(ancestorCsv, mapperEvidence);
+        Path springBeanCsv = ReportLocator.locate(required(options.springBeanReport(), "spring-bean"), "spring-beans.csv",
+                "spring-bean-analyzer-from-xml");
         Map<String, List<Evidence>> fieldMapperEvidence = new TreeMap<>();
-        if (options.springBeanReport() != null) {
-            springBeanCsv = ReportLocator.locate(options.springBeanReport(), "spring-beans.csv",
-                    "spring-bean-analyzer-from-xml");
-            readSpringBeans(springBeanCsv, fieldMapperEvidence);
-        }
-        Path annotationCsv = null;
+        readSpringBeans(springBeanCsv, fieldMapperEvidence);
+        Path annotationCsv = ReportLocator.locate(required(options.annotationReport(), "annotation"),
+                "annotation-usages.csv", "java-annotation-analyzer");
+        if ("false".equalsIgnoreCase(ReportLocator.summary(annotationCsv.getParent()).get("complete")))
+            warnings.add("java-annotation-analyzer summary.csv: complete=false (some .java files could not be read"
+                    + " or some extensions were not in its input)");
         Map<String, List<Evidence>> mappingEvidence = new TreeMap<>();
-        if (options.annotationReport() != null) {
-            annotationCsv = ReportLocator.locate(options.annotationReport(), "annotation-usages.csv",
-                    "java-annotation-analyzer");
-            if ("false".equalsIgnoreCase(ReportLocator.summary(annotationCsv.getParent()).get("complete")))
-                warnings.add("java-annotation-analyzer summary.csv: complete=false (some .java files could not be read"
-                        + " or some extensions were not in its input)");
-            readAnnotations(annotationCsv, mappingEvidence);
-        }
+        readAnnotations(annotationCsv, mappingEvidence);
 
         Set<String> occWeb = new TreeSet<>(DEFAULT_OCC_WEB_EXTENSIONS);
         for (String name : options.occWebExtensions()) if (name != null && !name.isBlank()) occWeb.add(name.trim());
@@ -260,6 +252,11 @@ public final class OccClassifier {
                 inputsComplete);
         ReportWriter.write(result);
         return result;
+    }
+
+    private static Path required(Path report, String name) {
+        if (report == null) throw new IllegalArgumentException("--" + name + "-report is required");
+        return report;
     }
 
     /** Streams resource-files.csv. Rows of files copied in from another extension are kept as addon copies only. */
