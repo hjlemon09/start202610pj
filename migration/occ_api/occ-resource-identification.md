@@ -212,7 +212,8 @@
 - 판정 방법: 파일 내용에 다음 OCC 전용 요소가 하나라도 있다.
   - 3-4-1-1. `@WsDTOMapping` 어노테이션
   - 3-4-1-2. `AbstractCustomMapper`를 상속한 클래스
-  - 3-4-1-3. Spring XML의 `<bean parent="fieldMapper">`
+  - 3-4-1-3. Spring XML의 `<bean parent="fieldMapper">` (간접 상속 포함)
+    - `parent`를 위로 따라가 `fieldMapper`에 닿는 Bean도 포함한다. 예: `<bean id="baseMapping" parent="fieldMapper">`를 상속하는 `<bean parent="baseMapping">`. `parent` 이름은 그 Bean이 로드되는 컨텍스트에서 찾는다(이 문서의 판단).
   - 3-4-1-4. 이름이 `...WsDTO.java`로 끝나는 파일 (이름 규칙에 따른 단서)
 - 판정: `OCC_RELATED`
 - 아무것도 없으면 `NOT_OCC`다. 단, 엑스텐션의 파일 목록을 확인하지 못했다면 `UNDETERMINED`다.
@@ -224,7 +225,7 @@
 |---|---|---|
 | `@WsDTOMapping` 어노테이션 | 웹 서비스 매핑 전용 Orika converter, mapper, filter. `DefaultDataMapper`는 이 어노테이션이 붙은 Bean만 등록한다 | [O5] |
 | `AbstractCustomMapper`를 상속한 클래스 | 웹 서비스 매핑용 커스텀 mapper (`webservicescommons`) | [O5] |
-| Spring XML의 `<bean parent="fieldMapper">` | 웹 서비스 매핑의 필드 이름 매핑 | [O5] |
+| Spring XML의 `<bean parent="fieldMapper">` (간접 상속 포함) | 웹 서비스 매핑의 필드 이름 매핑 | [O5] |
 | 이름이 `...WsDTO.java`로 끝나는 파일 | OCC 응답 DTO 클래스. 공식 문서 예시(`NewResourceWsDTO`, `PaymentDetailsWsDTO`, `SpellingSuggestionWsDTO`)의 이름 규칙 | [O1] [O4 (deprecated)][o4] (예시 코드) |
 
 **OCC 전용으로 분류하지 않는 것**

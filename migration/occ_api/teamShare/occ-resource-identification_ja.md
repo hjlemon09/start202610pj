@@ -214,7 +214,8 @@
 - 判定方法：ファイルの内容に、次のOCC専用の要素が1つでもある。
   - 3-4-1-1. `@WsDTOMapping`アノテーション
   - 3-4-1-2. `AbstractCustomMapper`を継承したクラス
-  - 3-4-1-3. Spring XMLの`<bean parent="fieldMapper">`
+  - 3-4-1-3. Spring XMLの`<bean parent="fieldMapper">`（間接的な継承を含む）
+    - `parent`をさかのぼって`fieldMapper`にたどり着くBeanも含む。例：`<bean id="baseMapping" parent="fieldMapper">`を継承する`<bean parent="baseMapping">`。`parent`の名前は、そのBeanが読み込まれるコンテキストで探す（このドキュメントの判断）。
   - 3-4-1-4. 名前が`...WsDTO.java`で終わるファイル（命名規則による手がかり）
 - 判定：`OCC_RELATED`
 - 何もなければ`NOT_OCC`である。ただし、エクステンションのファイル一覧を確認できなかった場合は`UNDETERMINED`である。
@@ -226,7 +227,7 @@
 |---|---|---|
 | `@WsDTOMapping`アノテーション | ウェブサービスのマッピング専用のOrika converter、mapper、filter。`DefaultDataMapper`はこのアノテーションが付いたBeanだけを登録する | [O5] |
 | `AbstractCustomMapper`を継承したクラス | ウェブサービスのマッピング用のカスタムmapper（`webservicescommons`） | [O5] |
-| Spring XMLの`<bean parent="fieldMapper">` | ウェブサービスのマッピングのフィールド名マッピング | [O5] |
+| Spring XMLの`<bean parent="fieldMapper">`（間接的な継承を含む） | ウェブサービスのマッピングのフィールド名マッピング | [O5] |
 | 名前が`...WsDTO.java`で終わるファイル | OCCのレスポンスDTOクラス。公式ドキュメントの例（`NewResourceWsDTO`、`PaymentDetailsWsDTO`、`SpellingSuggestionWsDTO`）の命名規則 | [O1] [O4 (deprecated)][o4]（例のコード） |
 
 **OCC専用に分類しないもの**
