@@ -132,7 +132,7 @@ extension마다 라벨 하나를 붙입니다. 위에 있는 것이 우선입니
 | `yoccaddon` | OCC AddOn 템플릿 | ✓ | [O4 (deprecated)] |
 | `acceleratorwebservicesaddon`, `cmsoccaddon`, `b2boccaddon`, `consignmenttrackingoccaddon`, `savedorderformsoccaddon`, `occ-addon-converter` | OCC AddOn과 관련 extension | ✓ | [O2 (deprecated)] |
 
-출처 번호는 [occ-resource-identification.md](../../migration/occ_api/occ-resource-identification.md)의 번호입니다. 그 문서의 2장에 extension마다 근거가 모두 정리되어 있습니다. URL은 결과 CSV의 `official_source`에도 나옵니다.
+출처 번호는 [occ-resource-identification.md](../../migration/occ_api/occ-resource-identification.md)의 번호입니다. 그 문서의 2.에 extension마다 근거가 모두 정리되어 있습니다. URL은 결과 CSV의 `official_source`에도 나옵니다.
 
 ## 결과 파일
 

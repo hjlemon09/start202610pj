@@ -1,6 +1,9 @@
 # OCC API 관련 엑스텐션·리소스인지 판단하는 방법
 
+## 문서 정보
+
 - 작성일: 2026-12-16
+- 대상 버전: SAP Commerce Cloud **2211-jdk21** (`migration_content.txt`의 `1-1-1.`). 근거는 2211 공식 문서를 기준으로 조사했다. 2211 문서에서 찾지 못한 내용은 2205 문서([O5] [O10] [O15])로 보충했다. 2211-jdk21 전용 문서에서 따로 확인한 것은 아니다.
 - 목적: 프로젝트에 있는 엑스텐션이 **OCC(REST 웹 서비스)용인지 먼저 구분**하고, 그다음 **필요한지 아닌지 검토**할 수 있게 한다.
 - 대상: SAP 공식 문서에 나오는 엑스텐션은 물론, **공식 문서에 나오지 않는 엑스텐션**(어떤 경위로 들어왔는지 모르지만 지금 있는 것)도 포함한다.
 - 범위: 소스 폴더와 설정 파일을 보고 정적으로 판단하는 방법. 서버를 띄워 실제 API를 호출해 확인하는 방법은 다루지 않는다.
@@ -11,10 +14,10 @@
 
 ## 1. 결론
 
-1. **공식 문서에 OCC용으로 나오는 엑스텐션**은 그대로 OCC로 분류해 검토 대상에 넣는다(2장).
-2. **공식 문서에 나오지 않는 엑스텐션**은 엑스텐션 자체의 설명이 없으므로, 공식 문서에 적힌 **OCC의 구조 규칙**(이름, 설정 파일 위치, 설치 방식)에 맞는지로 판단한다(3장).
-3. 구조 규칙에 맞지 않으면 **의존관계와 파일 내용**에서 단서를 찾고, 단서만 있는 것은 "OCC 관련 가능성"으로 분류해 사람이 확인한다(3장, 5장).
-4. 분류 결과마다 **근거와, 필요 여부 검토에 쓸 정보**(누가 이 엑스텐션을 요구하는지, 어떻게 활성화됐는지)를 함께 남긴다(6장).
+- 1-1. **공식 문서에 OCC용으로 나오는 엑스텐션**은 그대로 OCC로 분류해 검토 대상에 넣는다(2.).
+- 1-2. **공식 문서에 나오지 않는 엑스텐션**은 엑스텐션 자체의 설명이 없으므로, 공식 문서에 적힌 **OCC의 구조 규칙**(이름, 설정 파일 위치, 설치 방식)에 맞는지로 판단한다(3.).
+- 1-3. 구조 규칙에 맞지 않으면 **의존관계와 파일 내용**에서 단서를 찾고, 단서만 있는 것은 "OCC 관련 가능성"으로 분류해 사람이 확인한다(3., 5.).
+- 1-4. 분류 결과마다 **근거와, 필요 여부 검토에 쓸 정보**(누가 이 엑스텐션을 요구하는지, 어떻게 활성화됐는지)를 함께 남긴다(6.).
 
 ### 분류 라벨
 
@@ -26,7 +29,7 @@
 | `NOT_OCC` | 위 어느 것에도 해당하지 않는다 | 이 방법으로는 OCC 관련 근거가 없음 |
 | `UNDETERMINED` | 엑스텐션의 파일 목록을 확인하지 못했고, 의존관계에서도 단서가 없다 | 판단 불가 (파일 목록을 만든 뒤 다시 판단) |
 
-`OCC_RELATED`와 `NOT_OCC`는 정적 판단의 한계가 있다(8장).
+`OCC_RELATED`와 `NOT_OCC`는 정적 판단의 한계가 있다(8.).
 
 이 절차는 [occ-extension-classifier](../../javaTool/occ-extension-classifier/README.md)로 자동 판정할 수 있다. 그 도구는 extension-analyzer와 extension-resource-analyzer의 결과를 읽어 엑스텐션마다 라벨과 근거를 CSV로 낸다.
 
@@ -51,8 +54,8 @@
 
 - deprecated: AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다. SAP는 extension 방식 구현을 권장한다. [O2 (deprecated)][o2] [O16 (deprecated)][o16]
 - `cmsocc`와 `yocc`의 개별 페이지([O10] [O15])는 2205 문서다. `cmsocc`의 2211 역할은 [O11]로 확인했다.
-- `webservicescommons`(Web Services Commons 모듈)는 이 표에 넣지 않는다. OCC 전용인지는 공식 문서에서 확인하지 못했다(3.3).
-- 위 표에 없는 엑스텐션은 SAP Help Portal에서 **엑스텐션 이름으로 검색**한다. 공식 문서에서 OCC용이라는 설명을 찾으면 `OCC_OFFICIAL`로 분류하고 그 문서의 URL을 근거로 남긴다. 찾지 못하면 3장으로 넘어간다.
+- `webservicescommons`(Web Services Commons 모듈)는 이 표에 넣지 않는다. OCC 전용인지는 공식 문서에서 확인하지 못했다(3-3.).
+- 위 표에 없는 엑스텐션은 SAP Help Portal에서 **엑스텐션 이름으로 검색**한다. 공식 문서에서 OCC용이라는 설명을 찾으면 `OCC_OFFICIAL`로 분류하고 그 문서의 URL을 근거로 남긴다. 찾지 못하면 3.으로 넘어간다.
 
 ---
 
@@ -60,7 +63,7 @@
 
 엑스텐션 자체의 설명이 없어도, OCC에 연결되는 **방법**은 공식 문서에 정해져 있다. 새 방식(OCC 엑스텐션)과 이전 방식(OCC AddOn) 두 가지다. 아래 순서대로 확인한다.
 
-### 3.1 OCC 엑스텐션의 구조에 맞는가 → `OCC_STRUCTURE`
+### 3-1. OCC 엑스텐션의 구조에 맞는가 → `OCC_STRUCTURE`
 
 공식 문서의 규칙은 다음과 같다. [O1]
 
@@ -74,16 +77,16 @@
 
 **이 문서의 판단**: 다음 두 조건을 모두 만족하면 `OCC_STRUCTURE`로 분류한다.
 
-1. 이름이 `occ`로 끝난다.
-2. `resources/occ/v2/<엑스텐션 이름>/web/spring/` 아래에 `-web-spring.xml`로 끝나는 파일이 있다.
+- 3-1-1. 이름이 `occ`로 끝난다.
+- 3-1-2. `resources/occ/v2/<엑스텐션 이름>/web/spring/` 아래에 `-web-spring.xml`로 끝나는 파일이 있다.
 
 두 조건이 다 필요한 이유는 다음과 같다.
-- 이름만 `occ`로 끝나고 2번 파일이 없으면, 위 import에 걸리는 설정이 없다.
-- 2번 파일이 있어도 이름이 `occ`로 끝나지 않으면, import 패턴(`*occ`)에 맞지 않는다.
+- 이름만 `occ`로 끝나고 3-1-2.의 파일이 없으면, 위 import에 걸리는 설정이 없다.
+- 3-1-2.의 파일이 있어도 이름이 `occ`로 끝나지 않으면, import 패턴(`*occ`)에 맞지 않는다.
 
 한쪽만 맞으면 `OCC_RELATED`로 분류하고, 만들다 만 것인지 다른 용도인지 사람이 확인한다.
 
-### 3.2 OCC AddOn으로 설치되어 있는가 → `OCC_STRUCTURE`
+### 3-2. OCC AddOn으로 설치되어 있는가 → `OCC_STRUCTURE`
 
 공식 문서의 규칙은 다음과 같다. [O4 (deprecated)][o4]
 
@@ -104,9 +107,9 @@
 
 `addoninstall` 실행 이력은 남지 않으므로, 실제 `extensioninfo.xml`을 확인한다.
 
-`ycommercewebservices`로 만든 프로젝트의 웹 서비스 엑스텐션은 이름이 자유이므로 이름으로는 찾을 수 없다. **이 문서의 판단**: 3.3의 의존관계와 4장의 경로(`web/addonsrc` 등)로 찾는다.
+`ycommercewebservices`로 만든 프로젝트의 웹 서비스 엑스텐션은 이름이 자유이므로 이름으로는 찾을 수 없다. **이 문서의 판단**: 3-3.의 의존관계와 4.의 경로(`web/addonsrc` 등)로 찾는다.
 
-### 3.3 OCC 모듈에 의존하는가 → `OCC_RELATED`
+### 3-3. OCC 모듈에 의존하는가 → `OCC_RELATED`
 
 공식 문서에 따르면, 엑스텐션이 다른 엑스텐션의 타입이나 기능을 쓸 때 `extensioninfo.xml`에 `requires-extension`으로 의존을 선언한다. [O7]
 
@@ -120,17 +123,17 @@
 - `webservicescommons`(Web Services Commons 모듈)에 대한 의존만으로는 OCC로 보지 않는다. 이 모듈이 OCC 전용인지는 공식 문서에서 확인하지 못했다.
 - 의존관계는 extension-analyzer의 `extensions.csv`(`dependencies`), `dependencies.csv`, `reverse-dependencies.csv`로 확인할 수 있다.
 
-### 3.4 OCC 전용 요소를 쓰는가 → `OCC_RELATED`
+### 3-4. OCC 전용 요소를 쓰는가 → `OCC_RELATED`
 
-3.1~3.3에 해당하지 않으면 파일 내용에서 OCC 전용 요소를 찾는다(5장). 하나라도 있으면 `OCC_RELATED`로 분류한다. 아무것도 없으면 `NOT_OCC`다.
+3-1.~3-3.에 해당하지 않으면 파일 내용에서 OCC 전용 요소를 찾는다(5.). 하나라도 있으면 `OCC_RELATED`로 분류한다. 아무것도 없으면 `NOT_OCC`다.
 
 ---
 
 ## 4. 파일 경로로 판단하기
 
-엑스텐션을 분류한 뒤, 어느 파일이 OCC 부분인지 볼 때 쓴다. 3.4의 판단에도 쓴다.
+엑스텐션을 분류한 뒤, 어느 파일이 OCC 부분인지 볼 때 쓴다. 3-4.의 판단에도 쓴다.
 
-### 4.1 OCC 엑스텐션 안의 위치
+### 4-1. OCC 엑스텐션 안의 위치
 
 | 위치 | 내용 | 근거 |
 |---|---|---|
@@ -139,21 +142,21 @@
 | `resources/occ/v2/<엑스텐션 이름>/messages` | OCC 엑스텐션의 다국어 메시지 | [O1] |
 | `resources/impex` | 규칙에 맞을 때만 로드되는 ImpEx. OCC 전용이라고는 할 수 없다 | [O1] |
 
-### 4.2 OCC AddOn 안의 위치
+### 4-2. OCC AddOn 안의 위치
 
 | 위치 | 내용 | 근거 |
 |---|---|---|
 | `resources/<AddOn 이름>/web/spring/<AddOn 이름>-web-spring.xml` | OCC 웹 서비스의 웹 컨텍스트에 추가되는 AddOn 웹 컨텍스트 | [O4 (deprecated)][o4] |
 | `acceleratoraddon/web/src` | Controller. `<AddOn 패키지>.controllers` 패키지면 Commerce Web Services의 Spring 웹 컨텍스트에 자동으로 추가된다 | [O4 (deprecated)][o4] |
 
-### 4.3 빌드 때 복사되어 생기는 파일
+### 4-3. 빌드 때 복사되어 생기는 파일
 
 빌드할 때 AddOn의 `acceleratoraddon` 폴더의 파일이 설치 대상 엑스텐션으로 복사된다. 복사되는 곳은 다음 두 곳이다. [O4 (deprecated)][o4]
 
 - `web/addonsrc`: 소스 코드
 - `web/webroot/WEB-INF/<resourceDir>/addons`: 메시지 번들(`messages`), 캐시 설정(`cache`) 등
 
-**이 문서의 판단**: OCC 웹 서비스 엑스텐션 안의 `web/addonsrc/<AddOn 이름>/`은 OCC AddOn의 복사본이다. 원본은 AddOn 쪽에 있으므로 원본 쪽에서 판단한다. extension-resource-analyzer의 `resource-files.csv`에서는 `generated_source`=`TRUE`, `original_extension`=AddOn 이름으로 나온다. 반대로, 이름을 모르는 엑스텐션 안에 `web/addonsrc/<OCC AddOn 이름>/`이 있으면 그 엑스텐션이 OCC 웹 서비스 엑스텐션일 가능성이 있다(3.2).
+**이 문서의 판단**: OCC 웹 서비스 엑스텐션 안의 `web/addonsrc/<AddOn 이름>/`은 OCC AddOn의 복사본이다. 원본은 AddOn 쪽에 있으므로 원본 쪽에서 판단한다. extension-resource-analyzer의 `resource-files.csv`에서는 `generated_source`=`TRUE`, `original_extension`=AddOn 이름으로 나온다. 반대로, 이름을 모르는 엑스텐션 안에 `web/addonsrc/<OCC AddOn 이름>/`이 있으면 그 엑스텐션이 OCC 웹 서비스 엑스텐션일 가능성이 있다(3-2.).
 
 ---
 
@@ -183,7 +186,7 @@
 
 | 기록할 것 | 확인 방법 | 검토에서의 쓰임 |
 |---|---|---|
-| 분류 라벨과 근거 | 2장, 3장 | 근거가 공식 문서인지, 구조인지, 단서뿐인지 |
+| 분류 라벨과 근거 | 2., 3. | 근거가 공식 문서인지, 구조인지, 단서뿐인지 |
 | 활성화된 경위 | extension-analyzer `extensions.csv`의 `selection_status`(`EXPLICIT`/`AUTOLOAD`/`PLATFORM`/`DEPENDENCY`)와 `selected_by` | `localextensions.xml`에 직접 적혀 있는지, 다른 엑스텐션의 의존이나 자동 로딩으로 들어왔는지. 어떤 경위로 들어왔는지 모를 때 출발점이 된다 |
 | 이 엑스텐션을 요구하는 엑스텐션 | `reverse-dependencies.csv`, `extensions.csv`의 `selected_dependent_count` | 빼면 영향을 받는 엑스텐션 |
 | 이 엑스텐션이 요구하는 엑스텐션 | `dependencies.csv` | 같이 따라 들어오는 엑스텐션 |
@@ -196,19 +199,19 @@
 
 ## 7. 판단 순서 (체크리스트)
 
-1. 공식 문서에 OCC용으로 나오는가? (2장) → `OCC_OFFICIAL`
-2. 이름이 `occ`로 끝나고 `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있는가? (3.1) → `OCC_STRUCTURE`
-3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn인가? (3.2) → `OCC_STRUCTURE`
-4. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하는가? (3.3) → `OCC_RELATED`
-5. `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` 등 OCC 전용 요소가 있는가? (3.4, 5장) → `OCC_RELATED`
-6. 어느 것에도 해당하지 않음 → `NOT_OCC`. 단, 엑스텐션의 파일 목록을 확인하지 못했다면 → `UNDETERMINED`
-7. 각 엑스텐션에 6장의 정보를 붙여 필요 여부 검토로 넘긴다.
+- 7-1. 공식 문서에 OCC용으로 나오는가? (2.) → `OCC_OFFICIAL`
+- 7-2. 이름이 `occ`로 끝나고 `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있는가? (3-1.) → `OCC_STRUCTURE`
+- 7-3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn인가? (3-2.) → `OCC_STRUCTURE`
+- 7-4. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하는가? (3-3.) → `OCC_RELATED`
+- 7-5. `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` 등 OCC 전용 요소가 있는가? (3-4., 5.) → `OCC_RELATED`
+- 7-6. 어느 것에도 해당하지 않음 → `NOT_OCC`. 단, 엑스텐션의 파일 목록을 확인하지 못했다면 → `UNDETERMINED`
+- 7-7. 각 엑스텐션에 6.의 정보를 붙여 필요 여부 검토로 넘긴다.
 
 ## 8. 한계
 
 - 정적 판단이다. 실제로 API가 노출되는지는 서버를 띄워 호출하거나 API 문서 화면으로 확인해야 한다.
-- 3.1의 import 패턴은 `commercewebservices`의 기본 Spring 설정 기준이다. 프로젝트에서 웹 컨텍스트 설정을 바꿨다면 그 설정을 따로 확인한다. Controller를 `controllers` 패키지 밖에 둔 경우도 웹 컨텍스트 설정을 바꿨을 가능성이 있다. [O1] [O4 (deprecated)][o4]
-- 5장의 요소가 없는 OCC 클래스도 있을 수 있다. 5장은 "있으면 OCC 관련"이지 "없으면 OCC가 아님"이 아니다. 따라서 `NOT_OCC`는 "이 방법으로는 OCC 관련 근거를 찾지 못했다"는 뜻이다.
+- 3-1.의 import 패턴은 `commercewebservices`의 기본 Spring 설정 기준이다. 프로젝트에서 웹 컨텍스트 설정을 바꿨다면 그 설정을 따로 확인한다. Controller를 `controllers` 패키지 밖에 둔 경우도 웹 컨텍스트 설정을 바꿨을 가능성이 있다. [O1] [O4 (deprecated)][o4]
+- 5.의 요소가 없는 OCC 클래스도 있을 수 있다. 5.는 "있으면 OCC 관련"이지 "없으면 OCC가 아님"이 아니다. 따라서 `NOT_OCC`는 "이 방법으로는 OCC 관련 근거를 찾지 못했다"는 뜻이다.
 - `OCC_RELATED`는 확정이 아니다. 사람이 소스를 보고 확인한다.
 
 ## 출처

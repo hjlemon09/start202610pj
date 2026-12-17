@@ -1,5 +1,7 @@
 # 1-2-1. Composable Storefront 사용을 위한 localextensions.xml 구성 조사
 
+## 문서 정보
+
 - 조사일: 2026-12-01
 - 대응 항목: `migration_content.txt`의 `1-2-1.`
 - 대상: SAP Commerce **2211-jdk21**에서 기존 Accelerator 프로젝트를 유지하며 Composable Storefront용 백엔드 API를 구성하는 로컬 개발 환경
@@ -29,15 +31,15 @@ Composable Storefront 자체는 Angular 기반 프런트엔드이다. `localexte
 
 ## 2. 조사 전제와 현행 자료의 한계
 
-1. `migration_content.txt`의 `1-1-1.`은 설치 버전을 `2211-jdk21`로 지정한다. 따라서 JDK 17 기반 2211 또는 2205의 OAuth 설정을 그대로 적용하지 않는다.
-2. `1-1-2.`에는 Composable Storefront용 표준 엑스텐션이 비활성이라는 전제가 있지만, 별도의 활성 목록에는 `commercewebservices`, `b2bocc`, OAuth 3개가 이미 기재되어 있다. **이 문서는 활성 목록에 기재된 상태를 기준으로 차이를 조사**하며, 실제 환경의 어느 상태가 맞는지는 확인해야 한다.
-3. 활성 목록은 사람이 정리한 텍스트이다. 실제 `localextensions.xml`, 배포본의 각 `extensioninfo.xml`, 빌드의 최종 로딩 목록, 서버의 API 응답은 이번 조사에서 확인하지 않았다.
-4. 따라서 **목록 미기재와 실제 비활성은 동일하지 않다.** 커스텀 엑스텐션의 의존성 또는 경로 자동 로딩으로 이미 포함됐을 가능성이 있다.
-5. Composable Storefront의 구체적인 프런트엔드 버전과 Commerce의 `2211-jdk21.x` 업데이트 번호는 미확정이다. 기능별 API와 인증 호환성은 해당 조합으로 확정한다. SAP도 프런트엔드·백엔드의 호환성과 기능별 API 제공 버전을 구분한다. [S17][s17]
+- 2-1. `migration_content.txt`의 `1-1-1.`은 설치 버전을 `2211-jdk21`로 지정한다. 따라서 JDK 17 기반 2211 또는 2205의 OAuth 설정을 그대로 적용하지 않는다.
+- 2-2. `1-1-2.`에는 Composable Storefront용 표준 엑스텐션이 비활성이라는 전제가 있지만, 별도의 활성 목록에는 `commercewebservices`, `b2bocc`, OAuth 3개가 이미 기재되어 있다. **이 문서는 활성 목록에 기재된 상태를 기준으로 차이를 조사**하며, 실제 환경의 어느 상태가 맞는지는 확인해야 한다.
+- 2-3. 활성 목록은 사람이 정리한 텍스트이다. 실제 `localextensions.xml`, 배포본의 각 `extensioninfo.xml`, 빌드의 최종 로딩 목록, 서버의 API 응답은 이번 조사에서 확인하지 않았다.
+- 2-4. 따라서 **목록 미기재와 실제 비활성은 동일하지 않다.** 커스텀 엑스텐션의 의존성 또는 경로 자동 로딩으로 이미 포함됐을 가능성이 있다.
+- 2-5. Composable Storefront의 구체적인 프런트엔드 버전과 Commerce의 `2211-jdk21.x` 업데이트 번호는 미확정이다. 기능별 API와 인증 호환성은 해당 조합으로 확정한다. SAP도 프런트엔드·백엔드의 호환성과 기능별 API 제공 버전을 구분한다. [S17][s17]
 
 ## 3. 기능상 필수와 XML 명시 등록의 차이
 
-### 3.1 기본 로딩 규칙
+### 3-1. 기본 로딩 규칙
 
 SAP 공식 문서에 따르면, 이름으로 엑스텐션을 등록하려면 해당 엑스텐션을 찾을 수 있는 검색 경로를 먼저 설정한다. 명시된 엑스텐션의 `extensioninfo.xml`에 선언된 의존성은 검색 경로 안에서 자동으로 로드될 수 있다. 특정 경로의 `autoload="true"`는 그 경로의 엑스텐션을 일괄 로드하는 설정이다. [S04][s04]
 
@@ -48,7 +50,7 @@ SAP 공식 문서에 따르면, 이름으로 엑스텐션을 등록하려면 해
 
 본 문서에서는 운영할 API의 구성을 분명히 하기 위해 주요 기능 진입점을 명시하는 방식을 제안한다. **이미 로드되는 모든 하위 의존성까지 하나씩 다시 나열할 필요는 없다.** [S04][s04] [S05][s05]
 
-### 3.2 Platform 기본 엑스텐션과 OAuth
+### 3-2. Platform 기본 엑스텐션과 OAuth
 
 SAP는 Platform 엑스텐션에 대한 기본 로딩·의존성 처리 규칙을 제공한다. 기본 동작을 비활성화한 구성에서는 필요한 엑스텐션을 직접 포함해야 하므로, 실제 `localextensions.xml`의 자동 로딩 설정을 함께 확인한다. **Platform 기본 로딩 설정과 개별 `<path>`의 디렉터리 자동 로딩을 혼동하지 않는다.** [S04][s04] [S05][s05]
 
@@ -56,7 +58,7 @@ JDK 21의 새 OAuth 구현은 `oauth2`를 `authorizationserver`, `resourceserver
 
 ## 4. 엑스텐션별 명시 등록 판단
 
-### 4.1 기본 API·CMS·B2B·인증
+### 4-1. 기본 API·CMS·B2B·인증
 
 아래의 현행 위치 번호는 제공된 `accelerator_extension_activated_list.txt`의 항목 번호이다.
 
@@ -72,13 +74,13 @@ JDK 21의 새 OAuth 구현은 `oauth2`를 `authorizationserver`, `resourceserver
 | `resourceserver` | 보호 API의 리소스 서버 인증 구성 | Platform 목록에 기재 | 위와 같음. | [S06][s06] |
 | `oauth2commons` | 새 OAuth 구현의 공통 구성 | Platform 목록에 기재 | 위와 같음. JDK 21 환경에 구형 `oauth2`를 대신 추가하지 않는다. | [S06][s06] [S07][s07] |
 
-### 4.2 cmswebservices가 이미 있어도 cmsocc를 조사해야 하는 이유
+### 4-2. cmswebservices가 이미 있어도 cmsocc를 조사해야 하는 이유
 
 `cmsfacades`, `cmswebservices`, `cmsocc`는 별개의 엑스텐션이다. SAP WCMS 아키텍처는 `cmsocc`를 CMS 페이지·컴포넌트 조회용 OCC로, `cmsfacades`를 CMS 관련 로직으로, `cmswebservices`를 CMS 관련 REST 계층으로 설명한다. Composable Storefront는 CMS 콘텐츠를 백엔드에서 조회한다. [S01][s01] [S09][s09]
 
 따라서 `2-36-4.cmsfacades`와 `2-36-5.cmswebservices`가 활성 목록에 있다는 사실만으로 **표준 Storefront용 CMS OCC API가 이미 활성화됐다고 판정할 수 없다.** `cmsocc`의 최종 로딩과 실제 `/cms/pages`, `/cms/components` 계열 API를 확인한다. 위 경로는 기본 OCC 경로와 사이트 식별자 뒤에 붙는 API 경로를 뜻한다. [S03][s03] [S10][s10]
 
-### 4.3 기능을 사용하는 경우 추가할 API
+### 4-3. 기능을 사용하는 경우 추가할 API
 
 아래 항목은 모든 Composable Storefront의 공통 필수 목록이 아니다. 현행 업무 기능과 새 프런트엔드가 호출할 API를 대조해 선택한다.
 
@@ -94,7 +96,7 @@ JDK 21의 새 OAuth 구현은 `oauth2`를 `authorizationserver`, `resourceserver
 
 ## 5. localextensions.xml에 반영할 예시
 
-### 5.1 제공된 활성 목록을 전제로 한 우선 검토 차이
+### 5-1. 제공된 활성 목록을 전제로 한 우선 검토 차이
 
 실제 설정과 최종 로딩 목록에서 `cmsocc`가 빠져 있다면, 기존 `<extensions>` 안에 다음 항목을 추가한다.
 
@@ -104,7 +106,7 @@ JDK 21의 새 OAuth 구현은 `oauth2`를 `authorizationserver`, `resourceserver
 
 이는 **현재 목록에서 확인된 기본 CMS API 구성의 추가 후보**이며, 모든 기능의 이행 차이를 이 한 줄로 확정하는 것은 아니다. 수동 등록 방법은 [S03][s03], 2211의 역할·API 존재는 [S09][s09] [S15][s15]로 확인했다. 수동 설치 문구를 직접 확인한 개별 문서는 2205이므로, 최종 하위 의존성은 사용 중인 `2211-jdk21.x` 배포본에서 검증한다.
 
-### 5.2 기본 API 진입점을 명시 관리하는 병합 예시
+### 5-2. 기본 API 진입점을 명시 관리하는 병합 예시
 
 아래는 **기존 localextensions.xml 전체를 대체하는 파일이 아니라 병합할 구성 예시**이다. 검색 경로는 먼저 두고, 기존 선언과 중복하지 않는다. 현재의 커스텀·업무·관리 엑스텐션은 별도로 유지·검토한다. [S04][s04]
 
@@ -138,7 +140,7 @@ OAuth 3개는 이 예시에 신규 추가 대상으로 넣지 않았다. **기�
 <extension name="oauth2commons"/>
 ```
 
-### 5.3 기능별 선택 선언
+### 5-3. 기능별 선택 선언
 
 다음 예시는 해당 기능을 쓰기로 결정한 항목만 기존 `<extensions>` 안에 반영한다.
 
@@ -157,7 +159,7 @@ OAuth 3개는 이 예시에 신규 추가 대상으로 넣지 않았다. **기�
 
 ## 6. 일률적인 추가 대상으로 삼지 않는 항목
 
-### 6.1 spartacussampledata
+### 6-1. spartacussampledata
 
 `spartacussampledata`는 Composable Storefront 참조 사이트용 샘플 데이터 변경·복제를 위한 엑스텐션이다. 기존 운영 사이트의 커머스 API와 CMS 데이터를 준비하는 방법을 이 샘플 엑스텐션 설치와 동일시하지 않는다.
 
@@ -169,7 +171,7 @@ SAP의 2205 Composable Storefront 설치 문서는 자체 데이터도 사용할
 
 2205 설치 문서는 샘플 데이터의 성격을 확인하는 보조 근거로 사용했다. 그 문서의 시스템 초기화 명령과 구형 OAuth ImpEx를 기존 DB 및 JDK 21 환경에 그대로 적용하는 절차를 제안하는 것은 아니다.
 
-### 6.2 구형 OCC·JSP UI·테스트용 엑스텐션
+### 6-2. 구형 OCC·JSP UI·테스트용 엑스텐션
 
 - `oauth2`: 대상 JDK 21 트랙에서는 새 OAuth 3개 엑스텐션으로 대체되었다. 구형 설치 예제를 따라 다시 추가하지 않는다. [S06][s06] [S07][s07]
 - `ycommercewebservices`, `cmsoccaddon`, `acceleratorwebservicesaddon`, `b2boccaddon`: 새 구성은 `commercewebservices`와 extension 기반 OCC를 기준으로 조사한다. 구형 OCC AddOn을 신규 구성의 기본 선택으로 삼지 않는다. [S02][s02] [S18 (deprecated)][s18]
@@ -181,13 +183,13 @@ SAP의 2205 Composable Storefront 설치 문서는 자체 데이터도 사용할
 
 이 절은 `1-2-1.`의 완료 조건과 후속 조사 항목을 구분하기 위한 것이다. 실제 적용·실행 결과는 아니다.
 
-1. **최종 로딩 확인:** 실제 `localextensions.xml`의 검색 경로·자동 로딩 설정과 커스텀 `extensioninfo.xml`을 확인한다. `cmsocc` 미기재가 실제 미로딩인지 확정한다. 이번에는 SAP 설치본에 접근해 이 검증을 수행하지 않았다. [S04][s04] [S05][s05]
-2. **API별 확인:** 기본 OCC의 상품·카트 API와 CMS 페이지·컴포넌트 API를 각각 확인한다. Swagger가 열리는 것만으로 모든 CMS·B2B·선택 기능 API의 준비를 입증하지 않는다. [S02][s02] [S09][s09]
-3. **B2B 경로 설정:** `occ.rewrite.overlapping.paths.enabled`와 새 프런트엔드의 endpoint 설정을 맞춘다. 경로 충돌을 피하기 위한 설정이며 무조건 특정 값으로 변경하는 처방은 아니다. [S19][s19]
-4. **JDK 21 OAuth 호환:** 새 구현의 JWT 및 지원 flow에 맞춰 클라이언트를 구성한다. 구형 password·implicit flow 예제를 그대로 사용하지 않는다. 엑스텐션 존재와 OAuth 클라이언트·프런트엔드 로그인 동작은 별도 확인 사항이다. [S06][s06] [S07][s07]
-5. **CORS:** 브라우저가 호출하는 OCC·ASM 등 각 API의 허용 origin·method·header 구성을 확인한다. ASM 문서는 `assistedservicewebservices`의 별도 CORS 설정도 안내한다. [S10][s10]
-6. **데이터와 업무 로직:** 기존 CMS 콘텐츠가 새 프런트엔드의 컴포넌트와 맞는지, 기존 서비스·파사드의 커스텀 로직이 OCC 호출에서도 실행되는지 조사한다. 엑스텐션 활성만으로 확인되는 사항이 아니다.
-7. **빌드·DB·CCv2:** 빌드는 `1-2-2.`, 데이터 변경은 `1-2-3.`, CCv2의 manifest 및 webapp 노출은 후속 항목에서 다룬다. 이 문서는 실제 빌드·DB 업데이트·배포 명령을 실행하지 않았다.
+- 7-1. **최종 로딩 확인:** 실제 `localextensions.xml`의 검색 경로·자동 로딩 설정과 커스텀 `extensioninfo.xml`을 확인한다. `cmsocc` 미기재가 실제 미로딩인지 확정한다. 이번에는 SAP 설치본에 접근해 이 검증을 수행하지 않았다. [S04][s04] [S05][s05]
+- 7-2. **API별 확인:** 기본 OCC의 상품·카트 API와 CMS 페이지·컴포넌트 API를 각각 확인한다. Swagger가 열리는 것만으로 모든 CMS·B2B·선택 기능 API의 준비를 입증하지 않는다. [S02][s02] [S09][s09]
+- 7-3. **B2B 경로 설정:** `occ.rewrite.overlapping.paths.enabled`와 새 프런트엔드의 endpoint 설정을 맞춘다. 경로 충돌을 피하기 위한 설정이며 무조건 특정 값으로 변경하는 처방은 아니다. [S19][s19]
+- 7-4. **JDK 21 OAuth 호환:** 새 구현의 JWT 및 지원 flow에 맞춰 클라이언트를 구성한다. 구형 password·implicit flow 예제를 그대로 사용하지 않는다. 엑스텐션 존재와 OAuth 클라이언트·프런트엔드 로그인 동작은 별도 확인 사항이다. [S06][s06] [S07][s07]
+- 7-5. **CORS:** 브라우저가 호출하는 OCC·ASM 등 각 API의 허용 origin·method·header 구성을 확인한다. ASM 문서는 `assistedservicewebservices`의 별도 CORS 설정도 안내한다. [S10][s10]
+- 7-6. **데이터와 업무 로직:** 기존 CMS 콘텐츠가 새 프런트엔드의 컴포넌트와 맞는지, 기존 서비스·파사드의 커스텀 로직이 OCC 호출에서도 실행되는지 조사한다. 엑스텐션 활성만으로 확인되는 사항이 아니다.
+- 7-7. **빌드·DB·CCv2:** 빌드는 `1-2-2.`, 데이터 변경은 `1-2-3.`, CCv2의 manifest 및 webapp 노출은 후속 항목에서 다룬다. 이 문서는 실제 빌드·DB 업데이트·배포 명령을 실행하지 않았다.
 
 ## 8. 1-2-1.에 적용할 정리 문안
 
@@ -201,12 +203,12 @@ SAP의 2205 Composable Storefront 설치 문서는 자체 데이터도 사용할
 - 출처: SAP Learning의 영상 **「カスタムOCC Webサービスの開発」**(커스텀 OCC Web 서비스 개발)에서 배운 내용
 - 관련: [SAP Learning 코스 링크 정리](../sap_learning/mastering-technical-essentials-commerce-cloud.md)
 
-### 9.1 배운 내용
+### 9-1. 배운 내용
 
-표준 OCC가 제공하지 않는 API(4.3의 `mocc` 같은 프로젝트 고유 API)는 **커스텀 OCC 엑스텐션**으로 만든다.
+표준 OCC가 제공하지 않는 API(4-3.의 `mocc` 같은 프로젝트 고유 API)는 **커스텀 OCC 엑스텐션**으로 만든다.
 
 - **`extgen` 명령어를 실행하고 템플릿으로 `yocc` 엑스텐션을 지정하면 커스텀 OCC 엑스텐션의 기본 틀이 만들어진다.**
-- `yocc`는 프로젝트 OCC를 만들기 위한 **템플릿**이다. 템플릿 자체를 등록하는 것이 아니라, 생성된 `*occ` 엑스텐션을 `localextensions.xml`에 등록한다(6.2 참조). [S14][s14]
+- `yocc`는 프로젝트 OCC를 만들기 위한 **템플릿**이다. 템플릿 자체를 등록하는 것이 아니라, 생성된 `*occ` 엑스텐션을 `localextensions.xml`에 등록한다(6-2. 참조). [S14][s14]
 
 명령 예시는 다음과 같다. 영상 내용과 일반적인 `extgen` 사용법을 바탕으로 정리한 것으로, **실제 환경에서는 아직 실행해 보지 않았다.**
 
@@ -219,18 +221,18 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 - `-D…` 인자를 생략하면 템플릿, 엑스텐션 이름, 패키지를 대화식으로 묻는다.
 - SAP 문서는 `yocc`로 만든 엑스텐션의 이름이 `occ`로 끝나야 하고 `commercewebservices`에 의존한다고 설명한다(위 예의 `mocc`). [S14][s14]
 
-### 9.2 앞으로 더 알아봐야 할 것
+### 9-2. 앞으로 더 알아봐야 할 것
 
 아직 기본 틀을 만드는 방법까지만 확인했다. 아래 항목은 **추가 조사가 필요하다.**
 
-1. `yocc`로 생성된 엑스텐션의 폴더·파일 구성과 각 파일의 역할
-2. 생성한 엑스텐션의 `localextensions.xml` 등록과 빌드·기동 확인 방법
-3. 새 API(엔드포인트) 추가 방법: Controller, WsDTO, DTO 매핑, Facade 호출
-4. 생성된 API의 URL 경로와 기존 OCC(`commercewebservices`) Web 컨텍스트와의 통합 방식 [S08][s08]
-5. 인증·권한(JDK 21의 새 OAuth 구현)과 CORS 설정 [S06][s06]
-6. Swagger 등 API 문서 노출과 테스트 방법
-7. Composable Storefront(Angular)에서 커스텀 API를 호출하는 방법
-8. 현행 Accelerator 기능 중 커스텀 OCC로 만들어야 할 기능의 선별
+- 9-2-1. `yocc`로 생성된 엑스텐션의 폴더·파일 구성과 각 파일의 역할
+- 9-2-2. 생성한 엑스텐션의 `localextensions.xml` 등록과 빌드·기동 확인 방법
+- 9-2-3. 새 API(엔드포인트) 추가 방법: Controller, WsDTO, DTO 매핑, Facade 호출
+- 9-2-4. 생성된 API의 URL 경로와 기존 OCC(`commercewebservices`) Web 컨텍스트와의 통합 방식 [S08][s08]
+- 9-2-5. 인증·권한(JDK 21의 새 OAuth 구현)과 CORS 설정 [S06][s06]
+- 9-2-6. Swagger 등 API 문서 노출과 테스트 방법
+- 9-2-7. Composable Storefront(Angular)에서 커스텀 API를 호출하는 방법
+- 9-2-8. 현행 Accelerator 기능 중 커스텀 OCC로 만들어야 할 기능의 선별
 
 ## 10. SAP 공식 근거 URL과 적용 범위
 
