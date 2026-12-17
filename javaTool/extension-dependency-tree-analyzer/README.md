@@ -1,0 +1,157 @@
+# extension-dependency-tree-analyzer
+
+extension마다 `requires-extension` 의존관계를 **끝까지(최대 30계층) 따라가서**, 트리(TXT)와 경로 일람(CSV)으로 출력합니다.
+
+```text
+extension-analyzer ──(extension-activation.csv, dependencies.csv)──▶ extension-dependency-tree-analyzer
+```
+
+- extension-analyzer의 결과 CSV만 읽습니다. SAP 폴더를 새로 분석하지 않습니다.
+- Java 21 표준 라이브러리만 씁니다. 실행 클래스는 이 저장소의 규칙대로 `execute.Execute`입니다.
+
+| 입력 | 쓰는 것 |
+|---|---|
+| `extension-activation.csv` | 대상 extension 전체(활성이 아닌 것 포함), `selection_status`, `relative_dir`, `xml_path`(절대 경로 폴더는 그 부모 폴더) |
+| `dependencies.csv` | 같은 폴더에서 읽음. 직접 의존(`source_extension` → `dependency_extension`)과 대상을 찾았는지(`status`) |
+| `summary.csv` | 있으면 `scan_complete=false`일 때 경고 |
+
+## 따라가는 방법
+
+시작 extension의 직접 의존이 `level1`, 그 의존이 `level2`, … 입니다. 갈래마다 끝까지 따라가고, **경로 수에 상한은 없습니다**(마름모 모양 의존이 많으면 수십만 행이 될 수 있음).
+
+경로는 다음에서 끝나고, 그 이유를 `end_reason`에 적습니다.
+
+| `end_reason` | 끝난 이유 | 마지막 `level` |
+|---|---|---|
+| `LEAF` | 마지막 extension에 의존이 더 없음 | 그 extension |
+| `NOT_FOUND` | 의존 대상을 extension-analyzer가 찾지 못함 | 찾지 못한 이름 |
+| `CYCLE` | 의존 대상이 이미 같은 경로에 있음(순환) | 다시 나온 이름 |
+| `DEPTH_LIMIT` | `level30`의 extension에 의존이 더 있음. 그 아래는 따라가지 않음 | `level30` |
+
+- 같은 의존이 `dependencies.csv`에 두 번 있으면 한 번만 씁니다. 의존 순서는 `dependencies.csv`의 순서(선언 순서)입니다.
+- 대상 조건은 **시작 extension**에만 적용합니다. 의존을 따라갈 때는 폴더나 활성 여부와 관계없이 모든 extension을 따라갑니다.
+
+## 실행
+
+### 1. 소스 안의 설정값으로 실행 (인자 없음, 이클립스 기본)
+
+`src/execute/Execute.java` 앞부분의 `EDIT HERE` 블록을 고친 다음 인자 없이 실행합니다.
+
+```java
+static final String EXTENSION_REPORT = "../extension-analyzer/reports";
+// 대상(시작) extension의 조건. 1과 2를 둘 다 쓰면 두 조건을 모두 만족하는 extension만 대상
+static final String[] TARGET_EXTENSIONS = {      // 1. extension 이름을 직접 지정. 비워 두면 이름 조건 없음
+        "mmmcore", "mmmocc",
+};
+static final String[] TARGET_SCOPES = {          // 2. 이 폴더 아래의 extension만 대상. 비워 두면 폴더 조건 없음
+        "bin/custom",                            //    "bin/custom", "bin/modules", "bin/platform" 중에서 선택
+};
+static final boolean ONLY_ACTIVE_EXTENSIONS = false; // true: 활성 extension만 대상
+static final String OUT_DIR = "reports";
+```
+
+- 두 조건을 모두 비워 두면 `extension-activation.csv`의 extension 전체가 대상입니다.
+- 폴더 조건은 extension의 `relative_dir`이 그 폴더 아래인지로 봅니다(예: `bin/custom`이면 `bin/custom/shop`, `bin/custom/a/b/shopcore`).
+- `TARGET_EXTENSIONS`에 적은 이름이 `extension-activation.csv`에 없으면 `targets.csv`에 `NOT_IN_REPORT`로 나오고 종료 코드 1을 돌려줍니다.
+
+```powershell
+.\run.cmd
+```
+
+### 2. 명령행 인자로 실행
+
+인자를 하나라도 주면 `EDIT HERE` 설정은 **모두 무시**됩니다.
+
+```powershell
+.\run.cmd --scope bin/custom --scope bin/modules
+```
+
+```powershell
+.\run.cmd mmmcore mmmocc
+```
+
+| 인자 | 설명 |
+|---|---|
+| `--extension-report <csv\|폴더>` | 생략하면 `../extension-analyzer/reports` |
+| `--scope <폴더>` | `bin/custom`, `bin/modules`, `bin/platform`(앞의 `bin/`은 생략 가능). 여러 번 줄 수 있음 |
+| `--only-active` | 활성 extension만 대상 |
+| `--out <폴더>` | 생략하면 `reports` |
+| `extension-name ...` | 대상 extension 이름 |
+
+메모리 등 JVM 옵션은 `EXTENSION_DEPENDENCY_TREE_ANALYZER_OPTS`로 넘깁니다.
+
+### 종료 코드
+
+| 코드 | 의미 |
+|---|---|
+| `0` | 정상 |
+| `1` | extension-analyzer 결과가 `scan_complete=false`, 지정한 이름이 결과에 없음, 또는 실행 오류 |
+| `2` | 인자 오류(알 수 없는 폴더 조건 등) |
+
+## 결과 파일
+
+실행마다 `reports/yyyyMMdd_HHmmss_고유값/` 폴더에 만듭니다.
+
+### `dependency-tree.txt`
+
+대상 extension마다 트리를 그립니다(UTF-8, CRLF). 같은 extension이 여러 갈래에 나오면 나올 때마다 그 아래를 모두 펼칩니다.
+
+```text
+shop  (bin/custom/shop) [EXPLICIT]
+├── shopfacades
+│   └── commerceservices
+│       └── core
+├── commerceservices
+│   └── core
+└── ghost  [NOT_FOUND]
+```
+
+첫 줄은 `이름  (relative_dir) [selection_status]`입니다. 경로가 `LEAF` 외의 이유로 끝난 곳에는 `[NOT_FOUND]`, `[CYCLE]`, `[DEPTH_LIMIT]`을 붙입니다.
+
+### `dependency-routes.csv`
+
+경로(시작에서 끝까지) 하나당 한 행. CSV는 UTF-8(BOM), CRLF, 모든 값에 따옴표를 붙입니다.
+
+| 열 | 내용 |
+|---|---|
+| `extension` | 시작 extension |
+| `relative_path` | 시작 extension의 폴더(`HYBRIS_HOME` 기준, `extension-activation.csv`의 `relative_dir`) |
+| `absolute_path` | 시작 extension의 절대 경로 폴더(`xml_path`의 부모 폴더) |
+| `level1` … `level30` | 경로의 extension. 경로가 짧으면 나머지는 빈 값 |
+| `depth` | 채운 `level` 수. 의존이 없는 extension은 `0`(행 하나, `level`은 모두 빈 값) |
+| `end_reason` | 위 「따라가는 방법」 |
+
+### `targets.csv`, `summary.csv`
+
+| 파일 | 내용 |
+|---|---|
+| `targets.csv` | 대상 extension마다 `status`(`FOUND`/`NOT_IN_REPORT`), 선택 상태, 경로, 경로 수, 최대 깊이, `end_reason`별 경로 수, 따라가서 나온 extension 종류 수 |
+| `summary.csv` | 사용한 입력, 대상 조건, 대상 수, 전체 경로 수, `end_reason`별 경로 수, 최대 깊이, `complete`, 경고 |
+
+## 한계
+
+- 경로 수에 상한이 없으므로 대상이 많고 의존이 깊으면 실행 시간이 길고 결과 파일이 커집니다. 처음에는 `TARGET_EXTENSIONS`나 `TARGET_SCOPES`로 대상을 좁혀서 크기를 확인하세요.
+- `requires-extension`만 따라갑니다. `load-prior-to`나 AddOn 설치 관계는 보지 않습니다.
+- extension-analyzer가 파싱하지 못한 `extensioninfo.xml`의 의존은 없습니다(`scan_complete=false`로 경고).
+
+## 테스트
+
+```powershell
+.\test.cmd
+```
+
+임시 폴더에 가짜 extension-analyzer 결과를 만들어 확인합니다: 최신 결과 폴더 선택, 이름 조건, 폴더 조건(`bin/` 생략 포함), 두 조건을 함께 쓸 때, 활성 extension만, 트리 텍스트, 경로별 행(`LEAF`, `NOT_FOUND`, `CYCLE`, 30계층의 `DEPTH_LIMIT`), 중복 의존, 의존이 없는 extension, 경로 열, 헤더, summary, 알 수 없는 폴더 조건.
+
+## 소스 구조
+
+```text
+src/execute/
+└── Execute.java                        실행 클래스: EDIT HERE 설정, 인자 처리, 콘솔 요약
+src/com/sapcommerce/deptree/
+├── ExtensionDependencyTree.java        입력 읽기, 대상 고르기, 의존 따라가기, 트리와 경로 출력
+├── ReportWriter.java                   targets.csv, summary.csv 출력
+├── ReportLocator.java                  입력 CSV 찾기(최신 결과 폴더 선택), summary.csv 읽기
+└── Csv.java                            CSV 읽기(스트리밍)/쓰기
+test/com/sapcommerce/deptree/
+└── ExtensionDependencyTreeTest.java    JUnit 없이 실행하는 테스트
+```

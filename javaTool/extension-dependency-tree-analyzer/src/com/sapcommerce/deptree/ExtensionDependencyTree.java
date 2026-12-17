@@ -1,0 +1,263 @@
+package com.sapcommerce.deptree;
+
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Follows the requires-extension dependencies of extensions to the end (at most {@link #MAX_LEVELS} levels) and
+ * writes every route as a tree (TXT) and as one CSV row per route. Only the reports of extension-analyzer are read
+ * (extension-activation.csv, dependencies.csv); no SAP folder is read.
+ */
+public final class ExtensionDependencyTree {
+    /** Deepest level followed: level1 = direct dependency of the start extension. */
+    public static final int MAX_LEVELS = 30;
+    /** Folders that a target scope may name (relative_dir prefixes). */
+    public static final List<String> SCOPES = List.of("bin/custom", "bin/modules", "bin/platform");
+    private static final Set<String> SELECTED = Set.of("EXPLICIT", "AUTOLOAD", "PLATFORM", "DEPENDENCY");
+
+    /** Why a route ends. */
+    public static final String LEAF = "LEAF", NOT_FOUND = "NOT_FOUND", CYCLE = "CYCLE", DEPTH_LIMIT = "DEPTH_LIMIT";
+
+    public static final List<String> FILES = List.of("dependency-tree.txt", "dependency-routes.csv", "targets.csv",
+            "summary.csv");
+
+    /**
+     * @param extensionReport extension-analyzer extension-activation.csv, a result folder, or its reports folder
+     * @param names           start extensions by name; empty = no name condition
+     * @param scopes          start extensions whose relative_dir is under one of these folders ({@link #SCOPES});
+     *                        empty = no folder condition
+     * @param activeOnly      true: only activated start extensions (selection_status EXPLICIT/AUTOLOAD/PLATFORM/DEPENDENCY)
+     */
+    public record Options(Path extensionReport, List<String> names, Set<String> scopes, boolean activeOnly, Path outRoot) {
+        public Options {
+            names = List.copyOf(new LinkedHashSet<>(names.stream().map(String::trim).filter(s -> !s.isEmpty()).toList()));
+            Set<String> normalized = new LinkedHashSet<>();
+            for (String s : scopes) {
+                if (s == null || s.isBlank()) continue;
+                String n = s.trim().replace('\\', '/').toLowerCase(Locale.ROOT);
+                while (n.endsWith("/")) n = n.substring(0, n.length() - 1);
+                if (!n.startsWith("bin/")) n = "bin/" + n;
+                if (!SCOPES.contains(n))
+                    throw new IllegalArgumentException("Unknown scope '" + s + "': use one of " + SCOPES);
+                normalized.add(n);
+            }
+            scopes = Collections.unmodifiableSet(normalized);
+        }
+    }
+
+    /** One extension of extension-activation.csv. {@code absolutePath}: the folder of its extensioninfo.xml. */
+    public record Extension(String name, String selectionStatus, String relativeDir, String absolutePath) {
+    }
+
+    /** One requires-extension edge target. */
+    record Dependency(String name, boolean found) {
+    }
+
+    /**
+     * One start extension. {@code status}: FOUND, or NOT_IN_REPORT for a name that is not in extension-activation.csv.
+     * Counts are filled while the routes are written.
+     */
+    public static final class Target {
+        final String name;
+        final String status;
+        final Extension extension;
+        long routes, leaf, notFound, cycle, depthLimit;
+        int maxDepth;
+        final Set<String> reachable = new HashSet<>();
+
+        Target(String name, String status, Extension extension) {
+            this.name = name;
+            this.status = status;
+            this.extension = extension;
+        }
+
+        public String name() { return name; }
+        public String status() { return status; }
+        public long routes() { return routes; }
+        public int maxDepth() { return maxDepth; }
+        public long cycleRoutes() { return cycle; }
+        public long depthLimitRoutes() { return depthLimit; }
+        public long notFoundRoutes() { return notFound; }
+        public int reachableCount() { return reachable.size(); }
+    }
+
+    public record Result(Path reportDir, Path activationCsv, Path dependenciesCsv, Options options, List<Target> targets,
+            List<String> warnings, boolean inputsComplete) {
+        public long routes() {
+            return targets.stream().mapToLong(Target::routes).sum();
+        }
+
+        public boolean complete() {
+            return inputsComplete && targets.stream().noneMatch(t -> t.status().equals("NOT_IN_REPORT"));
+        }
+    }
+
+    private final Map<String, List<Dependency>> graph;
+    private final Map<String, Extension> extensions;
+    private final BufferedWriter tree;
+    private final BufferedWriter routes;
+    private final String[] levels = new String[MAX_LEVELS];
+    private final Set<String> onPath = new HashSet<>();
+    private Target current;
+
+    private ExtensionDependencyTree(Map<String, List<Dependency>> graph, Map<String, Extension> extensions,
+            BufferedWriter tree, BufferedWriter routes) {
+        this.graph = graph;
+        this.extensions = extensions;
+        this.tree = tree;
+        this.routes = routes;
+    }
+
+    public static Result run(Options options) throws IOException {
+        List<String> warnings = new ArrayList<>();
+        boolean inputsComplete = true;
+        Path activationCsv = ReportLocator.locate(options.extensionReport(), "extension-activation.csv", "extension-analyzer");
+        Path dir = activationCsv.getParent();
+        Map<String, String> summary = ReportLocator.summary(dir);
+        if ("false".equalsIgnoreCase(summary.get("scan_complete"))) {
+            warnings.add("extension-analyzer summary.csv: scan_complete=false (some extensioninfo.xml could not be read;"
+                    + " their dependencies are missing)");
+            inputsComplete = false;
+        }
+        Map<String, Extension> extensions = new LinkedHashMap<>();
+        for (Map<String, String> row : Csv.read(activationCsv, "extension", "selection_status", "relative_dir", "xml_path")) {
+            String xml = row.get("xml_path");
+            Path parent = xml.isEmpty() ? null : Path.of(xml).getParent();
+            extensions.putIfAbsent(row.get("extension"), new Extension(row.get("extension"), row.get("selection_status"),
+                    row.get("relative_dir").replace('\\', '/'), parent == null ? "" : parent.toString()));
+        }
+        Path dependenciesCsv = dir.resolve("dependencies.csv");
+        Map<String, List<Dependency>> graph = new LinkedHashMap<>();
+        Map<String, Set<String>> seen = new LinkedHashMap<>();
+        for (Map<String, String> row : Csv.read(dependenciesCsv, "source_extension", "dependency_extension", "status")) {
+            String source = row.get("source_extension"), target = row.get("dependency_extension");
+            if (seen.computeIfAbsent(source, k -> new HashSet<>()).add(target))
+                graph.computeIfAbsent(source, k -> new ArrayList<>())
+                        .add(new Dependency(target, !"NOT_FOUND".equals(row.get("status")) && extensions.containsKey(target)));
+        }
+
+        List<Target> targets = new ArrayList<>();
+        Set<String> wanted = new LinkedHashSet<>(options.names());
+        for (Extension e : extensions.values()) {
+            if (!wanted.isEmpty() && !wanted.contains(e.name())) continue;
+            if (!options.scopes().isEmpty() && options.scopes().stream().noneMatch(s -> under(e.relativeDir(), s))) continue;
+            if (options.activeOnly() && !SELECTED.contains(e.selectionStatus())) continue;
+            targets.add(new Target(e.name(), "FOUND", e));
+        }
+        for (String name : wanted)
+            if (!extensions.containsKey(name)) {
+                targets.add(new Target(name, "NOT_IN_REPORT", null));
+                warnings.add("extension '" + name + "' is not in " + activationCsv + " (misspelled, or not found by"
+                        + " extension-analyzer)");
+            }
+        if (targets.stream().noneMatch(t -> t.status().equals("FOUND")))
+            warnings.add("no start extension matches the conditions (names, scopes, active only)");
+
+        Files.createDirectories(options.outRoot());
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+        Path reportDir = Files.createTempDirectory(options.outRoot(), timestamp + "_").toAbsolutePath().normalize();
+        try (BufferedWriter tree = Files.newBufferedWriter(reportDir.resolve(FILES.get(0)), StandardCharsets.UTF_8);
+             BufferedWriter routes = Csv.writer(reportDir.resolve(FILES.get(1)))) {
+            List<Object> header = new ArrayList<>(List.of("extension", "relative_path", "absolute_path"));
+            for (int i = 1; i <= MAX_LEVELS; i++) header.add("level" + i);
+            header.add("depth");
+            header.add("end_reason");
+            Csv.row(routes, header.toArray());
+            ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes);
+            int done = 0;
+            for (Target t : targets) {
+                if (!t.status().equals("FOUND")) continue;
+                walker.start(t);
+                if (++done % 100 == 0) System.err.println("[info] " + done + " / " + targets.size() + " extensions");
+            }
+        }
+        Result result = new Result(reportDir, activationCsv, dependenciesCsv, options, List.copyOf(targets),
+                List.copyOf(warnings), inputsComplete);
+        ReportWriter.write(result);
+        return result;
+    }
+
+    static boolean under(String relativeDir, String scope) {
+        String r = relativeDir.toLowerCase(Locale.ROOT);
+        return r.equals(scope) || r.startsWith(scope + "/");
+    }
+
+    private void start(Target t) throws IOException {
+        current = t;
+        Extension e = t.extension;
+        tree.write(e.name() + "  (" + e.relativeDir() + ") [" + e.selectionStatus() + "]\r\n");
+        onPath.clear();
+        onPath.add(e.name());
+        walk(e.name(), 0, "");
+        tree.write("\r\n");
+    }
+
+    /** {@code depth}: levels filled so far (the node is levels[depth-1], or the start extension at 0). */
+    private void walk(String node, int depth, String indent) throws IOException {
+        List<Dependency> deps = graph.getOrDefault(node, List.of());
+        if (deps.isEmpty()) {
+            route(depth, LEAF);
+            return;
+        }
+        if (depth == MAX_LEVELS) {
+            route(depth, DEPTH_LIMIT);
+            return;
+        }
+        for (int i = 0; i < deps.size(); i++) {
+            Dependency d = deps.get(i);
+            boolean last = i == deps.size() - 1;
+            String branch = indent + (last ? "└── " : "├── ");
+            String childIndent = indent + (last ? "    " : "│   ");
+            levels[depth] = d.name();
+            current.reachable.add(d.name());
+            if (!d.found()) {
+                tree.write(branch + d.name() + "  [NOT_FOUND]\r\n");
+                route(depth + 1, NOT_FOUND);
+            } else if (onPath.contains(d.name())) {
+                tree.write(branch + d.name() + "  [CYCLE]\r\n");
+                route(depth + 1, CYCLE);
+            } else {
+                boolean more = !graph.getOrDefault(d.name(), List.of()).isEmpty();
+                tree.write(branch + d.name() + (more && depth + 1 == MAX_LEVELS ? "  [DEPTH_LIMIT]" : "") + "\r\n");
+                onPath.add(d.name());
+                walk(d.name(), depth + 1, childIndent);
+                onPath.remove(d.name());
+            }
+            levels[depth] = null;
+        }
+    }
+
+    private void route(int depth, String reason) throws IOException {
+        Extension e = current.extension;
+        Object[] row = new Object[3 + MAX_LEVELS + 2];
+        row[0] = e.name();
+        row[1] = e.relativeDir();
+        row[2] = e.absolutePath();
+        for (int i = 0; i < MAX_LEVELS; i++) row[3 + i] = i < depth ? levels[i] : "";
+        row[3 + MAX_LEVELS] = depth;
+        row[4 + MAX_LEVELS] = reason;
+        Csv.row(routes, row);
+        current.routes++;
+        current.maxDepth = Math.max(current.maxDepth, depth);
+        switch (reason) {
+            case LEAF -> current.leaf++;
+            case NOT_FOUND -> current.notFound++;
+            case CYCLE -> current.cycle++;
+            default -> current.depthLimit++;
+        }
+    }
+}

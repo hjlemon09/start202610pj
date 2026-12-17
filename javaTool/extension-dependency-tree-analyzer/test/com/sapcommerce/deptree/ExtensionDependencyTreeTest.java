@@ -1,0 +1,153 @@
+package com.sapcommerce.deptree;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** Plain-Java test (no JUnit): writes a fake extension-analyzer result, then checks the tree and the routes. */
+public final class ExtensionDependencyTreeTest {
+    private ExtensionDependencyTreeTest() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root = Files.createTempDirectory("extension-dependency-tree-test-");
+        Path reports = root.resolve("extension-analyzer/reports");
+        write(reports.resolve("20250101_000000_1/extension-activation.csv"), List.of(header(), ext("old", "EXPLICIT", "bin/custom/old")));
+        write(reports.resolve("20250101_000000_1/dependencies.csv"), List.of(depHeader()));
+        Path ext = reports.resolve("20261217_100000_2");
+        List<List<String>> act = new ArrayList<>(List.of(header(),
+                ext("shop", "EXPLICIT", "bin/custom/shop"),
+                ext("shopfacades", "EXPLICIT", "bin/custom/shop/shopfacades"),
+                ext("commerceservices", "DEPENDENCY", "bin/modules/commerce/commerceservices"),
+                ext("core", "PLATFORM", "bin/platform/ext/core"),
+                ext("cyc1", "EXPLICIT", "bin/custom/cyc1"),
+                ext("cyc2", "EXPLICIT", "bin/custom/cyc2"),
+                ext("unsel", "NOT_SELECTED", "bin/custom/unsel")));
+        for (int i = 0; i <= 31; i++) act.add(ext("deep" + i, "EXPLICIT", "bin/custom/deep/deep" + i));
+        write(ext.resolve("extension-activation.csv"), act);
+        List<List<String>> deps = new ArrayList<>(List.of(depHeader(),
+                dep("shop", "shopfacades", "FOUND"), dep("shop", "commerceservices", "FOUND"),
+                dep("shop", "commerceservices", "FOUND"), dep("shop", "ghost", "NOT_FOUND"),
+                dep("shopfacades", "commerceservices", "FOUND"), dep("commerceservices", "core", "FOUND"),
+                dep("cyc1", "cyc2", "FOUND"), dep("cyc2", "cyc1", "FOUND")));
+        for (int i = 0; i < 31; i++) deps.add(dep("deep" + i, "deep" + (i + 1), "FOUND"));
+        write(ext.resolve("dependencies.csv"), deps);
+        write(ext.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("scan_complete", "true")));
+        Path out = root.resolve("out");
+
+        // 1. Names: shop, and a name that is not in the report.
+        ExtensionDependencyTree.Result r = ExtensionDependencyTree.run(new ExtensionDependencyTree.Options(reports,
+                List.of("shop", "nothere"), Set.of(), false, out));
+        check(r.activationCsv().getParent().getFileName().toString().equals("20261217_100000_2"), "latest report");
+        check(!r.complete() && r.targets().size() == 2 && r.targets().get(1).status().equals("NOT_IN_REPORT"), "not in report");
+        String tree = Files.readString(r.reportDir().resolve("dependency-tree.txt"), StandardCharsets.UTF_8);
+        String expected = String.join("\r\n",
+                "shop  (bin/custom/shop) [EXPLICIT]",
+                "├── shopfacades",
+                "│   └── commerceservices",
+                "│       └── core",
+                "├── commerceservices",
+                "│   └── core",
+                "└── ghost  [NOT_FOUND]",
+                "", "");
+        check(tree.equals(expected), "tree:\n" + tree);
+        List<Map<String, String>> routes = Csv.read(r.reportDir().resolve("dependency-routes.csv"), "extension",
+                "relative_path", "absolute_path", "level1", "level30", "depth", "end_reason");
+        check(routes.stream().map(ExtensionDependencyTreeTest::route).toList().equals(List.of(
+                "shop>shopfacades>commerceservices>core|3|LEAF", "shop>commerceservices>core|2|LEAF",
+                "shop>ghost|1|NOT_FOUND")), "routes: " + routes.stream().map(ExtensionDependencyTreeTest::route).toList());
+        check(routes.get(0).get("relative_path").equals("bin/custom/shop")
+                && Path.of(routes.get(0).get("absolute_path")).equals(Path.of("C:/hybris/bin/custom/shop")), "paths: " + routes.get(0));
+        String header = Files.readString(r.reportDir().resolve("dependency-routes.csv"), StandardCharsets.UTF_8).lines()
+                .findFirst().orElseThrow();
+        check(header.startsWith("\uFEFF\"extension\",\"relative_path\",\"absolute_path\",\"level1\",\"level2\"")
+                && header.endsWith("\"level30\",\"depth\",\"end_reason\""), "header: " + header);
+
+        // 2. Scope bin/custom (written without "bin/"), active only: unsel is left out; cycles and the depth limit.
+        r = ExtensionDependencyTree.run(new ExtensionDependencyTree.Options(reports, List.of(), Set.of("custom"), true, out));
+        Map<String, ExtensionDependencyTree.Target> by = r.targets().stream()
+                .collect(Collectors.toMap(ExtensionDependencyTree.Target::name, t -> t));
+        check(by.keySet().containsAll(List.of("shop", "shopfacades", "cyc1", "cyc2", "deep0")) && !by.containsKey("unsel")
+                && !by.containsKey("core") && !by.containsKey("commerceservices") && r.complete(), "scope custom: " + by.keySet());
+        routes = Csv.read(r.reportDir().resolve("dependency-routes.csv"), "extension", "level1", "level30", "depth", "end_reason");
+        Map<String, List<String>> byExt = routes.stream().collect(Collectors.groupingBy(m -> m.get("extension"),
+                Collectors.mapping(ExtensionDependencyTreeTest::route, Collectors.toList())));
+        check(byExt.get("cyc1").equals(List.of("cyc1>cyc2>cyc1|2|CYCLE")), "cycle: " + byExt.get("cyc1"));
+        Map<String, String> deep = routes.stream().filter(m -> m.get("extension").equals("deep0")).findFirst().orElseThrow();
+        check(deep.get("level1").equals("deep1") && deep.get("level30").equals("deep30") && deep.get("depth").equals("30")
+                && deep.get("end_reason").equals("DEPTH_LIMIT"), "depth limit: " + deep);
+        check(by.get("deep0").maxDepth() == 30 && by.get("deep0").depthLimitRoutes() == 1 && by.get("deep2").routes() == 1
+                && byExt.get("deep2").get(0).endsWith("|29|LEAF"), "deep2 reaches deep31 at level 29: " + byExt.get("deep2"));
+        tree = Files.readString(r.reportDir().resolve("dependency-tree.txt"), StandardCharsets.UTF_8);
+        check(tree.contains("└── cyc1  [CYCLE]") && tree.contains("└── deep30  [DEPTH_LIMIT]"), "tree markers");
+
+        // 3. Names and scope together: only core (shop is not under bin/platform). No dependencies: one empty route.
+        r = ExtensionDependencyTree.run(new ExtensionDependencyTree.Options(reports, List.of("shop", "core"),
+                Set.of("bin/platform/"), false, out));
+        check(r.targets().size() == 1 && r.targets().get(0).name().equals("core"), "names and scope");
+        routes = Csv.read(r.reportDir().resolve("dependency-routes.csv"), "extension", "level1", "level30", "depth", "end_reason");
+        check(routes.size() == 1 && routes.get(0).get("level1").isEmpty() && routes.get(0).get("end_reason").equals("LEAF"),
+                "no dependencies: " + routes);
+        Map<String, String> summary = Csv.read(r.reportDir().resolve("summary.csv"), "metric", "value").stream()
+                .filter(m -> !m.get("metric").equals("warning")).collect(Collectors.toMap(m -> m.get("metric"), m -> m.get("value")));
+        check(summary.get("routes").equals("1") && summary.get("condition_scopes").equals("bin/platform"), "summary: " + summary);
+
+        try {
+            new ExtensionDependencyTree.Options(reports, List.of(), Set.of("bin/ext"), false, out);
+            check(false, "unknown scope must fail");
+        } catch (IllegalArgumentException e) {
+            check(e.getMessage().contains("bin/ext"), "scope message");
+        }
+        System.out.println("PASS: latest report, names, scopes (bin/custom, bin/platform, names and scopes together),"
+                + " active only, tree text, one row per route (LEAF, NOT_FOUND, CYCLE, DEPTH_LIMIT at 30 levels),"
+                + " duplicate edges, extension without dependencies, paths, header, summary. Fixtures: " + root);
+    }
+
+    private static String route(Map<String, String> m) {
+        StringBuilder s = new StringBuilder(m.get("extension"));
+        for (int i = 1; i <= ExtensionDependencyTree.MAX_LEVELS; i++) {
+            String v = m.getOrDefault("level" + i, "");
+            if (!v.isEmpty()) s.append('>').append(v);
+        }
+        return s + "|" + m.get("depth") + "|" + m.get("end_reason");
+    }
+
+    private static List<String> header() {
+        return List.of("extension", "selection_status", "reason", "selected_by", "relative_dir", "xml_path");
+    }
+
+    private static List<String> ext(String name, String status, String dir) {
+        return List.of(name, status, "", "", dir, "C:/hybris/" + dir + "/extensioninfo.xml");
+    }
+
+    private static List<String> depHeader() {
+        return List.of("source_extension", "source_relative_dir", "source_selection_status", "dependency_extension",
+                "dependency_relative_dir", "status", "cycle_group");
+    }
+
+    private static List<String> dep(String source, String target, String status) {
+        return List.of(source, "", "", target, "", status, "0");
+    }
+
+    private static void write(Path file, List<List<String>> rows) throws Exception {
+        Files.createDirectories(file.getParent());
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        for (List<String> row : rows) {
+            for (int i = 0; i < row.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append('"').append(row.get(i).replace("\"", "\"\"")).append('"');
+            }
+            sb.append("\r\n");
+        }
+        Files.writeString(file, sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}
