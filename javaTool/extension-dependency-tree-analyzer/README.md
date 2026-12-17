@@ -28,6 +28,18 @@ extension-analyzer ──(extension-activation.csv, dependencies.csv)──▶ e
 | `CYCLE` | 의존 대상이 이미 같은 경로에 있음(순환) | 다시 나온 이름 |
 | `DEPTH_LIMIT` | `level30`의 extension에 의존이 더 있음. 그 아래는 따라가지 않음 | `level30` |
 
+### 표시 `(custom)`, `(standard)`, `(deprecated)`
+
+TXT와 CSV의 extension 이름 뒤에, 그 extension의 **절대 경로**(`xml_path`의 부모 폴더)를 보고 괄호로 표시를 붙입니다.
+
+| 절대 경로 | 표시 |
+|---|---|
+| `bin/custom`을 포함 | `custom` |
+| `bin/modules` 또는 `bin/platform`을 포함 | `standard` |
+| `deprecated`를 포함(대소문자 무시) | `deprecated`를 덧붙임 |
+
+예: `mmmcore (custom)`, `commerceservices (standard)`, `oldaddon (standard, deprecated)`, `myext (custom, deprecated)`. 어느 쪽에도 해당하지 않으면 `deprecated`만 붙거나 표시가 없습니다. 찾지 못한 extension(`NOT_FOUND`)은 경로가 없으므로 표시가 없습니다. 폴더 구분자(`\`, `/`)와 대소문자는 구별하지 않습니다.
+
 - 같은 의존이 `dependencies.csv`에 두 번 있으면 한 번만 씁니다. 의존 순서는 `dependencies.csv`의 순서(선언 순서)입니다.
 - 대상 조건은 **시작 extension**에만 적용합니다. 의존을 따라갈 때는 폴더나 활성 여부와 관계없이 모든 extension을 따라갑니다.
 
@@ -46,10 +58,11 @@ static final String[] TARGET_EXTENSIONS = {      // 1. extension 이름을 직�
 static final String[] TARGET_SCOPES = {          // 2. 이 폴더 아래의 extension만 대상. 비워 두면 폴더 조건 없음
         "bin/custom",                            //    "bin/custom", "bin/modules", "bin/platform" 중에서 선택
 };
-static final boolean ONLY_ACTIVE_EXTENSIONS = false; // true: 활성 extension만 대상
+static final boolean ONLY_ACTIVE_EXTENSIONS = false; // true: 활성 extension만 대상(아래 설명)
 static final String OUT_DIR = "reports";
 ```
 
+- `ONLY_ACTIVE_EXTENSIONS = true`이면 `selection_status`가 `EXPLICIT`/`AUTOLOAD`/`PLATFORM`/`DEPENDENCY`인 활성 extension만 시작 extension으로 씁니다(1, 2와 함께 쓰면 모두 만족하는 것만). 활성 extension이 요구하는 extension은 SAP가 함께 활성화하므로, 따라가서 나오는 extension도 활성 extension입니다(찾지 못한 `NOT_FOUND` 제외).
 - 두 조건을 모두 비워 두면 `extension-activation.csv`의 extension 전체가 대상입니다.
 - 폴더 조건은 extension의 `relative_dir`이 그 폴더 아래인지로 봅니다(예: `bin/custom`이면 `bin/custom/shop`, `bin/custom/a/b/shopcore`).
 - `TARGET_EXTENSIONS`에 적은 이름이 `extension-activation.csv`에 없으면 `targets.csv`에 `NOT_IN_REPORT`로 나오고 종료 코드 1을 돌려줍니다.
@@ -97,16 +110,16 @@ static final String OUT_DIR = "reports";
 대상 extension마다 트리를 그립니다(UTF-8, CRLF). 같은 extension이 여러 갈래에 나오면 나올 때마다 그 아래를 모두 펼칩니다.
 
 ```text
-shop  (bin/custom/shop) [EXPLICIT]
-├── shopfacades
-│   └── commerceservices
-│       └── core
-├── commerceservices
-│   └── core
-└── ghost  [NOT_FOUND]
+1. shop (custom)  bin/custom/shop  [EXPLICIT]
+    ├── shopfacades (custom, deprecated)
+    │   └── commerceservices (standard)
+    │       └── core (standard)
+    ├── commerceservices (standard)
+    │   └── core (standard)
+    └── ghost  [NOT_FOUND]
 ```
 
-첫 줄은 `이름  (relative_dir) [selection_status]`입니다. 경로가 `LEAF` 외의 이유로 끝난 곳에는 `[NOT_FOUND]`, `[CYCLE]`, `[DEPTH_LIMIT]`을 붙입니다.
+첫 줄은 `번호. 이름 (표시)  relative_dir  [selection_status]`입니다. 그 아래 트리는 반각 공백 4칸 들여씁니다. 번호는 대상(시작) extension의 순서(1부터, `targets.csv`의 `FOUND` 행 순서와 같음)이고, 트리 사이에는 빈 줄이 있습니다. 경로가 `LEAF` 외의 이유로 끝난 곳에는 `[NOT_FOUND]`, `[CYCLE]`, `[DEPTH_LIMIT]`을 붙입니다.
 
 ### `dependency-routes.csv`
 
@@ -114,10 +127,10 @@ shop  (bin/custom/shop) [EXPLICIT]
 
 | 열 | 내용 |
 |---|---|
-| `extension` | 시작 extension |
+| `extension` | 시작 extension(이름 뒤에 표시. 예: `mmmcore (custom)`) |
 | `relative_path` | 시작 extension의 폴더(`HYBRIS_HOME` 기준, `extension-activation.csv`의 `relative_dir`) |
 | `absolute_path` | 시작 extension의 절대 경로 폴더(`xml_path`의 부모 폴더) |
-| `level1` … `level30` | 경로의 extension. 경로가 짧으면 나머지는 빈 값 |
+| `level1` … `level30` | 경로의 extension(이름 뒤에 표시). 경로가 짧으면 나머지는 빈 값 |
 | `depth` | 채운 `level` 수. 의존이 없는 extension은 `0`(행 하나, `level`은 모두 빈 값) |
 | `end_reason` | 위 「따라가는 방법」 |
 
@@ -125,7 +138,7 @@ shop  (bin/custom/shop) [EXPLICIT]
 
 | 파일 | 내용 |
 |---|---|
-| `targets.csv` | 대상 extension마다 `status`(`FOUND`/`NOT_IN_REPORT`), 선택 상태, 경로, 경로 수, 최대 깊이, `end_reason`별 경로 수, 따라가서 나온 extension 종류 수 |
+| `targets.csv` | 대상 extension마다 표시(`label`, 괄호 없이), `status`(`FOUND`/`NOT_IN_REPORT`), 선택 상태, 경로, 경로 수, 최대 깊이, `end_reason`별 경로 수, 따라가서 나온 extension 종류 수 |
 | `summary.csv` | 사용한 입력, 대상 조건, 대상 수, 전체 경로 수, `end_reason`별 경로 수, 최대 깊이, `complete`, 경고 |
 
 ## 한계
@@ -140,7 +153,7 @@ shop  (bin/custom/shop) [EXPLICIT]
 .\test.cmd
 ```
 
-임시 폴더에 가짜 extension-analyzer 결과를 만들어 확인합니다: 최신 결과 폴더 선택, 이름 조건, 폴더 조건(`bin/` 생략 포함), 두 조건을 함께 쓸 때, 활성 extension만, 트리 텍스트, 경로별 행(`LEAF`, `NOT_FOUND`, `CYCLE`, 30계층의 `DEPTH_LIMIT`), 중복 의존, 의존이 없는 extension, 경로 열, 헤더, summary, 알 수 없는 폴더 조건.
+임시 폴더에 가짜 extension-analyzer 결과를 만들어 확인합니다: 최신 결과 폴더 선택, 표시(`custom`, `standard`, `deprecated`, Windows 구분자, 대소문자), 이름 조건, 폴더 조건(`bin/` 생략 포함), 두 조건을 함께 쓸 때, 활성 extension만, 트리 텍스트, 경로별 행(`LEAF`, `NOT_FOUND`, `CYCLE`, 30계층의 `DEPTH_LIMIT`), 중복 의존, 의존이 없는 extension, 경로 열, 헤더, summary, 알 수 없는 폴더 조건.
 
 ## 소스 구조
 

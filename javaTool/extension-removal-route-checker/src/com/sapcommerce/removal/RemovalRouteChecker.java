@@ -196,8 +196,15 @@ public final class RemovalRouteChecker {
         return result;
     }
 
+    /**
+     * Name for comparison: trimmed, lower case, without the label that extension-dependency-tree-analyzer appends
+     * ({@code mmmcore (custom)}, {@code oldext (standard, deprecated)}).
+     */
     static String key(String name) {
-        return name.trim().toLowerCase(Locale.ROOT);
+        String n = name.trim();
+        int open = n.indexOf(" (");
+        if (open > 0 && n.endsWith(")")) n = n.substring(0, open).trim();
+        return n.toLowerCase(Locale.ROOT);
     }
 
     static Map<String, Removal> readRemovals(Path list, String text, Options options, List<String> warnings)

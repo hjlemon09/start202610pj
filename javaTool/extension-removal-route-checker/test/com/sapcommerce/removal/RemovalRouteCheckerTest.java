@@ -30,7 +30,8 @@ public final class RemovalRouteCheckerTest {
                 route("shop", "ghost", "NOT_FOUND"),
                 route("oldaddon", "LEAF"),
                 route(deep.toArray(String[]::new)),
-                route("mstore", "acceleratorstorefrontcommons", "commerceservices", "core", "LEAF")), "true");
+                route("mstore (custom)", "acceleratorstorefrontcommons (standard, deprecated)", "commerceservices (standard)",
+                        "core (standard)", "LEAF")), "true");
         Path out = root.resolve("out");
 
         // 1. UTF-8 list with a header: the name column matched case-insensitively, other columns kept.
@@ -55,7 +56,8 @@ public final class RemovalRouteCheckerTest {
         List<String> marks = rows.stream().map(m -> m.get("extension") + "|" + m.get("removal_warning") + "|"
                 + m.get("removal_positions") + "|" + m.get("first_removal_level")).toList();
         check(marks.equals(List.of("shop|||", "shop|||", "shop|||", "oldaddon|Removal Warning|extension:oldaddon|0",
-                "deep0|||", "mstore|Removal Warning|level1:acceleratorstorefrontcommons|1")), "marks: " + marks);
+                "deep0|||", "mstore (custom)|Removal Warning|level1:acceleratorstorefrontcommons (standard, deprecated)|1")),
+                "marks: " + marks);
         check(rows.get(4).get("level30").equals("deep30") && rows.get(4).get("end_reason").equals("DEPTH_LIMIT"),
                 "original columns kept");
         String header = Files.readString(r.reportDir().resolve("route-removal-check.csv"), StandardCharsets.UTF_8).lines()
@@ -68,8 +70,9 @@ public final class RemovalRouteCheckerTest {
                 "extension", "removal_warning", "start_is_removal_extension", "route_count", "warning_route_count",
                 "removal_extensions", "depth_limit_routes_without_warning"), "extension");
         check(starts.get("shop").get("removal_warning").isEmpty() && starts.get("shop").get("route_count").equals("3"), "shop");
-        check(starts.get("mstore").get("removal_warning").equals("Removal Warning")
-                && starts.get("mstore").get("removal_extensions").equals("acceleratorstorefrontcommons"), "mstore");
+        check(starts.get("mstore (custom)").get("removal_warning").equals("Removal Warning")
+                && starts.get("mstore (custom)").get("removal_extensions").equals("acceleratorstorefrontcommons (standard, deprecated)"),
+                "mstore: " + starts.get("mstore (custom)"));
         check(starts.get("oldaddon").get("start_is_removal_extension").equals("true"), "start itself");
         check(starts.get("deep0").get("depth_limit_routes_without_warning").equals("1"), "deep0");
 
@@ -78,7 +81,7 @@ public final class RemovalRouteCheckerTest {
                 "dependent_start_extensions"), "removal_extension");
         Map<String, String> asc = removals.get("AcceleratorStorefrontCommons");
         check(asc.get("in_routes").equals("true") && asc.get("min_level").equals("1")
-                && asc.get("dependent_start_extensions").equals("mstore")
+                && asc.get("dependent_start_extensions").equals("mstore (custom)")
                 && asc.get("removal_info").equals("Removal Date=2028-05; Replacement=Composable Storefront"), "asc: " + asc);
         check(removals.get("oldaddon").get("is_start_extension").equals("true")
                 && removals.get("oldaddon").get("min_level").equals("0"), "oldaddon");

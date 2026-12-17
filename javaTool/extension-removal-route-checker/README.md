@@ -32,6 +32,7 @@ extension-dependency-tree-analyzer의 `dependency-routes.csv`. CSV 파일, 결�
 
 경로 한 행에서 **시작 extension(`extension` 열)과 `level1` … `level30`** 중 하나라도 삭제 대상 목록에 있으면 그 경로는 `Removal Warning`입니다.
 
+- extension-dependency-tree-analyzer가 이름 뒤에 붙인 표시(`mmmcore (custom)`, `oldext (standard, deprecated)`)는 떼고 비교합니다. 결과 CSV에는 경로 CSV에 있던 값(표시 포함) 그대로 나옵니다.
 - 시작 extension 자신이 삭제 대상인 경우도 `Removal Warning`입니다(`removal_positions`에 `extension:이름`).
 - 경로가 `DEPTH_LIMIT`(30계층에서 잘림)로 끝나면 그 아래는 확인하지 못합니다. 그런 경로 중 `Removal Warning`이 아닌 것의 수를 `depth_limit_routes_without_warning`에 적고 경고합니다.
 

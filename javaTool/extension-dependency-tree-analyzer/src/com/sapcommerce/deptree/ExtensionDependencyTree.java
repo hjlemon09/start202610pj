@@ -61,6 +61,24 @@ public final class ExtensionDependencyTree {
 
     /** One extension of extension-activation.csv. {@code absolutePath}: the folder of its extensioninfo.xml. */
     public record Extension(String name, String selectionStatus, String relativeDir, String absolutePath) {
+        /**
+         * {@code custom} (absolute path contains bin/custom) or {@code standard} (bin/modules, bin/platform), then
+         * {@code deprecated} when the absolute path contains "deprecated" (case-insensitive). Empty when none applies.
+         */
+        public String label() {
+            String p = absolutePath.replace('\\', '/').toLowerCase(Locale.ROOT);
+            List<String> parts = new ArrayList<>();
+            if (p.contains("bin/custom/") || p.endsWith("bin/custom")) parts.add("custom");
+            else if (p.contains("bin/modules/") || p.contains("bin/platform/")) parts.add("standard");
+            if (p.contains("deprecated")) parts.add("deprecated");
+            return String.join(", ", parts);
+        }
+
+        /** The name with the label in parentheses, e.g. {@code mmmcore (custom)}. */
+        public String display() {
+            String l = label();
+            return l.isEmpty() ? name : name + " (" + l + ")";
+        }
     }
 
     /** One requires-extension edge target. */
@@ -105,6 +123,9 @@ public final class ExtensionDependencyTree {
             return inputsComplete && targets.stream().noneMatch(t -> t.status().equals("NOT_IN_REPORT"));
         }
     }
+
+    /** Indent of the tree under the numbered start extension line. */
+    static final String TREE_INDENT = "    ";
 
     private final Map<String, List<Dependency>> graph;
     private final Map<String, Extension> extensions;
@@ -181,8 +202,8 @@ public final class ExtensionDependencyTree {
             int done = 0;
             for (Target t : targets) {
                 if (!t.status().equals("FOUND")) continue;
-                walker.start(t);
-                if (++done % 100 == 0) System.err.println("[info] " + done + " / " + targets.size() + " extensions");
+                walker.start(t, ++done);
+                if (done % 100 == 0) System.err.println("[info] " + done + " / " + targets.size() + " extensions");
             }
         }
         Result result = new Result(reportDir, activationCsv, dependenciesCsv, options, List.copyOf(targets),
@@ -196,13 +217,14 @@ public final class ExtensionDependencyTree {
         return r.equals(scope) || r.startsWith(scope + "/");
     }
 
-    private void start(Target t) throws IOException {
+    /** {@code number}: 1-based number of the start extension, written before its name in the tree. */
+    private void start(Target t, int number) throws IOException {
         current = t;
         Extension e = t.extension;
-        tree.write(e.name() + "  (" + e.relativeDir() + ") [" + e.selectionStatus() + "]\r\n");
+        tree.write(number + ". " + e.display() + "  " + e.relativeDir() + "  [" + e.selectionStatus() + "]\r\n");
         onPath.clear();
         onPath.add(e.name());
-        walk(e.name(), 0, "");
+        walk(e.name(), 0, TREE_INDENT);
         tree.write("\r\n");
     }
 
@@ -222,17 +244,19 @@ public final class ExtensionDependencyTree {
             boolean last = i == deps.size() - 1;
             String branch = indent + (last ? "└── " : "├── ");
             String childIndent = indent + (last ? "    " : "│   ");
-            levels[depth] = d.name();
+            Extension de = extensions.get(d.name());
+            String shown = de == null ? d.name() : de.display();
+            levels[depth] = shown;
             current.reachable.add(d.name());
             if (!d.found()) {
                 tree.write(branch + d.name() + "  [NOT_FOUND]\r\n");
                 route(depth + 1, NOT_FOUND);
             } else if (onPath.contains(d.name())) {
-                tree.write(branch + d.name() + "  [CYCLE]\r\n");
+                tree.write(branch + shown + "  [CYCLE]\r\n");
                 route(depth + 1, CYCLE);
             } else {
                 boolean more = !graph.getOrDefault(d.name(), List.of()).isEmpty();
-                tree.write(branch + d.name() + (more && depth + 1 == MAX_LEVELS ? "  [DEPTH_LIMIT]" : "") + "\r\n");
+                tree.write(branch + shown + (more && depth + 1 == MAX_LEVELS ? "  [DEPTH_LIMIT]" : "") + "\r\n");
                 onPath.add(d.name());
                 walk(d.name(), depth + 1, childIndent);
                 onPath.remove(d.name());
@@ -244,7 +268,7 @@ public final class ExtensionDependencyTree {
     private void route(int depth, String reason) throws IOException {
         Extension e = current.extension;
         Object[] row = new Object[3 + MAX_LEVELS + 2];
-        row[0] = e.name();
+        row[0] = e.display();
         row[1] = e.relativeDir();
         row[2] = e.absolutePath();
         for (int i = 0; i < MAX_LEVELS; i++) row[3 + i] = i < depth ? levels[i] : "";
