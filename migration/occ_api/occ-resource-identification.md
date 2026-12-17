@@ -35,40 +35,37 @@
 위에서부터 차례로 확인해, 처음 해당하는 항목의 라벨로 정한다. 라벨이 정해진 뒤에도 남은 항목을 확인해, 해당하는 것을 근거로 함께 남긴다.
 
 ```text
-1-2-1. 2.의 표에 있다 -------------------------------- 예 --> OCC_OFFICIAL
+1-2-1. 판정 근거: 2.
+       요약: 2.의 표에 있다 -------------------------------- 예 --> OCC_OFFICIAL
   | 아니요
   v
-1-2-2. 이름이 occ로 끝나고 web-spring.xml이 있다 ----- 예 --> OCC_STRUCTURE
+1-2-2. 판정 근거: 3-1.
+       요약: 이름이 occ로 끝나고 web-spring.xml이 있다 ----- 예 --> OCC_STRUCTURE
   | 아니요
   v
-1-2-3. OCC 웹 서비스 엑스텐션에 설치된 AddOn이다 ----- 예 --> OCC_STRUCTURE
+1-2-3. 판정 근거: 3-2.
+       요약: OCC 웹 서비스 엑스텐션에 설치된 AddOn이다 ----- 예 --> OCC_STRUCTURE
   | 아니요
   v
-1-2-4. 1-2-2.의 조건이 한쪽만 맞는다 ----------------- 예 --> OCC_RELATED
+1-2-4. 판정 근거: 3-1.
+       요약: 1-2-2.의 조건이 한쪽만 맞는다 ----------------- 예 --> OCC_RELATED
   | 아니요
   v
-1-2-5. OCC 모듈 의존 / OCC만 요구 / addonsrc 복사본 -- 예 --> OCC_RELATED
+1-2-5. 판정 근거: 3-3.
+       요약: OCC 모듈 의존 / OCC만 요구 / addonsrc 복사본 -- 예 --> OCC_RELATED
   | 아니요
   v
-1-2-6. OCC 전용 요소가 있다 -------------------------- 예 --> OCC_RELATED
+1-2-6. 판정 근거: 3-4., 5.
+       요약: OCC 전용 요소가 있다 -------------------------- 예 --> OCC_RELATED
   | 아니요
   v
-1-2-7. 파일 목록을 확인하지 못했다 ------------------- 예 --> UNDETERMINED
+1-2-7. 판정 근거: 1-1.
+       요약: 파일 목록을 확인하지 못했다 ------------------- 예 --> UNDETERMINED
   | 아니요
   v
-1-2-8. NOT_OCC
+1-2-8. 판정 근거: 1-1.
+       요약: 위 어느 것에도 해당하지 않는다 ----------------------> NOT_OCC
 ```
-
-- 1-2-1. 2.의 표(공식 문서에 OCC용으로 나오는 엑스텐션)에 있다 → `OCC_OFFICIAL` (2.)
-- 1-2-2. 이름이 `occ`로 끝나고, `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있다 → `OCC_STRUCTURE` (3-1.)
-- 1-2-3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn이다 → `OCC_STRUCTURE` (3-2.)
-- 1-2-4. 1-2-2.의 두 조건 중 한쪽만 맞는다 → `OCC_RELATED` (3-1.)
-- 1-2-5. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하거나, `web/addonsrc/<OCC AddOn 이름>/`이 있다 → `OCC_RELATED` (3-3.)
-- 1-2-6. `@WsDTOMapping`, `AbstractCustomMapper`, `fieldMapper` 등 OCC 전용 요소가 있다 → `OCC_RELATED` (3-4., 5.)
-- 1-2-7. 위 어느 것에도 해당하지 않고, 엑스텐션의 파일 목록을 확인하지 못했다 → `UNDETERMINED`
-- 1-2-8. 위 어느 것에도 해당하지 않는다 → `NOT_OCC`
-
-분류가 끝나면 엑스텐션마다 라벨과 근거에 6.의 정보를 붙여, 필요 여부 검토로 넘긴다.
 
 이 절차는 [occ-extension-classifier](../../javaTool/occ-extension-classifier/README.md)로 자동 판정할 수 있다. 그 도구는 extension-analyzer와 extension-resource-analyzer의 결과를 읽어 엑스텐션마다 라벨과 근거를 CSV로 낸다.
 
