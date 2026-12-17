@@ -81,6 +81,9 @@ SERVLET:ext:name -> WEB:ext -> CORE -> GLOBAL
 `owner_status`는 참조를 가진 정의가 그 컨텍스트의 승자인지(`WINNER`), 덮어써졌는지(`OVERRIDDEN`) 보여 준다.
 덮어써진 정의의 참조는 실제로는 쓰이지 않는다.
 
+`id`도 `name`도 없는 최상위 빈(예: `<bean parent="fieldMapper">`)은 Spring이 이름을 만들어 등록하므로 이름으로 덮어쓰이거나 참조되지 않는다.
+그래서 승자 판정(`spring-bean-winners.csv`)에는 넣지 않지만, 로드되는 컨텍스트마다 그 빈의 참조(`parent` 등)는 연결해서 `owner_status`=`ANONYMOUS`로 적는다.
+
 같은 이름이 alias이면서 빈 이름이기도 하면 `NAME_IS_ALIAS_AND_BEAN`으로 기록하고 alias를 먼저 따른다.
 Spring 버전에 따라 등록 시점에 alias를 지우는 동작이 있어 결과가 달라질 수 있다.
 

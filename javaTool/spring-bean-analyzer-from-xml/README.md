@@ -489,6 +489,7 @@ CSV 5개가 추가되었습니다. extension CSV를 extension-analyzer로 옮긴
 - `additionalWebSpringConfigs`(addon)는 `web.xml`의 설정 뒤에 로드되는 것으로 봅니다.
 - 상태: `CONFIRMED` / `UNDETERMINED_ORDER` / `PROFILE_DEPENDENT` / `RESOURCE_CHOICE_UNCERTAIN`
 - 참조는 alias를 먼저 따르고, 없으면 부모 컨텍스트(SERVLET → WEB → CORE → GLOBAL, SAP 표준 구성 가정)에서 찾습니다.
+- `id`/`name`이 없는 최상위 빈은 승자 판정에 넣지 않지만, 그 빈의 참조(`parent` 등)는 로드되는 컨텍스트마다 `spring-bean-final-references.csv`에 `owner_status`=`ANONYMOUS`로 나옵니다.
 - `load-prior-to` meta 해석과 순서 계산은 extension-analyzer가 합니다.
 
 상세 규칙·근거·한계: docs/BEAN_FINAL_WINNERS.md. 검증: `test/com/sapcommerce/analyzer/SpringBeanWinnerResolverTest.java`.

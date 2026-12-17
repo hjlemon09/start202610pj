@@ -38,7 +38,8 @@ public final class SpringBeanWinnerResolverTest {
                 + "<bean id='defaultProductFacade' class='DefaultProductFacade'/>"
                 + "<alias name='defaultProductFacade' alias='productFacade'/>"
                 + "<bean id='consumer' class='Consumer'><property name='facade' ref='productFacade'/></bean>"
-                + "<bean id='paymentService' class='CorePayment'/>"));
+                + "<bean id='paymentService' class='CorePayment'/>"
+                + "<bean id='fieldMapper' class='FieldMapper' abstract='true'/>"));
 
         put("bin/custom/shop/project.properties", "shop.application-context=shop-spring.xml\n"
                 + "Shop.additionalWebSpringConfigs.addon=classpath:addon-web.xml\n");
@@ -51,6 +52,7 @@ public final class SpringBeanWinnerResolverTest {
                 + "<bean id='afterImport' class='AfterImport'/>"
                 + "<import resource='classpath*:multi/*.xml'/>"
                 + "<bean id='dupBean' class='ShopDup'/>"
+                + "<bean parent='fieldMapper'><property name='sourceClass' value='ShopData'/></bean>"
                 + "<beans profile='dev'><bean id='productService' class='DevProductService'/></beans>"
                 + "<beans profile='prod'><import resource='prod-only.xml'/></beans>"));
         // Imported only under profile 'prod': its definitions inherit that condition (and their own nested ones).
@@ -76,7 +78,9 @@ public final class SpringBeanWinnerResolverTest {
                 + "</web-app>");
         put("bin/custom/shop/web/webroot/WEB-INF/web-spring.xml", beans(
                 "<bean id='controller' class='ShopController'><property name='facade' ref='productFacade'/>"
-                + "<property name='missing' ref='noSuchBean'/></bean>"));
+                + "<property name='missing' ref='noSuchBean'/></bean>"
+                + "<bean id='webBaseMapping' parent='fieldMapper' abstract='true'/>"
+                + "<bean parent='webBaseMapping'><property name='sourceClass' value='WebData'/></bean>"));
         put("bin/custom/base/resources/addon-web.xml", beans("<bean id='controller' class='AddonController'/>"));
 
         var activation = new ExtensionActivation.Result(root.resolve("config/localextensions.xml"), Map.copyOf(selections), List.of());
@@ -138,6 +142,17 @@ public final class SpringBeanWinnerResolverTest {
                 && webRef.resolvedName().equals("shopProductFacade"), "web context falls back to core");
         check(reference(result, "WEB:shop", "ShopController", "noSuchBean").status().equals("NOT_FOUND"), "missing bean");
 
+        // Beans without id/name: no winner row, but their parent reference is resolved in each context they load in.
+        var anonymousCore = parentReference(result, "CORE", "fieldMapper");
+        check(anonymousCore.ownerStatus().equals("ANONYMOUS") && anonymousCore.status().equals("RESOLVED")
+                && anonymousCore.resolvedName().equals("fieldMapper"), "anonymous bean parent in core: " + anonymousCore);
+        var anonymousWeb = parentReference(result, "WEB:shop", "webBaseMapping");
+        check(anonymousWeb.ownerStatus().equals("ANONYMOUS") && anonymousWeb.status().equals("RESOLVED")
+                && anonymousWeb.resolvedContext().equals("WEB:shop"), "anonymous bean parent in web: " + anonymousWeb);
+        var namedWeb = parentReference(result, "WEB:shop", "fieldMapper");
+        check(namedWeb.ownerStatus().equals("WINNER") && namedWeb.status().equals("RESOLVED_IN_PARENT_CONTEXT")
+                && namedWeb.resolvedContext().equals("CORE"), "named web bean parent found in core: " + namedWeb);
+
         Path report = root.resolve("report");
         Files.createDirectories(report);
         SpringBeanWinnerReportWriter.write(report, result);
@@ -149,7 +164,7 @@ public final class SpringBeanWinnerResolverTest {
         check(Files.readString(report.resolve("spring-bean-registrations.csv")).contains("\"OVERRIDDEN\""), "registration outcome");
         System.out.println("PASS: extension order table, import position, profiles, "
                 + "unrelated and classpath* undetermined order, alias override, inherited class, addon web config, "
-                + "parent-context references and winner CSV. Fixtures: " + root);
+                + "parent-context references, parent references of anonymous beans and winner CSV. Fixtures: " + root);
     }
 
     private static SpringBeanWinnerResolver.Winner winner(SpringBeanWinnerResolver.Result result, String context, String name) {
@@ -169,6 +184,13 @@ public final class SpringBeanWinnerResolverTest {
                 && result.beansByKey().get(ref.ownerTopLevelKey()).className().equals(ownerClass)
                 && ref.reference().target().equals(target)).findFirst()
                 .orElseThrow(() -> new AssertionError("No reference " + context + " " + ownerClass + " -> " + target));
+    }
+
+    private static SpringBeanWinnerResolver.FinalReference parentReference(SpringBeanWinnerResolver.Result result,
+            String context, String parent) {
+        return result.references().stream().filter(ref -> ref.context().equals(context)
+                && ref.reference().kind().equals("PARENT_DEFINITION") && ref.reference().target().equals(parent)).findFirst()
+                .orElseThrow(() -> new AssertionError("No parent reference " + context + " -> " + parent));
     }
 
     private static void extension(Map<String, ExtensionInfo> definitions, String name, String dir) throws Exception {

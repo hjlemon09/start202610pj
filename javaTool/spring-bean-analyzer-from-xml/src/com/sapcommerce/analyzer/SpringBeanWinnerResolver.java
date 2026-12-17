@@ -82,6 +82,8 @@ public final class SpringBeanWinnerResolver {
     private final List<Issue> issues = new ArrayList<>();
     private final Set<String> reportedIssues = new LinkedHashSet<>();
     private final Map<String, Entry> entriesById = new HashMap<>();
+    /** Contexts where a top-level bean without id/name was loaded (Spring registers it under a generated name). */
+    private final Map<String, Set<String>> anonymousContexts = new HashMap<>();
     private long sequence;
     private boolean limitReached;
 
@@ -235,7 +237,12 @@ public final class SpringBeanWinnerResolver {
         List<String> names = new ArrayList<>();
         for (String token : bean.names().split("[,;\\s]+")) if (!token.isBlank()) names.add(token.strip());
         String name = bean.id().isBlank() ? (names.isEmpty() ? "" : names.removeFirst()) : bean.id().strip();
-        if (name.isEmpty()) return; // Spring generates a name; it cannot override or be referenced by name.
+        if (name.isEmpty()) {
+            // Spring generates a name; it cannot override or be referenced by name, so it takes no part in the
+            // winner decision. Its contexts are kept so that its own references (e.g. parent) are still resolved.
+            anonymousContexts.computeIfAbsent(bean.key(), ignored -> new LinkedHashSet<>()).add(context);
+            return;
+        }
         if (name.contains("${") || name.contains("#{")) {
             issue(context, "DYNAMIC_BEAN_NAME", bean.xml(), bean.key() + " " + name + " (not evaluated)");
             return;
@@ -441,6 +448,8 @@ public final class SpringBeanWinnerResolver {
                 contextsOfKey.computeIfAbsent(registration.declarationKey(), ignored -> new LinkedHashSet<>()).add(registration.context());
             }
         }
+        anonymousContexts.forEach((key, contexts) ->
+                contextsOfKey.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).addAll(contexts));
         Map<String, String> winnerStatus = new HashMap<>();
         for (Winner winner : beanWinners) {
             List<Registration> all = new ArrayList<>(winner.overridden());
@@ -464,7 +473,8 @@ public final class SpringBeanWinnerResolver {
             boolean factory = target.startsWith("&");
             if (factory) target = target.substring(1);
             for (String context : contexts) {
-                String ownerStatus = winnerStatus.getOrDefault(context + "\n" + top, "NOT_REGISTERED");
+                String ownerStatus = winnerStatus.getOrDefault(context + "\n" + top,
+                        anonymousContexts.containsKey(top) ? "ANONYMOUS" : "NOT_REGISTERED");
                 if (target.contains("${") || target.contains("#{")) {
                     result.add(new FinalReference(context, reference, top, ownerStatus, "DYNAMIC_NAME_NOT_EVALUATED", "", target, "", null));
                     continue;
