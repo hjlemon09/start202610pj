@@ -149,14 +149,7 @@
   - 3-2-1-1. `acceleratoraddon`フォルダがある（AddOnである）。
   - 3-2-1-2. OCCウェブサービスエクステンション（`commercewebservices`、または`ycommercewebservices`で作ったプロジェクトのウェブサービスエクステンション）の`extensioninfo.xml`に`requires-extension`として入っている。
 - 判定：`OCC_STRUCTURE`
-- AddOnがどのエクステンションの`requires-extension`に入っているかによって、次のように判定する。
-
-| AddOnを`requires-extension`として持つエクステンション | 分類 |
-|---|---|
-| `commercewebservices`、または`ycommercewebservices`で作ったプロジェクトのウェブサービスエクステンション | `OCC_STRUCTURE`（OCC AddOn） |
-| storefrontエクステンション（例：`mstorefront`） | storefrontのAddOn。OCC関連の手がかりが別になければ`NOT_OCC` |
-| 両方 | `OCC_STRUCTURE`。storefront側にもインストールされていることを根拠に一緒に残す |
-
+- storefrontエクステンション（例：`mstorefront`）にだけインストールされたAddOnは、3-2-1-2.を満たさないため3-3.に進む。
 - `acceleratoraddon`フォルダがないエクステンションはこの規則では判断せず、3-3.に進む。
 - `ycommercewebservices`で作ったプロジェクトのウェブサービスエクステンションは名前が自由なため、名前では探せない。3-3.の依存関係と、3-2-2.の「ビルド時にコピーされてできるファイル」の`web/addonsrc`で探す。
 

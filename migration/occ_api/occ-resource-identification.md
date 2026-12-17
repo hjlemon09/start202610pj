@@ -150,14 +150,7 @@
   - 3-2-1-1. `acceleratoraddon` 폴더가 있다(AddOn이다).
   - 3-2-1-2. OCC 웹 서비스 엑스텐션(`commercewebservices`, 또는 `ycommercewebservices`로 만든 프로젝트의 웹 서비스 엑스텐션)의 `extensioninfo.xml`에 `requires-extension`으로 들어가 있다.
 - 판정: `OCC_STRUCTURE`
-- AddOn이 어느 엑스텐션의 `requires-extension`에 들어가 있는지에 따라 다음과 같이 판정한다.
-
-| AddOn을 `requires-extension`으로 가진 엑스텐션 | 분류 |
-|---|---|
-| `commercewebservices`, 또는 `ycommercewebservices`로 만든 프로젝트의 웹 서비스 엑스텐션 | `OCC_STRUCTURE` (OCC AddOn) |
-| storefront 엑스텐션 (예: `mstorefront`) | storefront AddOn. OCC 관련 단서가 따로 없으면 `NOT_OCC` |
-| 둘 다 | `OCC_STRUCTURE`. storefront 쪽에도 설치되어 있다는 것을 근거에 함께 남긴다 |
-
+- storefront 엑스텐션(예: `mstorefront`)에만 설치된 AddOn은 3-2-1-2.를 만족하지 않으므로 3-3.으로 진행한다.
 - `acceleratoraddon` 폴더가 없는 엑스텐션은 이 규칙으로 판단하지 않고 3-3.으로 진행한다.
 - `ycommercewebservices`로 만든 프로젝트의 웹 서비스 엑스텐션은 이름이 자유이므로 이름으로는 찾을 수 없다. 3-3.의 의존관계와, 3-2-2.의 「빌드 때 복사되어 생기는 파일」의 `web/addonsrc`로 찾는다.
 
