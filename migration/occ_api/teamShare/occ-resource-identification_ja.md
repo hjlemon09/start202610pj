@@ -29,7 +29,7 @@
 | `NOT_OCC` | 上のどれにも当てはまらない | この方法ではOCC関連の根拠がない |
 | `UNDETERMINED` | エクステンションのファイル一覧を確認できず、依存関係にも手がかりがない | 判断不可（ファイル一覧を作ってから再判断） |
 
-`OCC_RELATED`と`NOT_OCC`には、静的判断の限界がある（7.）。
+`OCC_RELATED`と`NOT_OCC`には、静的判断の限界がある（5.）。
 
 ### 1-2. 判断の流れ
 
@@ -56,7 +56,7 @@
        要約: OCCモジュール依存 / OCCだけが要求 / addonsrcのコピー -- はい --> OCC_RELATED
   | いいえ
   v
-1-2-6. 判定根拠: 3-4.、5.
+1-2-6. 判定根拠: 3-4.
        要約: OCC専用の要素がある ----------------------------------- はい --> OCC_RELATED
   | いいえ
   v
@@ -96,7 +96,7 @@
 
 ## 3. 公式ドキュメントに載っていないエクステンション
 
-2.の表にないエクステンションは、次の順に判断する。当てはまる段階が出てきたら、その段階のラベルに決める。ラベルが決まった後も残りの段階を確認し、当てはまるものを根拠として一緒に残す（6.）。
+2.の表にないエクステンションは、次の順に判断する。当てはまる段階が出てきたら、その段階のラベルに決める。ラベルが決まった後も残りの段階を確認し、当てはまるものを根拠として一緒に残す（4.）。
 
 | 段階 | 当てはまれば | 当てはまらなければ |
 |---|---|---|
@@ -131,6 +131,17 @@
 
 片方だけ合う場合は`OCC_RELATED`の手がかりとして残し、3-2.に進む。3-2.で`OCC_STRUCTURE`にならず`OCC_RELATED`に分類された場合は、作りかけなのか別の用途なのかを人が確認する。
 
+**参考：OCCエクステンション内の場所**
+
+分類を終えた後、OCCエクステンション内のどのファイルがOCCの部分かを見るときに使う。このうち判断に使うのは`web-spring.xml`（3-1-2.）だけである。
+
+| 場所 | 内容 | 根拠 |
+|---|---|---|
+| `src/` | REST Controllerと関連クラス。`<エクステンションのパッケージ>.controllers`パッケージのControllerは、Commerce Web ServicesのSpringウェブコンテキストに自動で追加される | [O1] |
+| `resources/occ/v2/<エクステンション名>/web/spring/*-web-spring.xml` | `commercewebservices`のウェブコンテキストにimportされるBean定義 | [O1] |
+| `resources/occ/v2/<エクステンション名>/messages` | OCCエクステンションの多言語メッセージ | [O1] |
+| `resources/impex` | 規則に合う場合にだけロードされるImpEx。OCC専用とは言えない | [O1] |
+
 ### 3-2. OCC AddOnとしてインストールされているか → `OCC_STRUCTURE`
 
 公式ドキュメントの規則は次のとおり。[O4 (deprecated)][o4]
@@ -152,7 +163,25 @@
 
 `addoninstall`の実行履歴は残らないため、実際の`extensioninfo.xml`を確認する。
 
-`ycommercewebservices`で作ったプロジェクトのウェブサービスエクステンションは名前が自由なため、名前では探せない。**このドキュメントの判断**：3-3.の依存関係と4.のパス（`web/addonsrc`など）で探す。
+`ycommercewebservices`で作ったプロジェクトのウェブサービスエクステンションは名前が自由なため、名前では探せない。**このドキュメントの判断**：3-3.の依存関係と、下の「ビルド時にコピーされてできるファイル」の`web/addonsrc`で探す。
+
+**ビルド時にコピーされてできるファイル**
+
+ビルド時に、AddOnの`acceleratoraddon`フォルダのファイルがインストール先のエクステンションにコピーされる。コピー先は次の2か所である。[O4 (deprecated)][o4]
+
+- `web/addonsrc`：ソースコード
+- `web/webroot/WEB-INF/<resourceDir>/addons`：メッセージバンドル（`messages`）、キャッシュ設定（`cache`）など
+
+**このドキュメントの判断**：OCCウェブサービスエクステンション内の`web/addonsrc/<AddOn名>/`は、OCC AddOnのコピーである。元はAddOn側にあるため、元の側で判断する。`resource-files.csv`では`generated_source`=`TRUE`、`original_extension`=AddOn名として出る。逆に、名前の分からないエクステンションの中に`web/addonsrc/<OCC AddOn名>/`があれば、そのエクステンションはOCCウェブサービスエクステンションの可能性がある（3-3.）。
+
+**参考：OCC AddOn内の場所**
+
+分類を終えた後、OCC AddOn内のどのファイルがOCCの部分かを見るときに使う。このうち判断に使うのは`acceleratoraddon`フォルダがあるかどうかだけである。
+
+| 場所 | 内容 | 根拠 |
+|---|---|---|
+| `resources/<AddOn名>/web/spring/<AddOn名>-web-spring.xml` | OCCウェブサービスのウェブコンテキストに追加されるAddOnのウェブコンテキスト | [O4 (deprecated)][o4] |
+| `acceleratoraddon/web/src` | Controller。`<AddOnのパッケージ>.controllers`パッケージなら、Commerce Web ServicesのSpringウェブコンテキストに自動で追加される | [O4 (deprecated)][o4] |
 
 ### 3-3. OCCモジュールに依存しているか → `OCC_RELATED`
 
@@ -164,49 +193,14 @@
 |---|---|
 | `commercewebservices`または`commercewebservicescommons`を`requires-extension`として持つ | OCCの機能やDTO・マッパーを使うために依存した可能性が高い |
 | このエクステンションを要求しているのがOCCエクステンション（`OCC_OFFICIAL`、`OCC_STRUCTURE`）だけである | OCCのための部品である可能性が高い |
-| `web/addonsrc/<OCC AddOn名>/`（OCC AddOnのビルド時のコピー）を持っている | OCC AddOnがインストールされたOCCウェブサービスエクステンションである可能性がある（4-3.） |
+| `web/addonsrc/<OCC AddOn名>/`（OCC AddOnのビルド時のコピー）を持っている | OCC AddOnがインストールされたOCCウェブサービスエクステンションである可能性がある（3-2.） |
 
 - `webservicescommons`（Web Services Commonsモジュール）への依存だけではOCCとみなさない。このモジュールがOCC専用かどうかは公式ドキュメントで確認できなかった。
 - 依存関係は`extension-activation.csv`（`dependencies`列）、`dependencies.csv`、`reverse-dependencies.csv`で確認できる。
 
 ### 3-4. OCC専用の要素を使っているか → `OCC_RELATED`
 
-3-1.～3-3.に当てはまらなければ、ファイルの内容からOCC専用の要素を探す（5.）。1つでもあれば`OCC_RELATED`に分類する。何もなければ`NOT_OCC`である。ただし、エクステンションのファイル一覧を確認できなかった場合は`UNDETERMINED`である。
-
----
-
-## 4. ファイルのパスで判断する
-
-エクステンション内のどのファイルがOCCの部分かを、パスで区別する。4-1.と4-2.のパスは3-1.（OCCエクステンションの構造）、3-2.（AddOnかどうか）の条件で、4-3.は3-2.でOCCウェブサービスエクステンションを探すときと、3-3.の手がかりに使う。分類を終えた後、どのファイルがOCCの部分かを見るときにも使う。
-
-### 4-1. OCCエクステンション内の場所
-
-| 場所 | 内容 | 根拠 |
-|---|---|---|
-| `src/` | REST Controllerと関連クラス。`<エクステンションのパッケージ>.controllers`パッケージのControllerは、Commerce Web ServicesのSpringウェブコンテキストに自動で追加される | [O1] |
-| `resources/occ/v2/<エクステンション名>/web/spring/*-web-spring.xml` | `commercewebservices`のウェブコンテキストにimportされるBean定義 | [O1] |
-| `resources/occ/v2/<エクステンション名>/messages` | OCCエクステンションの多言語メッセージ | [O1] |
-| `resources/impex` | 規則に合う場合にだけロードされるImpEx。OCC専用とは言えない | [O1] |
-
-### 4-2. OCC AddOn内の場所
-
-| 場所 | 内容 | 根拠 |
-|---|---|---|
-| `resources/<AddOn名>/web/spring/<AddOn名>-web-spring.xml` | OCCウェブサービスのウェブコンテキストに追加されるAddOnのウェブコンテキスト | [O4 (deprecated)][o4] |
-| `acceleratoraddon/web/src` | Controller。`<AddOnのパッケージ>.controllers`パッケージなら、Commerce Web ServicesのSpringウェブコンテキストに自動で追加される | [O4 (deprecated)][o4] |
-
-### 4-3. ビルド時にコピーされてできるファイル
-
-ビルド時に、AddOnの`acceleratoraddon`フォルダのファイルがインストール先のエクステンションにコピーされる。コピー先は次の2か所である。[O4 (deprecated)][o4]
-
-- `web/addonsrc`：ソースコード
-- `web/webroot/WEB-INF/<resourceDir>/addons`：メッセージバンドル（`messages`）、キャッシュ設定（`cache`）など
-
-**このドキュメントの判断**：OCCウェブサービスエクステンション内の`web/addonsrc/<AddOn名>/`は、OCC AddOnのコピーである。元はAddOn側にあるため、元の側で判断する。`resource-files.csv`では`generated_source`=`TRUE`、`original_extension`=AddOn名として出る。逆に、名前の分からないエクステンションの中に`web/addonsrc/<OCC AddOn名>/`があれば、そのエクステンションはOCCウェブサービスエクステンションの可能性がある（3-2.、3-3.）。
-
----
-
-## 5. ファイルの内容で判断する（Java、Spring XML）
+3-1.～3-3.に当てはまらなければ、ファイルの内容から下の表のOCC専用の要素を探す。1つでもあれば`OCC_RELATED`に分類する。何もなければ`NOT_OCC`である。ただし、エクステンションのファイル一覧を確認できなかった場合は`UNDETERMINED`である。
 
 | 探すもの | 意味 | 根拠 |
 |---|---|---|
@@ -217,7 +211,7 @@
 
 **このドキュメントの判断**：`WsDTO`で終わるクラス名は、公式ドキュメントの例（`NewResourceWsDTO`、`PaymentDetailsWsDTO`、`SpellingSuggestionWsDTO`）で使われている命名規則である。ただし、この命名規則を強制する根拠は見つからなかったため、**手がかりとしてだけ使い、確定の根拠には使わない。**
 
-### OCC専用に分類しないもの
+**OCC専用に分類しないもの**
 
 | 対象 | 理由 | 根拠 |
 |---|---|---|
@@ -226,7 +220,7 @@
 
 ---
 
-## 6. 要否の検討に渡す情報
+## 4. 要否の検討に渡す情報
 
 分類は検討の入口にすぎず、必要かどうかは別に判断する。検討に使えるよう、エクステンションごとに次の情報を一緒に記録する。
 
@@ -243,11 +237,11 @@
 
 ---
 
-## 7. 限界
+## 5. 限界
 
 - 静的な判断である。実際にAPIが公開されているかは、サーバーを起動して呼び出すか、APIドキュメントの画面で確認する必要がある。
 - 3-1.のimportパターンは、`commercewebservices`のデフォルトのSpring設定が基準である。プロジェクトでウェブコンテキストの設定を変えていれば、その設定を別に確認する。Controllerを`controllers`パッケージの外に置いている場合も、ウェブコンテキストの設定を変えている可能性がある。[O1] [O4 (deprecated)][o4]
-- 5.の要素がないOCCのクラスもありうる。5.は「あればOCC関連」であって、「なければOCCではない」ではない。したがって`NOT_OCC`は「この方法ではOCC関連の根拠が見つからなかった」という意味である。
+- 3-4.の要素がないOCCのクラスもありうる。3-4.は「あればOCC関連」であって、「なければOCCではない」ではない。したがって`NOT_OCC`は「この方法ではOCC関連の根拠が見つからなかった」という意味である。
 - `OCC_RELATED`は確定ではない。人がソースを見て確認する。
 
 ## 出典
