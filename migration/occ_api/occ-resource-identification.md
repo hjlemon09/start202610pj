@@ -5,7 +5,7 @@
 - 대상: SAP 공식 문서에 나오는 엑스텐션은 물론, **공식 문서에 나오지 않는 엑스텐션**(어떤 경위로 들어왔는지 모르지만 지금 있는 것)도 포함한다.
 - 범위: 소스 폴더와 설정 파일을 보고 정적으로 판단하는 방법. 서버를 띄워 실제 API를 호출해 확인하는 방법은 다루지 않는다.
 - 근거 표시: SAP 공식 문서에 적힌 내용에는 출처 번호([O1] 등)를 단다. 공식 문서의 규칙이나 예시에서 이 문서가 끌어낸 판단에는 **「이 문서의 판단」**이라고 적는다.
-- deprecated 표시: deprecated된 AddOn 방식 OCC를 다루는 공식 문서([O2 (deprecated)][o2], [O3 (deprecated)][o3], [O4 (deprecated)][o4])는 참조할 때마다 번호 옆에 `(deprecated)`를 붙인다.
+- deprecated 표시: deprecated된 AddOn 방식 OCC를 다루는 공식 문서([O2 (deprecated)][o2], [O3 (deprecated)][o3], [O4 (deprecated)][o4], [O16 (deprecated)][o16])는 참조할 때마다 번호 옆에 `(deprecated)`를 붙인다.
 
 ---
 
@@ -45,11 +45,11 @@
 | `b2bocc` | B2B 기능을 OCC로 공개한다 | | [O8] |
 | `acceleratorocc` | Core Accelerator 기능을 OCC로 공개한다. 2211 API 문서의 SOP 결제와 merchant callback 설명이 이 엑스텐션과 연결된다 | | [O12] [O13] |
 | `customerticketingocc` | 고객문의(Customer Service) 기능의 OCC. Composable Storefront의 Customer Service 기능을 쓰려면 필요하다 | | [O14] |
-| `ycommercewebservices`, `ycommercewebservicestest` | AddOn 방식 OCC의 템플릿 엑스텐션과 그 테스트 엑스텐션 | ✓ | [O2 (deprecated)][o2] [O3 (deprecated)][o3] [O8] [O16] |
+| `ycommercewebservices`, `ycommercewebservicestest` | AddOn 방식 OCC의 템플릿 엑스텐션과 그 테스트 엑스텐션 | ✓ | [O2 (deprecated)][o2] [O3 (deprecated)][o3] [O8] [O16 (deprecated)][o16] |
 | `yoccaddon` | OCC AddOn을 만드는 템플릿 | ✓ | [O4 (deprecated)][o4] |
-| `acceleratorwebservicesaddon`, `cmsoccaddon`, `b2boccaddon`, `consignmenttrackingoccaddon`, `savedorderformsoccaddon`, `occ-addon-converter` | 삭제 예정인 OCC AddOn과 관련 엑스텐션 | ✓ | [O2 (deprecated)][o2] [O8] [O16] |
+| `acceleratorwebservicesaddon`, `cmsoccaddon`, `b2boccaddon`, `consignmenttrackingoccaddon`, `savedorderformsoccaddon`, `occ-addon-converter` | 삭제 예정인 OCC AddOn과 관련 엑스텐션 | ✓ | [O2 (deprecated)][o2] [O8] [O16 (deprecated)][o16] |
 
-- deprecated: AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다. SAP는 extension 방식 구현을 권장한다. [O2 (deprecated)][o2] [O16]
+- deprecated: AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다. SAP는 extension 방식 구현을 권장한다. [O2 (deprecated)][o2] [O16 (deprecated)][o16]
 - `cmsocc`와 `yocc`의 개별 페이지([O10] [O15])는 2205 문서다. `cmsocc`의 2211 역할은 [O11]로 확인했다.
 - `webservicescommons`(Web Services Commons 모듈)는 이 표에 넣지 않는다. OCC 전용인지는 공식 문서에서 확인하지 못했다(3.3).
 - 위 표에 없는 엑스텐션은 SAP Help Portal에서 **엑스텐션 이름으로 검색**한다. 공식 문서에서 OCC용이라는 설명을 찾으면 `OCC_OFFICIAL`로 분류하고 그 문서의 URL을 근거로 남긴다. 찾지 못하면 3장으로 넘어간다.
@@ -230,7 +230,7 @@
 | [O13] | [Commerce Webservices API (2211)][o13] | SOP 결제와 merchant callback 설명과 `acceleratorocc`의 연결 |
 | [O14] | [Customer Service (Composable Storefront 2211)][o14] | Customer Service 기능에 `customerticketingocc`가 필요하다는 것 |
 | [O15] | [yocc Extension (2205)][o15] | OCC 엑스텐션 템플릿, 이름의 `occ` 접미사, `commercewebservices` 의존 |
-| [O16] | [Omni Commerce Connect (2211)][o16] | AddOn 방식 OCC v2의 deprecated 상태와 extension 방식 구현 권장 |
+| [O16 (deprecated)][o16] | [Omni Commerce Connect (2211)][o16] | AddOn 방식 OCC v2의 deprecated 상태와 extension 방식 구현 권장 |
 
 [o1]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/8ef2d8d7baf1443dbed3affb49606adf.html
 [o2]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/4a4f5d0d120340fc837106e68b894d74.html
