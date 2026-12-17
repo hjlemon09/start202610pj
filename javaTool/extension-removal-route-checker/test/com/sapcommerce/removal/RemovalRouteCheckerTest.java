@@ -80,11 +80,13 @@ public final class RemovalRouteCheckerTest {
 
         Map<String, Map<String, String>> removals = byKey(Csv.read(r.reportDir().resolve("removal-extensions.csv"),
                 "removal_extension", "removal_info", "in_routes", "route_count", "is_start_extension", "min_level",
-                "dependent_start_extensions"), "removal_extension");
+                "dependent_start_extensions", "extension_no", "dependent_start_extension_nos"), "removal_extension");
         Map<String, String> asc = removals.get("AcceleratorStorefrontCommons");
         check(asc.get("in_routes").equals("true") && asc.get("min_level").equals("1")
                 && asc.get("dependent_start_extensions").equals("mstore (custom)")
                 && asc.get("removal_info").equals("Removal Date=2028-05; Replacement=Composable Storefront"), "asc: " + asc);
+        check(asc.get("extension_no").isEmpty() && asc.get("dependent_start_extension_nos").equals("4"), "asc numbers: " + asc);
+        check(removals.get("oldaddon").get("extension_no").equals("2"), "oldaddon number: " + removals.get("oldaddon"));
         check(removals.get("oldaddon").get("is_start_extension").equals("true")
                 && removals.get("oldaddon").get("min_level").equals("0"), "oldaddon");
         check(removals.get("neverused").get("in_routes").equals("false"), "not in routes");

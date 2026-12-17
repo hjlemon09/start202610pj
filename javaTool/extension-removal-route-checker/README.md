@@ -113,11 +113,13 @@ static final String OUT_DIR = "reports";
 
 | 열 | 내용 |
 |---|---|
+| `extension_no` | 이 삭제 대상 extension 자신이 시작 extension으로 나올 때 그 번호(`dependency-routes.csv`의 `extension_no`). 시작 extension이 아니면 빈 값 |
 | `removal_extension`, `removal_info` | 목록의 이름과 다른 열의 값 |
 | `in_routes`, `route_count` | 경로에 나오는지, 나오는 경로 수 |
 | `is_start_extension` | 시작 extension으로 나오는지 |
 | `min_level` | 가장 얕은 위치(`0`은 시작 extension) |
 | `dependent_start_count`, `dependent_start_extensions` | 이 extension에 (간접으로라도) 의존하는 시작 extension |
+| `dependent_start_extension_nos` | 위 시작 extension들의 번호(같은 순서, `;` 구분) |
 
 ### `summary.csv`
 

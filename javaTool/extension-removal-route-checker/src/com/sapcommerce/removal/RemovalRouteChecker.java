@@ -68,6 +68,8 @@ public final class RemovalRouteChecker {
         long routes;
         int minLevel = Integer.MAX_VALUE;
         boolean isStart;
+        /** extension_no when this removal extension is itself a start extension. */
+        String number = "";
         final Set<String> starts = new LinkedHashSet<>();
     }
 
@@ -166,6 +168,7 @@ public final class RemovalRouteChecker {
                     hit.minLevel = Math.min(hit.minLevel, level);
                     if (level == 0) {
                         hit.isStart = true;
+                        hit.number = start.number;
                         start.startIsRemoval = true;
                     } else {
                         hit.starts.add(startName);
@@ -258,13 +261,16 @@ public final class RemovalRouteChecker {
                         s.startIsRemoval, s.routes, s.warningRoutes, String.join(";", s.removals), s.depthLimitWithoutWarning);
         }
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve(FILES.get(2)))) {
-            Csv.row(out, "removal_extension", "removal_info", "in_routes", "route_count", "is_start_extension",
-                    "min_level", "dependent_start_count", "dependent_start_extensions");
+            Csv.row(out, "extension_no", "removal_extension", "removal_info", "in_routes", "route_count",
+                    "is_start_extension", "min_level", "dependent_start_count", "dependent_start_extensions",
+                    "dependent_start_extension_nos");
             for (Map.Entry<String, Removal> e : r.removals().entrySet()) {
                 Hit h = r.hits().get(e.getKey());
                 boolean in = h.routes > 0;
-                Csv.row(out, e.getValue().name(), e.getValue().info(), in, h.routes, h.isStart, in ? h.minLevel : "",
-                        h.starts.size(), String.join(";", h.starts));
+                List<String> numbers = new ArrayList<>();
+                for (String s : h.starts) numbers.add(r.starts().get(s).number);
+                Csv.row(out, h.number, e.getValue().name(), e.getValue().info(), in, h.routes, h.isStart,
+                        in ? h.minLevel : "", h.starts.size(), String.join(";", h.starts), String.join(";", numbers));
             }
         }
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve(FILES.get(3)))) {
