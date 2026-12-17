@@ -72,7 +72,15 @@
 
 ## 2. 公式ドキュメントに載っているエクステンション
 
-次の表のエクステンションは`OCC_OFFICIAL`に分類する。根拠列のドキュメントが、そのエクステンションをOCCエクステンション、OCC AddOn、またはそのテンプレートとして説明している。
+### 2-1. 判定方法と判定
+
+- 判定方法：2-2.の表にあるエクステンションである。
+- 判定：`OCC_OFFICIAL`
+- 2-2.の表は、今回の調査で公式ドキュメントにより確認したエクステンションのすべてである。表にないエクステンションは3.の規則で判断する。
+
+### 2-2. 根拠
+
+根拠列のドキュメントが、そのエクステンションをOCCエクステンション、OCC AddOn、またはそのテンプレートとして説明している。
 
 | エクステンション | 役割 | deprecated | 根拠 |
 |---|---|---|---|
@@ -90,7 +98,6 @@
 - deprecated：AddOn方式のOCC v2は2205からdeprecatedで、削除スケジュールが発表されている。SAPはextension方式での実装を推奨している。[O2 (deprecated)][o2] [O16 (deprecated)][o16]
 - `cmsocc`と`yocc`の個別ページ（[O10] [O15]）は2205のドキュメントである。`cmsocc`の2211での役割は[O11]で確認した。
 - `webservicescommons`（Web Services Commonsモジュール）はこの表に入れない。OCC専用かどうかは公式ドキュメントで確認できなかった（3-3.）。
-- 上の表は、今回の調査で公式ドキュメントにより確認したエクステンションのすべてである。表にないエクステンションは3.の規則で判断する。
 
 ---
 
@@ -110,6 +117,16 @@
 
 ### 3-1. OCCエクステンションの構造に合うか → `OCC_STRUCTURE`
 
+#### 3-1-1. 判定方法と判定
+
+- 判定方法：次の2つの条件を両方満たす。
+  - 3-1-1-1. 名前が`occ`で終わる。
+  - 3-1-1-2. `resources/occ/v2/<エクステンション名>/web/spring/`の下に、`-web-spring.xml`で終わるファイルがある。
+- 判定：`OCC_STRUCTURE`
+- 片方だけ合う場合は`OCC_RELATED`の手がかりとして残し、3-2.に進む。3-2.で`OCC_STRUCTURE`にならず`OCC_RELATED`に分類された場合は、作りかけなのか別の用途なのかを人が確認する。
+
+#### 3-1-2. 根拠
+
 公式ドキュメントの規則は次のとおり。[O1]
 
 - OCCエクステンションは`yocc`テンプレートでextgenして作り、**名前は`occ`で終わる必要がある**（例：`xyzocc`）。
@@ -120,20 +137,13 @@
 <import resource="classpath*:/occ/v2/*occ/web/spring/*-web-spring.xml"/>
 ```
 
-**このドキュメントの判断**：次の2つの条件を両方満たせば`OCC_STRUCTURE`に分類する。
-
-- 3-1-1. 名前が`occ`で終わる。
-- 3-1-2. `resources/occ/v2/<エクステンション名>/web/spring/`の下に、`-web-spring.xml`で終わるファイルがある。
-
-両方の条件が必要な理由は次のとおり。
-- 名前だけ`occ`で終わり、3-1-2.のファイルがなければ、上のimportにかかる設定がない。
-- 3-1-2.のファイルがあっても、名前が`occ`で終わらなければ、importのパターン（`*occ`）に合わない。
-
-片方だけ合う場合は`OCC_RELATED`の手がかりとして残し、3-2.に進む。3-2.で`OCC_STRUCTURE`にならず`OCC_RELATED`に分類された場合は、作りかけなのか別の用途なのかを人が確認する。
+**このドキュメントの判断**：両方の条件が必要な理由は次のとおり。
+- 名前だけ`occ`で終わり、3-1-1-2.のファイルがなければ、上のimportにかかる設定がない。
+- 3-1-1-2.のファイルがあっても、名前が`occ`で終わらなければ、importのパターン（`*occ`）に合わない。
 
 **参考：OCCエクステンション内の場所**
 
-分類を終えた後、OCCエクステンション内のどのファイルがOCCの部分かを見るときに使う。このうち判断に使うのは`web-spring.xml`（3-1-2.）だけである。
+分類を終えた後、OCCエクステンション内のどのファイルがOCCの部分かを見るときに使う。このうち判断に使うのは`web-spring.xml`（3-1-1-2.）だけである。
 
 | 場所 | 内容 | 根拠 |
 |---|---|---|
@@ -144,16 +154,13 @@
 
 ### 3-2. OCC AddOnとしてインストールされているか → `OCC_STRUCTURE`
 
-公式ドキュメントの規則は次のとおり。[O4 (deprecated)][o4]
+#### 3-2-1. 判定方法と判定
 
-- OCC AddOnは`yoccaddon`テンプレートでextgenして作る。
-- `addoninstall`で`-DaddonStorefront.ycommercewebservices=<OCCウェブサービスエクステンション>`を指定してインストールする。
-- `addoninstall`スクリプトは、**Commerce Web Servicesの`extensioninfo.xml`にAddOnの項目を追加**する。
-- AddOnの`resources/<AddOn名>/web/spring/<AddOn名>-web-spring.xml`に、OCCウェブサービスのウェブコンテキストに追加されるBeanを定義する。
-
-**このドキュメントの判断**：まず、そのエクステンションがAddOnかどうかを確認する。AddOnはウェブ部分を`acceleratoraddon`フォルダに置く。[O4 (deprecated)][o4] OCCウェブサービスエクステンションはAddOnではないエクステンションも`requires-extension`で要求できるため、`acceleratoraddon`フォルダがないエクステンションはこの規則では判断しない。
-
-次に、AddOnがどちらにインストールされたかは、**どのエクステンションの`extensioninfo.xml`に`requires-extension`として入っているか**で区別する。
+- 判定方法：次の2つの条件を両方満たす。
+  - 3-2-1-1. `acceleratoraddon`フォルダがある（AddOnである）。
+  - 3-2-1-2. OCCウェブサービスエクステンション（`commercewebservices`、または`ycommercewebservices`で作ったプロジェクトのウェブサービスエクステンション）の`extensioninfo.xml`に`requires-extension`として入っている。
+- 判定：`OCC_STRUCTURE`
+- AddOnがどのエクステンションの`requires-extension`に入っているかによって、次のように判定する。
 
 | AddOnを`requires-extension`として持つエクステンション | 分類 |
 |---|---|
@@ -161,9 +168,21 @@
 | storefrontエクステンション（例：`mstorefront`） | storefrontのAddOn。OCC関連の手がかりが別になければ`NOT_OCC` |
 | 両方 | `OCC_STRUCTURE`。storefront側にもインストールされていることを根拠に一緒に残す |
 
-`addoninstall`の実行履歴は残らないため、実際の`extensioninfo.xml`を確認する。
+- `acceleratoraddon`フォルダがないエクステンションはこの規則では判断せず、3-3.に進む。
+- `ycommercewebservices`で作ったプロジェクトのウェブサービスエクステンションは名前が自由なため、名前では探せない。3-3.の依存関係と、3-2-2.の「ビルド時にコピーされてできるファイル」の`web/addonsrc`で探す。
 
-`ycommercewebservices`で作ったプロジェクトのウェブサービスエクステンションは名前が自由なため、名前では探せない。**このドキュメントの判断**：3-3.の依存関係と、下の「ビルド時にコピーされてできるファイル」の`web/addonsrc`で探す。
+#### 3-2-2. 根拠
+
+公式ドキュメントの規則は次のとおり。[O4 (deprecated)][o4]
+
+- OCC AddOnは`yoccaddon`テンプレートでextgenして作る。
+- `addoninstall`で`-DaddonStorefront.ycommercewebservices=<OCCウェブサービスエクステンション>`を指定してインストールする。
+- `addoninstall`スクリプトは、**Commerce Web Servicesの`extensioninfo.xml`にAddOnの項目を追加**する。
+- AddOnの`resources/<AddOn名>/web/spring/<AddOn名>-web-spring.xml`に、OCCウェブサービスのウェブコンテキストに追加されるBeanを定義する。
+
+**このドキュメントの判断**
+- AddOnはウェブ部分を`acceleratoraddon`フォルダに置く。[O4 (deprecated)][o4] OCCウェブサービスエクステンションはAddOnではないエクステンションも`requires-extension`で要求できるため、`acceleratoraddon`フォルダがあるかどうかでAddOnを区別する（3-2-1-1.）。
+- `addoninstall`はインストール先の`extensioninfo.xml`にAddOnの項目を追加するため、どこにインストールされたかは`requires-extension`で区別する（3-2-1-2.）。`addoninstall`の実行履歴は残らないため、実際の`extensioninfo.xml`を確認する。
 
 **ビルド時にコピーされてできるファイル**
 
@@ -185,22 +204,44 @@
 
 ### 3-3. OCCモジュールに依存しているか → `OCC_RELATED`
 
+#### 3-3-1. 判定方法と判定
+
+- 判定方法：次のいずれかに当てはまる。
+  - 3-3-1-1. `commercewebservices`または`commercewebservicescommons`を`requires-extension`として持つ。
+  - 3-3-1-2. このエクステンションを要求しているのがOCCエクステンション（`OCC_OFFICIAL`、`OCC_STRUCTURE`）だけである。
+  - 3-3-1-3. `web/addonsrc/<OCC AddOn名>/`（OCC AddOnのビルド時のコピー）を持っている。
+- 判定：`OCC_RELATED`
+- `webservicescommons`（Web Services Commonsモジュール）への依存だけではOCCとみなさない。
+- 依存関係は`extension-activation.csv`（`dependencies`列）、`dependencies.csv`、`reverse-dependencies.csv`で確認できる。
+
+#### 3-3-2. 根拠
+
 公式ドキュメントによると、エクステンションが別のエクステンションの型や機能を使うときは、`extensioninfo.xml`に`requires-extension`で依存を宣言する。[O7]
 
-**このドキュメントの判断**：次のいずれかに当てはまれば`OCC_RELATED`に分類する。
+**このドキュメントの判断**：各手がかりを`OCC_RELATED`とみなす理由は次のとおり。
 
 | 手がかり | 理由 |
 |---|---|
-| `commercewebservices`または`commercewebservicescommons`を`requires-extension`として持つ | OCCの機能やDTO・マッパーを使うために依存した可能性が高い |
-| このエクステンションを要求しているのがOCCエクステンション（`OCC_OFFICIAL`、`OCC_STRUCTURE`）だけである | OCCのための部品である可能性が高い |
-| `web/addonsrc/<OCC AddOn名>/`（OCC AddOnのビルド時のコピー）を持っている | OCC AddOnがインストールされたOCCウェブサービスエクステンションである可能性がある（3-2.） |
+| 3-3-1-1. | OCCの機能やDTO・マッパーを使うために依存した可能性が高い |
+| 3-3-1-2. | OCCのための部品である可能性が高い |
+| 3-3-1-3. | OCC AddOnがインストールされたOCCウェブサービスエクステンションである可能性がある（3-2-2.の「ビルド時にコピーされてできるファイル」） |
 
-- `webservicescommons`（Web Services Commonsモジュール）への依存だけではOCCとみなさない。このモジュールがOCC専用かどうかは公式ドキュメントで確認できなかった。
-- 依存関係は`extension-activation.csv`（`dependencies`列）、`dependencies.csv`、`reverse-dependencies.csv`で確認できる。
+`webservicescommons`を手がかりから外したのは、このモジュールがOCC専用かどうかを公式ドキュメントで確認できなかったためである。
 
 ### 3-4. OCC専用の要素を使っているか → `OCC_RELATED`
 
-3-1.～3-3.に当てはまらなければ、ファイルの内容から下の表のOCC専用の要素を探す。1つでもあれば`OCC_RELATED`に分類する。何もなければ`NOT_OCC`である。ただし、エクステンションのファイル一覧を確認できなかった場合は`UNDETERMINED`である。
+#### 3-4-1. 判定方法と判定
+
+- 判定方法：ファイルの内容に、次のOCC専用の要素が1つでもある。
+  - 3-4-1-1. `@WsDTOMapping`アノテーション
+  - 3-4-1-2. `AbstractCustomMapper`を継承したクラス
+  - 3-4-1-3. Spring XMLの`<bean parent="fieldMapper">`
+  - 3-4-1-4. `...WsDTO`クラスを返すController（命名規則による手がかり）
+- 判定：`OCC_RELATED`
+- 何もなければ`NOT_OCC`である。ただし、エクステンションのファイル一覧を確認できなかった場合は`UNDETERMINED`である。
+- Facade、Dataオブジェクト、Converter・Populator、Acceleratorの画面リソースは、OCC専用の要素とみなさない。
+
+#### 3-4-2. 根拠
 
 | 探すもの | 意味 | 根拠 |
 |---|---|---|

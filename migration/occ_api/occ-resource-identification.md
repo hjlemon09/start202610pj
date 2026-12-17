@@ -73,7 +73,15 @@
 
 ## 2. 공식 문서에 나오는 엑스텐션
 
-아래 표의 엑스텐션은 `OCC_OFFICIAL`로 분류한다. 근거 열의 문서가 그 엑스텐션을 OCC 엑스텐션, OCC AddOn, 또는 그 템플릿으로 설명한다.
+### 2-1. 판정 방법 및 판정
+
+- 판정 방법: 2-2.의 표에 있는 엑스텐션이다.
+- 판정: `OCC_OFFICIAL`
+- 2-2.의 표는 이번 조사에서 공식 문서로 확인한 엑스텐션 전부다. 표에 없는 엑스텐션은 3.의 규칙으로 판단한다.
+
+### 2-2. 근거
+
+근거 열의 문서가 그 엑스텐션을 OCC 엑스텐션, OCC AddOn, 또는 그 템플릿으로 설명한다.
 
 | 엑스텐션 | 역할 | deprecated | 근거 |
 |---|---|---|---|
@@ -91,7 +99,6 @@
 - deprecated: AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다. SAP는 extension 방식 구현을 권장한다. [O2 (deprecated)][o2] [O16 (deprecated)][o16]
 - `cmsocc`와 `yocc`의 개별 페이지([O10] [O15])는 2205 문서다. `cmsocc`의 2211 역할은 [O11]로 확인했다.
 - `webservicescommons`(Web Services Commons 모듈)는 이 표에 넣지 않는다. OCC 전용인지는 공식 문서에서 확인하지 못했다(3-3.).
-- 위 표는 이번 조사에서 공식 문서로 확인한 엑스텐션 전부다. 표에 없는 엑스텐션은 3.의 규칙으로 판단한다.
 
 ---
 
@@ -111,6 +118,16 @@
 
 ### 3-1. OCC 엑스텐션의 구조에 맞는가 → `OCC_STRUCTURE`
 
+#### 3-1-1. 판정 방법 및 판정
+
+- 판정 방법: 다음 두 조건을 모두 만족한다.
+  - 3-1-1-1. 이름이 `occ`로 끝난다.
+  - 3-1-1-2. `resources/occ/v2/<엑스텐션 이름>/web/spring/` 아래에 `-web-spring.xml`로 끝나는 파일이 있다.
+- 판정: `OCC_STRUCTURE`
+- 한쪽만 맞으면 `OCC_RELATED`의 단서로 남기고 3-2.로 진행한다. 3-2.에서 `OCC_STRUCTURE`가 되지 않아 `OCC_RELATED`로 분류되면, 만들다 만 것인지 다른 용도인지 사람이 확인한다.
+
+#### 3-1-2. 근거
+
 공식 문서의 규칙은 다음과 같다. [O1]
 
 - OCC 엑스텐션은 `yocc` 템플릿으로 extgen해서 만들고, **이름은 `occ`로 끝나야 한다**(예: `xyzocc`).
@@ -121,20 +138,13 @@
 <import resource="classpath*:/occ/v2/*occ/web/spring/*-web-spring.xml"/>
 ```
 
-**이 문서의 판단**: 다음 두 조건을 모두 만족하면 `OCC_STRUCTURE`로 분류한다.
-
-- 3-1-1. 이름이 `occ`로 끝난다.
-- 3-1-2. `resources/occ/v2/<엑스텐션 이름>/web/spring/` 아래에 `-web-spring.xml`로 끝나는 파일이 있다.
-
-두 조건이 다 필요한 이유는 다음과 같다.
-- 이름만 `occ`로 끝나고 3-1-2.의 파일이 없으면, 위 import에 걸리는 설정이 없다.
-- 3-1-2.의 파일이 있어도 이름이 `occ`로 끝나지 않으면, import 패턴(`*occ`)에 맞지 않는다.
-
-한쪽만 맞으면 `OCC_RELATED`의 단서로 남기고 3-2.로 진행한다. 3-2.에서 `OCC_STRUCTURE`가 되지 않아 `OCC_RELATED`로 분류되면, 만들다 만 것인지 다른 용도인지 사람이 확인한다.
+**이 문서의 판단**: 두 조건이 다 필요한 이유는 다음과 같다.
+- 이름만 `occ`로 끝나고 3-1-1-2.의 파일이 없으면, 위 import에 걸리는 설정이 없다.
+- 3-1-1-2.의 파일이 있어도 이름이 `occ`로 끝나지 않으면, import 패턴(`*occ`)에 맞지 않는다.
 
 **참고: OCC 엑스텐션 안의 위치**
 
-분류를 마친 뒤, OCC 엑스텐션 안에서 어느 파일이 OCC 부분인지 볼 때 쓴다. 이 가운데 판단에 쓰는 것은 `web-spring.xml`(3-1-2.)뿐이다.
+분류를 마친 뒤, OCC 엑스텐션 안에서 어느 파일이 OCC 부분인지 볼 때 쓴다. 이 가운데 판단에 쓰는 것은 `web-spring.xml`(3-1-1-2.)뿐이다.
 
 | 위치 | 내용 | 근거 |
 |---|---|---|
@@ -145,16 +155,13 @@
 
 ### 3-2. OCC AddOn으로 설치되어 있는가 → `OCC_STRUCTURE`
 
-공식 문서의 규칙은 다음과 같다. [O4 (deprecated)][o4]
+#### 3-2-1. 판정 방법 및 판정
 
-- OCC AddOn은 `yoccaddon` 템플릿으로 extgen해서 만든다.
-- `addoninstall`에서 `-DaddonStorefront.ycommercewebservices=<OCC 웹 서비스 엑스텐션>`을 지정해 설치한다.
-- `addoninstall` 스크립트는 **Commerce Web Services의 `extensioninfo.xml`에 AddOn 항목을 추가**한다.
-- AddOn의 `resources/<AddOn 이름>/web/spring/<AddOn 이름>-web-spring.xml`에 OCC 웹 서비스의 웹 컨텍스트에 추가되는 Bean을 정의한다.
-
-**이 문서의 판단**: 먼저 그 엑스텐션이 AddOn인지 확인한다. AddOn은 웹 부분을 `acceleratoraddon` 폴더에 둔다. [O4 (deprecated)][o4] OCC 웹 서비스 엑스텐션은 AddOn이 아닌 엑스텐션도 `requires-extension`으로 요구할 수 있으므로, `acceleratoraddon` 폴더가 없는 엑스텐션은 이 규칙으로 판단하지 않는다.
-
-그다음, AddOn이 어느 쪽에 설치됐는지는 **어느 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어가 있는지**로 구분한다.
+- 판정 방법: 다음 두 조건을 모두 만족한다.
+  - 3-2-1-1. `acceleratoraddon` 폴더가 있다(AddOn이다).
+  - 3-2-1-2. OCC 웹 서비스 엑스텐션(`commercewebservices`, 또는 `ycommercewebservices`로 만든 프로젝트의 웹 서비스 엑스텐션)의 `extensioninfo.xml`에 `requires-extension`으로 들어가 있다.
+- 판정: `OCC_STRUCTURE`
+- AddOn이 어느 엑스텐션의 `requires-extension`에 들어가 있는지에 따라 다음과 같이 판정한다.
 
 | AddOn을 `requires-extension`으로 가진 엑스텐션 | 분류 |
 |---|---|
@@ -162,9 +169,21 @@
 | storefront 엑스텐션 (예: `mstorefront`) | storefront AddOn. OCC 관련 단서가 따로 없으면 `NOT_OCC` |
 | 둘 다 | `OCC_STRUCTURE`. storefront 쪽에도 설치되어 있다는 것을 근거에 함께 남긴다 |
 
-`addoninstall` 실행 이력은 남지 않으므로, 실제 `extensioninfo.xml`을 확인한다.
+- `acceleratoraddon` 폴더가 없는 엑스텐션은 이 규칙으로 판단하지 않고 3-3.으로 진행한다.
+- `ycommercewebservices`로 만든 프로젝트의 웹 서비스 엑스텐션은 이름이 자유이므로 이름으로는 찾을 수 없다. 3-3.의 의존관계와, 3-2-2.의 「빌드 때 복사되어 생기는 파일」의 `web/addonsrc`로 찾는다.
 
-`ycommercewebservices`로 만든 프로젝트의 웹 서비스 엑스텐션은 이름이 자유이므로 이름으로는 찾을 수 없다. **이 문서의 판단**: 3-3.의 의존관계와, 아래 「빌드 때 복사되어 생기는 파일」의 `web/addonsrc`로 찾는다.
+#### 3-2-2. 근거
+
+공식 문서의 규칙은 다음과 같다. [O4 (deprecated)][o4]
+
+- OCC AddOn은 `yoccaddon` 템플릿으로 extgen해서 만든다.
+- `addoninstall`에서 `-DaddonStorefront.ycommercewebservices=<OCC 웹 서비스 엑스텐션>`을 지정해 설치한다.
+- `addoninstall` 스크립트는 **Commerce Web Services의 `extensioninfo.xml`에 AddOn 항목을 추가**한다.
+- AddOn의 `resources/<AddOn 이름>/web/spring/<AddOn 이름>-web-spring.xml`에 OCC 웹 서비스의 웹 컨텍스트에 추가되는 Bean을 정의한다.
+
+**이 문서의 판단**
+- AddOn은 웹 부분을 `acceleratoraddon` 폴더에 둔다. [O4 (deprecated)][o4] OCC 웹 서비스 엑스텐션은 AddOn이 아닌 엑스텐션도 `requires-extension`으로 요구할 수 있으므로, `acceleratoraddon` 폴더가 있는지로 AddOn을 구분한다(3-2-1-1.).
+- `addoninstall`은 설치 대상의 `extensioninfo.xml`에 AddOn 항목을 추가하므로, 어디에 설치되었는지는 `requires-extension`으로 구분한다(3-2-1-2.). `addoninstall` 실행 이력은 남지 않으므로, 실제 `extensioninfo.xml`을 확인한다.
 
 **빌드 때 복사되어 생기는 파일**
 
@@ -186,22 +205,44 @@
 
 ### 3-3. OCC 모듈에 의존하는가 → `OCC_RELATED`
 
+#### 3-3-1. 판정 방법 및 판정
+
+- 판정 방법: 다음 중 하나에 해당한다.
+  - 3-3-1-1. `commercewebservices` 또는 `commercewebservicescommons`를 `requires-extension`으로 가진다.
+  - 3-3-1-2. 이 엑스텐션을 요구하는 쪽이 OCC 엑스텐션(`OCC_OFFICIAL`, `OCC_STRUCTURE`)뿐이다.
+  - 3-3-1-3. `web/addonsrc/<OCC AddOn 이름>/`(OCC AddOn의 빌드 복사본)을 가지고 있다.
+- 판정: `OCC_RELATED`
+- `webservicescommons`(Web Services Commons 모듈)에 대한 의존만으로는 OCC로 보지 않는다.
+- 의존관계는 extension-analyzer의 `extension-activation.csv`(`dependencies`), `dependencies.csv`, `reverse-dependencies.csv`로 확인할 수 있다.
+
+#### 3-3-2. 근거
+
 공식 문서에 따르면, 엑스텐션이 다른 엑스텐션의 타입이나 기능을 쓸 때 `extensioninfo.xml`에 `requires-extension`으로 의존을 선언한다. [O7]
 
-**이 문서의 판단**: 다음 중 하나에 해당하면 `OCC_RELATED`로 분류한다.
+**이 문서의 판단**: 각 단서를 `OCC_RELATED`로 보는 이유는 다음과 같다.
 
 | 단서 | 이유 |
 |---|---|
-| `commercewebservices` 또는 `commercewebservicescommons`를 `requires-extension`으로 가진다 | OCC의 기능이나 DTO·매퍼를 쓰려고 의존했을 가능성이 높다 |
-| 이 엑스텐션을 요구하는 쪽이 OCC 엑스텐션(`OCC_OFFICIAL`, `OCC_STRUCTURE`)뿐이다 | OCC를 위한 부품일 가능성이 높다 |
-| `web/addonsrc/<OCC AddOn 이름>/`(OCC AddOn의 빌드 복사본)을 가지고 있다 | OCC AddOn이 설치된 OCC 웹 서비스 엑스텐션일 가능성이 있다(3-2.) |
+| 3-3-1-1. | OCC의 기능이나 DTO·매퍼를 쓰려고 의존했을 가능성이 높다 |
+| 3-3-1-2. | OCC를 위한 부품일 가능성이 높다 |
+| 3-3-1-3. | OCC AddOn이 설치된 OCC 웹 서비스 엑스텐션일 가능성이 있다(3-2-2.의 「빌드 때 복사되어 생기는 파일」) |
 
-- `webservicescommons`(Web Services Commons 모듈)에 대한 의존만으로는 OCC로 보지 않는다. 이 모듈이 OCC 전용인지는 공식 문서에서 확인하지 못했다.
-- 의존관계는 extension-analyzer의 `extension-activation.csv`(`dependencies`), `dependencies.csv`, `reverse-dependencies.csv`로 확인할 수 있다.
+`webservicescommons`를 단서에서 뺀 것은, 이 모듈이 OCC 전용인지 공식 문서에서 확인하지 못했기 때문이다.
 
 ### 3-4. OCC 전용 요소를 쓰는가 → `OCC_RELATED`
 
-3-1.~3-3.에 해당하지 않으면 파일 내용에서 아래 표의 OCC 전용 요소를 찾는다. 하나라도 있으면 `OCC_RELATED`로 분류한다. 아무것도 없으면 `NOT_OCC`다. 단, 엑스텐션의 파일 목록을 확인하지 못했다면 `UNDETERMINED`다.
+#### 3-4-1. 판정 방법 및 판정
+
+- 판정 방법: 파일 내용에 다음 OCC 전용 요소가 하나라도 있다.
+  - 3-4-1-1. `@WsDTOMapping` 어노테이션
+  - 3-4-1-2. `AbstractCustomMapper`를 상속한 클래스
+  - 3-4-1-3. Spring XML의 `<bean parent="fieldMapper">`
+  - 3-4-1-4. `...WsDTO` 클래스를 반환하는 Controller (이름 규칙에 따른 단서)
+- 판정: `OCC_RELATED`
+- 아무것도 없으면 `NOT_OCC`다. 단, 엑스텐션의 파일 목록을 확인하지 못했다면 `UNDETERMINED`다.
+- Facade, Data 객체, Converter·Populator, Accelerator 화면 리소스는 OCC 전용 요소로 보지 않는다.
+
+#### 3-4-2. 근거
 
 | 찾을 것 | 의미 | 근거 |
 |---|---|---|
