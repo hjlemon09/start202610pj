@@ -6,6 +6,7 @@
 - 입력 자료: [이행 조사 목차](../migration_content.txt), [현행 활성 엑스텐션 목록](../accelerator_extension_activated_list.txt)
 - 범위: 명시 등록할 엑스텐션, 이미 활성으로 기록된 엑스텐션, 자동 로딩 의존성, 기능별 선택 구성
 - 범위 밖: 실제 SAP 설치본 수정·빌드·기동, 데이터 이행 상세, 프런트엔드 구현, CCv2의 `manifest.json` 상세 작성
+- deprecated 표시: deprecated된 AddOn 방식 OCC를 다루는 공식 문서([S18 (deprecated)][s18])는 참조할 때마다 번호 옆에 `(deprecated)`를 붙인다.
 
 ## 1. 결론
 
