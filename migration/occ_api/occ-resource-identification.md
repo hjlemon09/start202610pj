@@ -7,6 +7,11 @@
 - 목적: 프로젝트에 있는 엑스텐션이 **OCC(REST 웹 서비스)용인지 먼저 구분**하고, 그다음 **필요한지 아닌지 검토**할 수 있게 한다.
 - 대상: SAP 공식 문서에 나오는 엑스텐션은 물론, **공식 문서에 나오지 않는 엑스텐션**(어떤 경위로 들어왔는지 모르지만 지금 있는 것)도 포함한다.
 - 범위: 소스 폴더와 설정 파일을 보고 정적으로 판단하는 방법. 서버를 띄워 실제 API를 호출해 확인하는 방법은 다루지 않는다.
+- 입력 자료:
+  - [이행 조사 목차](../migration_content.txt)(`migration_content.txt`): 대상 버전
+  - SAP Commerce의 설정 파일: `localextensions.xml`, 각 엑스텐션의 `extensioninfo.xml`
+  - extension-analyzer의 결과: `extension-activation.csv`, `dependencies.csv`, `reverse-dependencies.csv`
+  - extension-resource-analyzer의 결과: `resource-files.csv`
 - 근거 표시: SAP 공식 문서에 적힌 내용에는 출처 번호([O1] 등)를 단다. 공식 문서의 규칙이나 예시에서 이 문서가 끌어낸 판단에는 **「이 문서의 판단」**이라고 적는다.
 - deprecated 표시: deprecated된 AddOn 방식 OCC를 다루는 공식 문서([O2 (deprecated)][o2], [O3 (deprecated)][o3], [O4 (deprecated)][o4], [O16 (deprecated)][o16])는 참조할 때마다 번호 옆에 `(deprecated)`를 붙인다.
 
@@ -121,7 +126,7 @@
 | 이 엑스텐션을 요구하는 쪽이 OCC 엑스텐션(`OCC_OFFICIAL`, `OCC_STRUCTURE`)뿐이다 | OCC를 위한 부품일 가능성이 높다 |
 
 - `webservicescommons`(Web Services Commons 모듈)에 대한 의존만으로는 OCC로 보지 않는다. 이 모듈이 OCC 전용인지는 공식 문서에서 확인하지 못했다.
-- 의존관계는 extension-analyzer의 `extensions.csv`(`dependencies`), `dependencies.csv`, `reverse-dependencies.csv`로 확인할 수 있다.
+- 의존관계는 extension-analyzer의 `extension-activation.csv`(`dependencies`), `dependencies.csv`, `reverse-dependencies.csv`로 확인할 수 있다.
 
 ### 3-4. OCC 전용 요소를 쓰는가 → `OCC_RELATED`
 
@@ -187,10 +192,10 @@
 | 기록할 것 | 확인 방법 | 검토에서의 쓰임 |
 |---|---|---|
 | 분류 라벨과 근거 | 2., 3. | 근거가 공식 문서인지, 구조인지, 단서뿐인지 |
-| 활성화된 경위 | extension-analyzer `extensions.csv`의 `selection_status`(`EXPLICIT`/`AUTOLOAD`/`PLATFORM`/`DEPENDENCY`)와 `selected_by` | `localextensions.xml`에 직접 적혀 있는지, 다른 엑스텐션의 의존이나 자동 로딩으로 들어왔는지. 어떤 경위로 들어왔는지 모를 때 출발점이 된다 |
-| 이 엑스텐션을 요구하는 엑스텐션 | `reverse-dependencies.csv`, `extensions.csv`의 `selected_dependent_count` | 빼면 영향을 받는 엑스텐션 |
+| 활성화된 경위 | extension-analyzer `extension-activation.csv`의 `selection_status`(`EXPLICIT`/`AUTOLOAD`/`PLATFORM`/`DEPENDENCY`/`NOT_SELECTED`/`UNKNOWN`)와 `selected_by` | `localextensions.xml`에 직접 적혀 있는지, 다른 엑스텐션의 의존이나 자동 로딩으로 들어왔는지. 어떤 경위로 들어왔는지 모를 때 출발점이 된다. `NOT_SELECTED`면 활성화되지 않은 엑스텐션이므로, 빼도 되는지 검토 대상이 된다. `UNKNOWN`이면 설정이나 스캔에 문제가 있어 활성 여부를 판단하지 못한 것이다 |
+| 이 엑스텐션을 요구하는 엑스텐션 | `reverse-dependencies.csv`, `extension-activation.csv`의 `selected_dependent_count` | 빼면 영향을 받는 엑스텐션 |
 | 이 엑스텐션이 요구하는 엑스텐션 | `dependencies.csv` | 같이 따라 들어오는 엑스텐션 |
-| 위치 | `extensions.csv`의 `relative_dir`, `platform_extension` | SAP 배포물인지 프로젝트가 만든 것인지 구분하는 단서 |
+| 위치 | `extension-activation.csv`의 `relative_dir`, `platform_extension` | SAP 배포물인지 프로젝트가 만든 것인지 구분하는 단서 |
 | OCC AddOn이면 deprecated 여부 | [O2 (deprecated)][o2] | AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다 |
 
 **이 문서의 판단**: 위치는 단서일 뿐이다. 프로젝트가 SAP 배포물을 복사해 `bin/custom` 아래에 둔 경우도 있으므로 위치만으로 출처를 정하지 않는다.
