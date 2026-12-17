@@ -16,6 +16,8 @@
     - 開発環境の格納場所：（ここに記入）
   - Spring XMLのBean定義の調査結果：`spring-beans.csv`
     - 開発環境の格納場所：（ここに記入）
+  - Javaソースで使われているアノテーションの調査結果：`annotation-usages.csv`
+    - 開発環境の格納場所：（ここに記入）
 - 根拠の表示：SAP公式ドキュメントに書かれている内容には出典番号（[O1]など）を付ける。公式ドキュメントの規則や例からこのドキュメントが導いた判断には、**「このドキュメントの判断」**と書く。
 - deprecatedの表示：deprecatedになったAddOn方式のOCCを扱う公式ドキュメント（[O2 (deprecated)][o2]、[O3 (deprecated)][o3]、[O4 (deprecated)][o4]、[O16 (deprecated)][o16]）は、参照するたびに番号の横に`(deprecated)`を付ける。
 

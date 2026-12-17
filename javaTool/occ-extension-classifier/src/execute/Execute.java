@@ -13,7 +13,7 @@ import java.util.Set;
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument they are all ignored:
  * <pre>Execute [--extension-report &lt;csv|dir&gt;] [--resource-report &lt;csv|dir&gt;] [--ancestor-report &lt;csv|dir&gt;]
- *         [--spring-bean-report &lt;csv|dir&gt;] [--occ-web-extension &lt;name&gt; ...] [--only-active] [--out &lt;dir&gt;]</pre>
+ *         [--spring-bean-report &lt;csv|dir&gt;] [--annotation-report &lt;csv|dir&gt;] [--occ-web-extension &lt;name&gt; ...] [--only-active] [--out &lt;dir&gt;]</pre>
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
 public final class Execute {
@@ -28,6 +28,8 @@ public final class Execute {
                                                                                    //   java-ancestors.csv 또는 폴더. null이면 사용 안 함
     static final String SPRING_BEAN_REPORT = null;                                 // (선택) spring-bean-analyzer-from-xml의
                                                                                    //   spring-beans.csv 또는 폴더. null이면 사용 안 함
+    static final String ANNOTATION_REPORT = null;                                  // (선택) java-annotation-analyzer의
+                                                                                   //   annotation-usages.csv 또는 폴더. null이면 사용 안 함
     static final String[] OCC_WEB_EXTENSIONS = {                                   // ycommercewebservices로 만든 프로젝트의
             // "mycommercewebservices",                                            //   웹 서비스 extension 이름(OCC AddOn 설치 대상).
     };                                                                             //   commercewebservices, ycommercewebservices는 항상 포함
@@ -58,12 +60,13 @@ public final class Execute {
             options = new OccClassifier.Options(Path.of(EXTENSION_REPORT), Path.of(RESOURCE_REPORT),
                     ANCESTOR_REPORT == null ? null : Path.of(ANCESTOR_REPORT),
                     SPRING_BEAN_REPORT == null ? null : Path.of(SPRING_BEAN_REPORT),
+                    ANNOTATION_REPORT == null ? null : Path.of(ANNOTATION_REPORT),
                     new LinkedHashSet<>(List.of(OCC_WEB_EXTENSIONS)), ONLY_ACTIVE_EXTENSIONS, Path.of(OUT_DIR));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path extension = Path.of("../extension-analyzer/reports");
             Path resource = Path.of("../extension-resource-analyzer/reports");
-            Path ancestor = null, springBean = null, out = Path.of("reports");
+            Path ancestor = null, springBean = null, annotation = null, out = Path.of("reports");
             Set<String> occWeb = new LinkedHashSet<>();
             boolean activeOnly = false;
             for (int i = 0; i < args.length; i++) {
@@ -72,6 +75,7 @@ public final class Execute {
                     case "--resource-report" -> resource = Path.of(value(args, ++i, "--resource-report"));
                     case "--ancestor-report" -> ancestor = Path.of(value(args, ++i, "--ancestor-report"));
                     case "--spring-bean-report" -> springBean = Path.of(value(args, ++i, "--spring-bean-report"));
+                    case "--annotation-report" -> annotation = Path.of(value(args, ++i, "--annotation-report"));
                     case "--occ-web-extension" -> occWeb.add(value(args, ++i, "--occ-web-extension"));
                     case "--only-active" -> activeOnly = true;
                     case "--out" -> out = Path.of(value(args, ++i, "--out"));
@@ -82,11 +86,12 @@ public final class Execute {
                     default -> throw new IllegalArgumentException("Unknown argument: " + args[i]);
                 }
             }
-            options = new OccClassifier.Options(extension, resource, ancestor, springBean, occWeb, activeOnly, out);
+            options = new OccClassifier.Options(extension, resource, ancestor, springBean, annotation, occWeb, activeOnly, out);
         }
         System.err.println("[info]   extension-report=" + abs(options.extensionReport()) + ", resource-report="
                 + abs(options.resourceReport()) + ", ancestor-report=" + abs(options.ancestorReport())
-                + ", spring-bean-report=" + abs(options.springBeanReport()) + ", occ-web-extensions(extra)="
+                + ", spring-bean-report=" + abs(options.springBeanReport())
+                + ", annotation-report=" + abs(options.annotationReport()) + ", occ-web-extensions(extra)="
                 + options.occWebExtensions() + ", only-active=" + options.activeOnly() + ", out=" + abs(options.outRoot()));
 
         OccClassifier.Result result = OccClassifier.run(options);
@@ -95,6 +100,7 @@ public final class Execute {
         System.out.println("resource-files.csv       : " + result.resourceCsv());
         if (result.ancestorCsv() != null) System.out.println("java-ancestors.csv       : " + result.ancestorCsv());
         if (result.springBeanCsv() != null) System.out.println("spring-beans.csv         : " + result.springBeanCsv());
+        if (result.annotationCsv() != null) System.out.println("annotation-usages.csv    : " + result.annotationCsv());
         for (OccClassifier.Classified c : result.extensions()) {
             if (OccClassifier.NOT_OCC.equals(c.label())) continue;
             System.out.println("[" + c.label() + "] " + c.name()
@@ -125,7 +131,7 @@ public final class Execute {
     private static void usage() {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd [--extension-report <csv|dir>] [--resource-report <csv|dir>]"
-                + " [--ancestor-report <csv|dir>] [--spring-bean-report <csv|dir>]"
+                + " [--ancestor-report <csv|dir>] [--spring-bean-report <csv|dir>] [--annotation-report <csv|dir>]"
                 + " [--occ-web-extension <name>]... [--only-active] [--out <reports dir>]");
     }
 }

@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
  * <li>extension-resource-analyzer: resource-files.csv (file paths), target-extensions.csv (which were scanned)</li>
  * <li>optional java-ancestor-analyzer: java-ancestors.csv (classes extending AbstractCustomMapper)</li>
  * <li>optional spring-bean-analyzer-from-xml: spring-beans.csv (beans with parent fieldMapper)</li>
+ * <li>optional java-annotation-analyzer: annotation-usages.csv (uses of @WsDTOMapping)</li>
  * </ul>
  * Rules: migration/occ_api/occ-resource-identification.md.
  */
@@ -41,6 +42,8 @@ public final class OccClassifier {
     static final String ABSTRACT_CUSTOM_MAPPER = "de.hybris.platform.webservicescommons.mapping.mappers.AbstractCustomMapper";
     /** Spring parent bean names of field mappings (fieldMapper is the alias of defaultFieldMapper). */
     static final Set<String> FIELD_MAPPER_PARENTS = Set.of("fieldMapper", "defaultFieldMapper");
+    /** Simple name of the web services mapping annotation (its package is not checked). */
+    static final String WSDTO_MAPPING = "WsDTOMapping";
     private static final Set<String> SELECTED = Set.of("EXPLICIT", "AUTOLOAD", "PLATFORM", "DEPENDENCY");
     private static final Pattern OCC_SPRING = Pattern.compile("^resources/occ/v2/([^/]+)/web/spring/([^/]+-web-spring\\.xml)$");
     private static final Pattern ADDON_COPY = Pattern.compile("^web/addonsrc/([^/]+)/.+");
@@ -51,12 +54,13 @@ public final class OccClassifier {
      * @param resourceReport   extension-resource-analyzer resource-files.csv, a result folder, or its reports folder
      * @param ancestorReport   optional java-ancestor-analyzer java-ancestors.csv or folder; null = not used
      * @param springBeanReport optional spring-bean-analyzer-from-xml spring-beans.csv or folder; null = not used
+     * @param annotationReport optional java-annotation-analyzer annotation-usages.csv or folder; null = not used
      * @param occWebExtensions extra OCC web service extensions (copies of ycommercewebservices) besides the defaults
      * @param activeOnly       true: only activated extensions (selection_status EXPLICIT/AUTOLOAD/PLATFORM/DEPENDENCY)
      * @param outRoot          parent folder of the per-run result folder
      */
     public record Options(Path extensionReport, Path resourceReport, Path ancestorReport, Path springBeanReport,
-            Set<String> occWebExtensions, boolean activeOnly, Path outRoot) {
+            Path annotationReport, Set<String> occWebExtensions, boolean activeOnly, Path outRoot) {
     }
 
     /** One piece of evidence. */
@@ -70,7 +74,7 @@ public final class OccClassifier {
     }
 
     public record Result(Path reportDir, Path extensionCsv, Path dependenciesCsv, Path resourceCsv, Path ancestorCsv,
-            Path springBeanCsv, Options options, Set<String> occWebExtensions, List<Classified> extensions,
+            Path springBeanCsv, Path annotationCsv, Options options, Set<String> occWebExtensions, List<Classified> extensions,
             List<String> warnings, boolean inputsComplete) {
         public long count(String label) {
             return extensions.stream().filter(e -> e.label().equals(label)).count();
@@ -161,6 +165,16 @@ public final class OccClassifier {
                     "spring-bean-analyzer-from-xml");
             readSpringBeans(springBeanCsv, fieldMapperEvidence);
         }
+        Path annotationCsv = null;
+        Map<String, List<Evidence>> mappingEvidence = new TreeMap<>();
+        if (options.annotationReport() != null) {
+            annotationCsv = ReportLocator.locate(options.annotationReport(), "annotation-usages.csv",
+                    "java-annotation-analyzer");
+            if ("false".equalsIgnoreCase(ReportLocator.summary(annotationCsv.getParent()).get("complete")))
+                warnings.add("java-annotation-analyzer summary.csv: complete=false (some .java files could not be read"
+                        + " or some extensions were not in its input)");
+            readAnnotations(annotationCsv, mappingEvidence);
+        }
 
         Set<String> occWeb = new TreeSet<>(DEFAULT_OCC_WEB_EXTENSIONS);
         for (String name : options.occWebExtensions()) if (name != null && !name.isBlank()) occWeb.add(name.trim());
@@ -229,6 +243,7 @@ public final class OccClassifier {
                     if (strongLabel.containsKey(copy))
                         ev.add(new Evidence(name, "CONTAINS_OCC_ADDON_COPY", "web/addonsrc/" + copy
                                 + "/ (build copy of an OCC AddOn: this may be an OCC web service extension)", ""));
+            ev.addAll(mappingEvidence.getOrDefault(name, List.of()));
             ev.addAll(mapperEvidence.getOrDefault(name, List.of()));
             ev.addAll(fieldMapperEvidence.getOrDefault(name, List.of()));
             if (hasResources && r.wsdtoFiles > 0)
@@ -241,7 +256,7 @@ public final class OccClassifier {
                     occDependents, status, ev));
         }
         Result result = new Result(ReportWriter.createDirectory(options.outRoot()), activationCsv, dependenciesCsv,
-                resourceCsv, ancestorCsv, springBeanCsv, options, Collections.unmodifiableSet(occWeb), out, warnings,
+                resourceCsv, ancestorCsv, springBeanCsv, annotationCsv, options, Collections.unmodifiableSet(occWeb), out, warnings,
                 inputsComplete);
         ReportWriter.write(result);
         return result;
@@ -280,6 +295,24 @@ public final class OccClassifier {
         for (Map.Entry<String, String> e : status.entrySet())
             if ("SCANNED".equals(e.getValue())) map.computeIfAbsent(e.getKey(), k -> new Resources());
         return map;
+    }
+
+    /** Uses of @WsDTOMapping (matched by simple name; copies from another extension are skipped). */
+    static void readAnnotations(Path csv, Map<String, List<Evidence>> out) throws IOException {
+        try (Csv.Reader reader = new Csv.Reader(csv, "extension", "relative_path", "simple_name", "annotation", "line")) {
+            Map<String, String> row;
+            while ((row = reader.next()) != null) {
+                if ("TRUE".equalsIgnoreCase(row.getOrDefault("generated_source", ""))) continue;
+                if (!WSDTO_MAPPING.equals(row.get("simple_name").trim())) continue;
+                String ext = row.get("extension");
+                if (ext.isEmpty()) continue;
+                String type = row.getOrDefault("enclosing_type", "");
+                out.computeIfAbsent(ext, k -> new ArrayList<>()).add(new Evidence(ext, "WSDTO_MAPPING_ANNOTATION",
+                        "@" + row.get("annotation") + (type.isEmpty() ? "" : " on " + type)
+                                + " (web services mapping bean), resolution " + row.getOrDefault("resolution", ""),
+                        row.get("relative_path") + ":" + row.get("line")));
+            }
+        }
     }
 
     /** Classes whose extends chain reaches AbstractCustomMapper (copies from another extension are skipped). */
