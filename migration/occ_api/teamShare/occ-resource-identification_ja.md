@@ -58,7 +58,7 @@
 - deprecated：AddOn方式のOCC v2は2205からdeprecatedで、削除スケジュールが発表されている。SAPはextension方式での実装を推奨している。[O2 (deprecated)][o2] [O16 (deprecated)][o16]
 - `cmsocc`と`yocc`の個別ページ（[O10] [O15]）は2205のドキュメントである。`cmsocc`の2211での役割は[O11]で確認した。
 - `webservicescommons`（Web Services Commonsモジュール）はこの表に入れない。OCC専用かどうかは公式ドキュメントで確認できなかった（3-3.）。
-- 上の表にないエクステンションは、SAP Help Portalで**エクステンション名で検索**する。公式ドキュメントでOCC用という説明が見つかれば`OCC_OFFICIAL`に分類し、そのドキュメントのURLを根拠として残す。見つからなければ3.に進む。
+- 上の表は、今回の調査で公式ドキュメントにより確認したエクステンションのすべてである。表にないエクステンションは3.の規則で判断する。
 
 ---
 
@@ -202,7 +202,7 @@
 
 ## 7. 判断の順序（チェックリスト）
 
-- 7-1. 公式ドキュメントにOCC用として載っているか？（2.） → `OCC_OFFICIAL`
+- 7-1. 2.の表（公式ドキュメントにOCC用として載っているエクステンション）にあるか？（2.） → `OCC_OFFICIAL`
 - 7-2. 名前が`occ`で終わり、`resources/occ/v2/<名前>/web/spring/*-web-spring.xml`があるか？（3-1.） → `OCC_STRUCTURE`
 - 7-3. `acceleratoraddon`フォルダがあり、OCCウェブサービスエクステンションの`extensioninfo.xml`に`requires-extension`として入っているAddOnか？（3-2.） → `OCC_STRUCTURE`
 - 7-4. `commercewebservices`または`commercewebservicescommons`に依存しているか、またはOCCエクステンションだけがこのエクステンションを要求しているか？（3-3.） → `OCC_RELATED`

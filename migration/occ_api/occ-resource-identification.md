@@ -59,7 +59,7 @@
 - deprecated: AddOn 방식 OCC v2는 2205부터 deprecated이고 삭제 일정이 발표되어 있다. SAP는 extension 방식 구현을 권장한다. [O2 (deprecated)][o2] [O16 (deprecated)][o16]
 - `cmsocc`와 `yocc`의 개별 페이지([O10] [O15])는 2205 문서다. `cmsocc`의 2211 역할은 [O11]로 확인했다.
 - `webservicescommons`(Web Services Commons 모듈)는 이 표에 넣지 않는다. OCC 전용인지는 공식 문서에서 확인하지 못했다(3-3.).
-- 위 표에 없는 엑스텐션은 SAP Help Portal에서 **엑스텐션 이름으로 검색**한다. 공식 문서에서 OCC용이라는 설명을 찾으면 `OCC_OFFICIAL`로 분류하고 그 문서의 URL을 근거로 남긴다. 찾지 못하면 3.으로 넘어간다.
+- 위 표는 이번 조사에서 공식 문서로 확인한 엑스텐션 전부다. 표에 없는 엑스텐션은 3.의 규칙으로 판단한다.
 
 ---
 
@@ -203,7 +203,7 @@
 
 ## 7. 판단 순서 (체크리스트)
 
-- 7-1. 공식 문서에 OCC용으로 나오는가? (2.) → `OCC_OFFICIAL`
+- 7-1. 2.의 표(공식 문서에 OCC용으로 나오는 엑스텐션)에 있는가? (2.) → `OCC_OFFICIAL`
 - 7-2. 이름이 `occ`로 끝나고 `resources/occ/v2/<이름>/web/spring/*-web-spring.xml`이 있는가? (3-1.) → `OCC_STRUCTURE`
 - 7-3. `acceleratoraddon` 폴더가 있고, OCC 웹 서비스 엑스텐션의 `extensioninfo.xml`에 `requires-extension`으로 들어간 AddOn인가? (3-2.) → `OCC_STRUCTURE`
 - 7-4. `commercewebservices` 또는 `commercewebservicescommons`에 의존하거나, OCC 엑스텐션만이 이 엑스텐션을 요구하는가? (3-3.) → `OCC_RELATED`
