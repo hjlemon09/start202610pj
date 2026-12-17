@@ -209,7 +209,7 @@
   - 3-4-1-1. `@WsDTOMapping`アノテーション
   - 3-4-1-2. `AbstractCustomMapper`を継承したクラス
   - 3-4-1-3. Spring XMLの`<bean parent="fieldMapper">`
-  - 3-4-1-4. `...WsDTO`クラスを返すController（命名規則による手がかり）
+  - 3-4-1-4. 名前が`...WsDTO.java`で終わるファイル（命名規則による手がかり）
 - 判定：`OCC_RELATED`
 - 何もなければ`NOT_OCC`である。ただし、エクステンションのファイル一覧を確認できなかった場合は`UNDETERMINED`である。
 - Facade、Dataオブジェクト、Converter・Populator、Acceleratorの画面リソースは、OCC専用の要素とみなさない。
@@ -221,9 +221,7 @@
 | `@WsDTOMapping`アノテーション | ウェブサービスのマッピング専用のOrika converter、mapper、filter。`DefaultDataMapper`はこのアノテーションが付いたBeanだけを登録する | [O5] |
 | `AbstractCustomMapper`を継承したクラス | ウェブサービスのマッピング用のカスタムmapper（`webservicescommons`） | [O5] |
 | Spring XMLの`<bean parent="fieldMapper">` | ウェブサービスのマッピングのフィールド名マッピング | [O5] |
-| `...WsDTO`クラスを返すController | OCCのレスポンスDTOを返すREST Controller | [O1] [O4 (deprecated)][o4]（例のコード） |
-
-**このドキュメントの判断**：`WsDTO`で終わるクラス名は、公式ドキュメントの例（`NewResourceWsDTO`、`PaymentDetailsWsDTO`、`SpellingSuggestionWsDTO`）で使われている命名規則である。ただし、この命名規則を強制する根拠は見つからなかったため、**手がかりとしてだけ使い、確定の根拠には使わない。**
+| 名前が`...WsDTO.java`で終わるファイル | OCCのレスポンスDTOクラス。公式ドキュメントの例（`NewResourceWsDTO`、`PaymentDetailsWsDTO`、`SpellingSuggestionWsDTO`）の命名規則 | [O1] [O4 (deprecated)][o4]（例のコード） |
 
 **OCC専用に分類しないもの**
 
