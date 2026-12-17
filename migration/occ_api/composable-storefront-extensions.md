@@ -152,7 +152,7 @@ OAuth 3개는 이 예시에 신규 추가 대상으로 넣지 않았다. **기�
 <extension name="customerticketingocc"/>
 ```
 
-새 OCC 엑스텐션은 기존 AddOn을 JSP Storefront에 붙이는 방식과 구분한다. `cmsocc` 등을 도입하는 절차에 구형 `ant addoninstall`을 일률적으로 추가하지 않는다. SAP는 AddOn 기반 OCC v2 대신 extension 기반 구현을 권장한다. [S08][s08] [S18][s18]
+새 OCC 엑스텐션은 기존 AddOn을 JSP Storefront에 붙이는 방식과 구분한다. `cmsocc` 등을 도입하는 절차에 구형 `ant addoninstall`을 일률적으로 추가하지 않는다. SAP는 AddOn 기반 OCC v2 대신 extension 기반 구현을 권장한다. [S08][s08] [S18 (deprecated)][s18]
 
 ## 6. 일률적인 추가 대상으로 삼지 않는 항목
 
@@ -171,7 +171,7 @@ SAP의 2205 Composable Storefront 설치 문서는 자체 데이터도 사용할
 ### 6.2 구형 OCC·JSP UI·테스트용 엑스텐션
 
 - `oauth2`: 대상 JDK 21 트랙에서는 새 OAuth 3개 엑스텐션으로 대체되었다. 구형 설치 예제를 따라 다시 추가하지 않는다. [S06][s06] [S07][s07]
-- `ycommercewebservices`, `cmsoccaddon`, `acceleratorwebservicesaddon`, `b2boccaddon`: 새 구성은 `commercewebservices`와 extension 기반 OCC를 기준으로 조사한다. 구형 OCC AddOn을 신규 구성의 기본 선택으로 삼지 않는다. [S02][s02] [S18][s18]
+- `ycommercewebservices`, `cmsoccaddon`, `acceleratorwebservicesaddon`, `b2boccaddon`: 새 구성은 `commercewebservices`와 extension 기반 OCC를 기준으로 조사한다. 구형 OCC AddOn을 신규 구성의 기본 선택으로 삼지 않는다. [S02][s02] [S18 (deprecated)][s18]
 - `yocc`: 프로젝트 OCC를 생성하기 위한 템플릿이다. 프로젝트 API가 필요할 때 생성한 `*occ` 엑스텐션을 등록한다. 템플릿 자체를 모든 프로젝트의 운영 필수로 등록하는 것은 아니다. [S14][s14]
 - `commercewebservicestests`, `b2bocctests`, 그 밖의 `*occtests`: 테스트 수행 구성과 일반 운영 기능 구성을 구분한다. 현행에 포함돼 있다는 이유만으로 이번 조사에서 제거하지는 않는다. [S02][s02]
 - 기존 JSP용 AddOn·Backoffice·SmartEdit: 현행 기능과 편집·관리 도구의 사용 여부에 따라 유지·이행을 판단한다. 새 Storefront API의 명시 추가 목록과 별도로 관리한다.
@@ -254,7 +254,7 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 | [S15][s15] | API Documentation for 2211-jdk21 Updates | JDK 21 트랙에서도 cmsocc와 cmswebservices가 별도 API로 제공되는지 확인. 최신·preview 열을 실제 적용 버전으로 혼동하지 않음. |
 | [S16][s16] | Installing SAP Commerce Cloud 2205 for use with Composable Storefront | 본문 대상은 Commerce 2205. 샘플 레시피·spartacussampledata의 성격과 자체 데이터 사용 가능성만 보조 근거로 사용. |
 | [S17][s17] | Complementary Products, Product Packs, and Services | Commerce Cloud 2211. Composable Storefront 버전 호환성과 기능별 API 제공 버전을 확인할 필요. |
-| [S18][s18] | Omni Commerce Connect | Commerce Cloud 2211. AddOn 기반 OCC v2의 deprecated 상태와 extension 기반 구현 권장. |
+| [S18 (deprecated)][s18] | Omni Commerce Connect | Commerce Cloud 2211. AddOn 기반 OCC v2의 deprecated 상태와 extension 기반 구현 권장. |
 | [S19][s19] | Common Pitfalls in Transition to New OCC Extensions | Commerce Cloud 2211. B2B 경로 충돌과 occ.rewrite.overlapping.paths.enabled 등 이행 시 주의점. |
 | [S20][s20] | B2B Account Summaries | Composable Storefront 2211 가이드. 해당 기능에서 spartacussampledata 미사용 시 ImpEx로 구성하는 대안. |
 
@@ -277,7 +277,7 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 - S15: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/89dcf2f41a1d4de98b439b4da0968603.html>
 - S16: <https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/cfcf687ce2544bba9799aa6c8314ecd0/c71881990a354faa94172efdd9d2e7ca.html?locale=en-US>
 - S17: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/24fc607154ce4317bdebf85dce87bf07.html>
-- S18: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/8c19ab00866910148f87bf32d4a60d38.html?locale=en-US&q=occ>
+- S18 (deprecated): <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/8c19ab00866910148f87bf32d4a60d38.html?locale=en-US&q=occ>
 - S19: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/106d919b1af34efe9e3744f841af11ec.html>
 - S20: <https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/eaef8c61b6d9477daf75bff9ac1b7eb4/a8b666a8089b450c9a021e510230dab9.html>
 
