@@ -127,6 +127,7 @@ static final String OUT_DIR = "reports";
 
 | 열 | 내용 |
 |---|---|
+| `extension_no` | 시작 extension의 번호. TXT의 `번호.`, `targets.csv`의 `extension_no`와 같음 |
 | `extension` | 시작 extension(이름 뒤에 표시. 예: `mmmcore (custom)`) |
 | `relative_path` | 시작 extension의 폴더(`HYBRIS_HOME` 기준, `extension-activation.csv`의 `relative_dir`) |
 | `absolute_path` | 시작 extension의 절대 경로 폴더(`xml_path`의 부모 폴더) |
@@ -138,7 +139,7 @@ static final String OUT_DIR = "reports";
 
 | 파일 | 내용 |
 |---|---|
-| `targets.csv` | 대상 extension마다 표시(`label`, 괄호 없이), `status`(`FOUND`/`NOT_IN_REPORT`), 선택 상태, 경로, 경로 수, 최대 깊이, `end_reason`별 경로 수, 따라가서 나온 extension 종류 수 |
+| `targets.csv` | 대상 extension마다 번호(`extension_no`, `NOT_IN_REPORT`는 빈 값), 표시(`label`, 괄호 없이), `status`(`FOUND`/`NOT_IN_REPORT`), 선택 상태, 경로, 경로 수, 최대 깊이, `end_reason`별 경로 수, 따라가서 나온 extension 종류 수 |
 | `summary.csv` | 사용한 입력, 대상 조건, 대상 수, 전체 경로 수, `end_reason`별 경로 수, 최대 깊이, `complete`, 경고 |
 
 ## 한계

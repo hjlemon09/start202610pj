@@ -10,12 +10,12 @@ final class ReportWriter {
 
     static void write(ExtensionDependencyTree.Result r) throws IOException {
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("targets.csv"))) {
-            Csv.row(out, "extension", "label", "status", "selection_status", "relative_path", "absolute_path",
+            Csv.row(out, "extension_no", "extension", "label", "status", "selection_status", "relative_path", "absolute_path",
                     "route_count", "max_depth", "leaf_routes", "not_found_routes", "cycle_routes", "depth_limit_routes",
                     "reachable_extension_count");
             for (ExtensionDependencyTree.Target t : r.targets()) {
                 ExtensionDependencyTree.Extension e = t.extension;
-                Csv.row(out, t.name(), e == null ? "" : e.label(), t.status(), e == null ? "" : e.selectionStatus(), e == null ? "" : e.relativeDir(),
+                Csv.row(out, t.number() == 0 ? "" : t.number(), t.name(), e == null ? "" : e.label(), t.status(), e == null ? "" : e.selectionStatus(), e == null ? "" : e.relativeDir(),
                         e == null ? "" : e.absolutePath(), t.routes(), t.maxDepth(), t.leaf, t.notFound, t.cycle,
                         t.depthLimit, t.reachableCount());
             }

@@ -65,7 +65,7 @@ public final class ExtensionDependencyTreeTest {
                 && Path.of(routes.get(0).get("absolute_path")).equals(Path.of("C:/hybris/bin/custom/shop")), "paths: " + routes.get(0));
         String header = Files.readString(r.reportDir().resolve("dependency-routes.csv"), StandardCharsets.UTF_8).lines()
                 .findFirst().orElseThrow();
-        check(header.startsWith("\uFEFF\"extension\",\"relative_path\",\"absolute_path\",\"level1\",\"level2\"")
+        check(header.startsWith("\uFEFF\"extension_no\",\"extension\",\"relative_path\",\"absolute_path\",\"level1\",\"level2\"")
                 && header.endsWith("\"level30\",\"depth\",\"end_reason\""), "header: " + header);
 
         // 2. Scope bin/custom (written without "bin/"), active only: unsel is left out; cycles and the depth limit.
@@ -77,6 +77,16 @@ public final class ExtensionDependencyTreeTest {
         routes = Csv.read(r.reportDir().resolve("dependency-routes.csv"), "extension", "level1", "level30", "depth", "end_reason");
         Map<String, List<String>> byExt = routes.stream().collect(Collectors.groupingBy(m -> m.get("extension"),
                 Collectors.mapping(ExtensionDependencyTreeTest::route, Collectors.toList())));
+        // The number column matches the numbered lines of the tree and targets.csv.
+        Map<String, String> noByExt = new java.util.HashMap<>();
+        for (Map<String, String> m : Csv.read(r.reportDir().resolve("dependency-routes.csv"), "extension_no", "extension"))
+            noByExt.put(m.get("extension"), m.get("extension_no"));
+        for (Map<String, String> m : Csv.read(r.reportDir().resolve("targets.csv"), "extension_no", "extension", "label")) {
+            String shown = m.get("label").isEmpty() ? m.get("extension") : m.get("extension") + " (" + m.get("label") + ")";
+            check(m.get("extension_no").equals(noByExt.get(shown)), "number of " + shown);
+        }
+        String treeText = Files.readString(r.reportDir().resolve("dependency-tree.txt"), StandardCharsets.UTF_8);
+        check(treeText.contains("\r\n" + noByExt.get("cyc1 (custom)") + ". cyc1 (custom)  "), "tree number of cyc1");
         check(byExt.get("cyc1 (custom)").equals(List.of("cyc1 (custom)>cyc2 (custom)>cyc1 (custom)|2|CYCLE")),
                 "cycle: " + byExt.get("cyc1 (custom)"));
         Map<String, String> deep = routes.stream().filter(m -> m.get("extension").equals("deep0 (custom)")).findFirst().orElseThrow();

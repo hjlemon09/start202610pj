@@ -94,6 +94,8 @@ public final class ExtensionDependencyTree {
         final String status;
         final Extension extension;
         long routes, leaf, notFound, cycle, depthLimit;
+        /** 1-based number in the tree and in the CSVs; 0 for a name that is not in the report. */
+        int number;
         int maxDepth;
         final Set<String> reachable = new HashSet<>();
 
@@ -105,6 +107,7 @@ public final class ExtensionDependencyTree {
 
         public String name() { return name; }
         public String status() { return status; }
+        public int number() { return number; }
         public long routes() { return routes; }
         public int maxDepth() { return maxDepth; }
         public long cycleRoutes() { return cycle; }
@@ -193,7 +196,7 @@ public final class ExtensionDependencyTree {
         Path reportDir = Files.createTempDirectory(options.outRoot(), timestamp + "_").toAbsolutePath().normalize();
         try (BufferedWriter tree = Files.newBufferedWriter(reportDir.resolve(FILES.get(0)), StandardCharsets.UTF_8);
              BufferedWriter routes = Csv.writer(reportDir.resolve(FILES.get(1)))) {
-            List<Object> header = new ArrayList<>(List.of("extension", "relative_path", "absolute_path"));
+            List<Object> header = new ArrayList<>(List.of("extension_no", "extension", "relative_path", "absolute_path"));
             for (int i = 1; i <= MAX_LEVELS; i++) header.add("level" + i);
             header.add("depth");
             header.add("end_reason");
@@ -220,6 +223,7 @@ public final class ExtensionDependencyTree {
     /** {@code number}: 1-based number of the start extension, written before its name in the tree. */
     private void start(Target t, int number) throws IOException {
         current = t;
+        t.number = number;
         Extension e = t.extension;
         tree.write(number + ". " + e.display() + "  " + e.relativeDir() + "  [" + e.selectionStatus() + "]\r\n");
         onPath.clear();
@@ -267,13 +271,14 @@ public final class ExtensionDependencyTree {
 
     private void route(int depth, String reason) throws IOException {
         Extension e = current.extension;
-        Object[] row = new Object[3 + MAX_LEVELS + 2];
-        row[0] = e.display();
-        row[1] = e.relativeDir();
-        row[2] = e.absolutePath();
-        for (int i = 0; i < MAX_LEVELS; i++) row[3 + i] = i < depth ? levels[i] : "";
-        row[3 + MAX_LEVELS] = depth;
-        row[4 + MAX_LEVELS] = reason;
+        Object[] row = new Object[4 + MAX_LEVELS + 2];
+        row[0] = current.number;
+        row[1] = e.display();
+        row[2] = e.relativeDir();
+        row[3] = e.absolutePath();
+        for (int i = 0; i < MAX_LEVELS; i++) row[4 + i] = i < depth ? levels[i] : "";
+        row[4 + MAX_LEVELS] = depth;
+        row[5 + MAX_LEVELS] = reason;
         Csv.row(routes, row);
         current.routes++;
         current.maxDepth = Math.max(current.maxDepth, depth);
