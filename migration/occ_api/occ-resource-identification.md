@@ -9,8 +9,7 @@
 - 범위: 소스 폴더와 설정 파일을 보고 정적으로 판단하는 방법. 서버를 띄워 실제 API를 호출해 확인하는 방법은 다루지 않는다.
 - 입력 자료:
   - [이행 조사 목차](../migration_content.txt)(`migration_content.txt`): 대상 버전
-  - SAP Commerce의 설정 파일: `localextensions.xml`, 각 엑스텐션의 `extensioninfo.xml`
-  - extension-analyzer의 결과: `extension-activation.csv`, `dependencies.csv`, `reverse-dependencies.csv`
+  - extension-analyzer의 결과(`localextensions.xml`, `extensioninfo.xml`): `extension-activation.csv`, `dependencies.csv`, `reverse-dependencies.csv`
   - extension-resource-analyzer의 결과: `resource-files.csv`
 - 근거 표시: SAP 공식 문서에 적힌 내용에는 출처 번호([O1] 등)를 단다. 공식 문서의 규칙이나 예시에서 이 문서가 끌어낸 판단에는 **「이 문서의 판단」**이라고 적는다.
 - deprecated 표시: deprecated된 AddOn 방식 OCC를 다루는 공식 문서([O2 (deprecated)][o2], [O3 (deprecated)][o3], [O4 (deprecated)][o4], [O16 (deprecated)][o16])는 참조할 때마다 번호 옆에 `(deprecated)`를 붙인다.

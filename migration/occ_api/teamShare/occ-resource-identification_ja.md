@@ -8,8 +8,7 @@
 - 対象：SAP公式ドキュメントに載っているエクステンションはもちろん、**公式ドキュメントに載っていないエクステンション**（どういう経緯で入ったか分からないが、今あるもの）も含む。
 - 範囲：ソースフォルダと設定ファイルを見て静的に判断する方法。サーバーを起動して実際にAPIを呼び出して確認する方法は扱わない。
 - 入力資料：
-  - SAP Commerceの設定ファイル：`localextensions.xml`、各エクステンションの`extensioninfo.xml`
-  - エクステンションの有効化・依存関係の調査結果：`extension-activation.csv`、`dependencies.csv`、`reverse-dependencies.csv`
+  - エクステンションの有効化・依存関係の調査結果（`localextensions.xml`、`extensioninfo.xml`）：`extension-activation.csv`、`dependencies.csv`、`reverse-dependencies.csv`
     - 開発環境の格納場所：（ここに記入）
   - エクステンション内のファイルの調査結果：`resource-files.csv`
     - 開発環境の格納場所：（ここに記入）
