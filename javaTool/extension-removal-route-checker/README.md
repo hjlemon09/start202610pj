@@ -99,6 +99,7 @@ static final String OUT_DIR = "reports";
 
 | 열 | 내용 |
 |---|---|
+| `extension_no` | 시작 extension의 번호(`dependency-routes.csv`의 `extension_no` 그대로. 그 열이 없는 예전 결과면 빈 값) |
 | `extension`, `relative_path`, `absolute_path` | 시작 extension |
 | `removal_warning` | 경고 경로가 하나라도 있으면 `Removal Warning` |
 | `start_is_removal_extension` | 시작 extension 자신이 삭제 대상인지 |

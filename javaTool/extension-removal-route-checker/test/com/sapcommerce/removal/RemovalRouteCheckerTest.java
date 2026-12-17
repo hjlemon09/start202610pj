@@ -62,13 +62,15 @@ public final class RemovalRouteCheckerTest {
                 "original columns kept");
         String header = Files.readString(r.reportDir().resolve("route-removal-check.csv"), StandardCharsets.UTF_8).lines()
                 .findFirst().orElseThrow();
-        check(header.startsWith("\uFEFF\"extension\",\"relative_path\",\"absolute_path\",\"level1\"")
+        check(header.startsWith("\uFEFF\"extension_no\",\"extension\",\"relative_path\",\"absolute_path\",\"level1\"")
                 && header.endsWith("\"end_reason\",\"removal_warning\",\"removal_extensions\",\"removal_positions\","
                         + "\"first_removal_level\""), "header: " + header);
 
         Map<String, Map<String, String>> starts = byKey(Csv.read(r.reportDir().resolve("extension-removal-summary.csv"),
                 "extension", "removal_warning", "start_is_removal_extension", "route_count", "warning_route_count",
                 "removal_extensions", "depth_limit_routes_without_warning"), "extension");
+        check(starts.get("shop").get("extension_no").equals("1") && starts.get("mstore (custom)").get("extension_no").equals("4"),
+                "extension_no: " + starts.get("mstore (custom)"));
         check(starts.get("shop").get("removal_warning").isEmpty() && starts.get("shop").get("route_count").equals("3"), "shop");
         check(starts.get("mstore (custom)").get("removal_warning").equals("Removal Warning")
                 && starts.get("mstore (custom)").get("removal_extensions").equals("acceleratorstorefrontcommons (standard, deprecated)"),
@@ -130,13 +132,20 @@ public final class RemovalRouteCheckerTest {
     }
 
     private static void writeRoutes(Path dir, List<List<String>> routes, String complete) throws Exception {
-        List<String> header = new ArrayList<>(List.of("extension", "relative_path", "absolute_path"));
+        List<String> header = new ArrayList<>(List.of("extension_no", "extension", "relative_path", "absolute_path"));
         for (int i = 1; i <= 30; i++) header.add("level" + i);
         header.add("depth");
         header.add("end_reason");
         List<List<String>> rows = new ArrayList<>();
         rows.add(header);
-        rows.addAll(routes);
+        List<String> seen = new ArrayList<>();
+        for (List<String> route : routes) {
+            if (!seen.contains(route.get(0))) seen.add(route.get(0));
+            List<String> numbered = new ArrayList<>();
+            numbered.add(String.valueOf(seen.indexOf(route.get(0)) + 1));
+            numbered.addAll(route);
+            rows.add(numbered);
+        }
         write(dir.resolve("dependency-routes.csv"), rows);
         write(dir.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("complete", complete)));
     }

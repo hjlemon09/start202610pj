@@ -50,6 +50,8 @@ public final class RemovalRouteChecker {
     /** Per start extension. */
     static final class Start {
         final String name, relativePath, absolutePath;
+        /** extension_no of dependency-routes.csv (empty for an older result without that column). */
+        String number = "";
         long routes, warningRoutes, depthLimitWithoutWarning;
         boolean startIsRemoval;
         final Set<String> removals = new LinkedHashSet<>();
@@ -140,6 +142,7 @@ public final class RemovalRouteChecker {
                 Start start = starts.get(startName);
                 if (start == null) {
                     start = new Start(startName, row.get("relative_path"), row.get("absolute_path"));
+                    start.number = row.getOrDefault("extension_no", "");
                     starts.put(startName, start);
                 }
                 start.routes++;
@@ -247,10 +250,11 @@ public final class RemovalRouteChecker {
 
     private static void write(Result r) throws IOException {
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve(FILES.get(1)))) {
-            Csv.row(out, "extension", "relative_path", "absolute_path", "removal_warning", "start_is_removal_extension",
+            Csv.row(out, "extension_no", "extension", "relative_path", "absolute_path", "removal_warning",
+                    "start_is_removal_extension",
                     "route_count", "warning_route_count", "removal_extensions", "depth_limit_routes_without_warning");
             for (Start s : r.starts().values())
-                Csv.row(out, s.name, s.relativePath, s.absolutePath, s.warningRoutes > 0 ? REMOVAL_WARNING : "",
+                Csv.row(out, s.number, s.name, s.relativePath, s.absolutePath, s.warningRoutes > 0 ? REMOVAL_WARNING : "",
                         s.startIsRemoval, s.routes, s.warningRoutes, String.join(";", s.removals), s.depthLimitWithoutWarning);
         }
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve(FILES.get(2)))) {
