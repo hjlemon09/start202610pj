@@ -1,4 +1,4 @@
-package com.sapcommerce.annotation;
+package com.sapcommerce.javafile;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -16,7 +16,7 @@ import java.util.Set;
  * comment (Javadoc {@code @param}) or in a string is never taken as an annotation. The structure is followed with a
  * stack of brackets; this is not a compiler, so the target of an annotation in unusual code can be {@code OTHER}.
  */
-public final class JavaAnnotationScanner {
+public final class JavaSourceScanner {
     /** Modifiers that can stand between annotations and a declaration (they keep the "start of a declaration" state). */
     static final Set<String> MODIFIERS = Set.of("public", "protected", "private", "static", "final", "abstract", "native",
             "synchronized", "transient", "volatile", "strictfp", "default", "sealed", "non");
@@ -48,9 +48,22 @@ public final class JavaAnnotationScanner {
             String arguments) {
     }
 
-    /** {@code imports}: simple name to qualified name of single-type imports; {@code wildcardImports}: {@code a.b} of {@code a.b.*}. */
+    /**
+     * One import declaration as written: {@code name} is {@code a.b.C}, {@code a.b.*}, {@code a.b.C.member} or
+     * {@code a.b.C.*} (white space and comments removed).
+     */
+    public record ImportDecl(String name, boolean isStatic, int line) {
+        public boolean onDemand() {
+            return name.endsWith(".*");
+        }
+    }
+
+    /**
+     * {@code imports}: simple name to qualified name of single-type imports; {@code wildcardImports}: {@code a.b} of
+     * {@code a.b.*}; {@code importDeclarations}: every import (static ones too) in source order.
+     */
     public record Parsed(String packageName, Map<String, String> imports, List<String> wildcardImports,
-            List<TypeDecl> types, List<Annotation> annotations) {
+            List<TypeDecl> types, List<Annotation> annotations, List<ImportDecl> importDeclarations) {
     }
 
     private enum Kind { TYPE_BODY, BLOCK, PARENS, PARAMS, RECORD_HEADER, ANNOTATION_ARGS }
@@ -78,6 +91,7 @@ public final class JavaAnnotationScanner {
     private final Deque<Frame> stack = new ArrayDeque<>();
     private final Map<String, String> imports = new LinkedHashMap<>();
     private final List<String> wildcards = new ArrayList<>();
+    private final List<ImportDecl> importDecls = new ArrayList<>();
     private final List<TypeDecl> types = new ArrayList<>();
     private final List<Annotation> annotations = new ArrayList<>();
     private String pkg = "";
@@ -86,13 +100,13 @@ public final class JavaAnnotationScanner {
     private boolean pendingHeaderSeen;
     private int pos;
 
-    private JavaAnnotationScanner(String source) {
+    private JavaSourceScanner(String source) {
         this.src = source;
         this.t = tokens(source);
     }
 
     public static Parsed parse(String source) {
-        return new JavaAnnotationScanner(source).scan();
+        return new JavaSourceScanner(source).scan();
     }
 
     private Parsed scan() {
@@ -180,7 +194,8 @@ public final class JavaAnnotationScanner {
             }
             pos++;
         }
-        return new Parsed(pkg, imports, List.copyOf(wildcards), List.copyOf(types), List.copyOf(annotations));
+        return new Parsed(pkg, imports, List.copyOf(wildcards), List.copyOf(types), List.copyOf(annotations),
+                List.copyOf(importDecls));
     }
 
     /** At '@' followed by a name. Records the annotation and, if it has arguments, enters them (nested annotations). */
@@ -305,13 +320,15 @@ public final class JavaAnnotationScanner {
     }
 
     private void importDeclaration() {
+        int line = t.get(pos - 1).line();
         if (get(pos).equals("static")) {
-            while (pos < t.size() && !t.get(pos++).text().equals(";")) {
-                // static imports are not types
-            }
+            pos++;
+            String member = qualifiedUntilSemicolon(); // static imports are not types: recorded only
+            if (!member.isEmpty()) importDecls.add(new ImportDecl(member, true, line));
             return;
         }
         String name = qualifiedUntilSemicolon();
+        if (!name.isEmpty()) importDecls.add(new ImportDecl(name, false, line));
         if (name.endsWith(".*")) wildcards.add(name.substring(0, name.length() - 2));
         else if (!name.isEmpty()) imports.put(name.substring(name.lastIndexOf('.') + 1), name);
     }

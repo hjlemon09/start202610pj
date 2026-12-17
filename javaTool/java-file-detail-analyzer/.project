@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <projectDescription>
-    <name>java-annotation-analyzer</name>
-    <comment>Class/interface kind and annotation usages of the Java files of SAP Commerce extensions (CSV)</comment>
+    <name>java-file-detail-analyzer</name>
+    <comment>Type kind, annotation usages and imports of the Java files of SAP Commerce extensions (CSV)</comment>
     <projects/>
     <buildSpec>
         <buildCommand>

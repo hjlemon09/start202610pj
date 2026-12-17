@@ -1,4 +1,4 @@
-package com.sapcommerce.annotation;
+package com.sapcommerce.javafile;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;

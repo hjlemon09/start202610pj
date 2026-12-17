@@ -14,7 +14,7 @@ extension-analyzer ──(extension-activation.csv, dependencies.csv)───�
 extension-resource-analyzer --all-extensions ──(resource-files.csv, target-extensions.csv)──┼──▶ occ-extension-classifier
 java-ancestor-analyzer ──(java-ancestors.csv)───────────────────────────────────┤
 spring-bean-analyzer-from-xml ──(spring-beans.csv, spring-bean-final-references.csv)──┤
-java-annotation-analyzer ──(annotation-usages.csv)──────────────────────────────┘
+java-file-detail-analyzer ──(annotation-usages.csv)──────────────────────────────┘
 ```
 
 | 입력 | 필수 | 쓰는 것 |
@@ -27,7 +27,7 @@ java-annotation-analyzer ──(annotation-usages.csv)────────�
 | java-ancestor-analyzer `java-ancestors.csv` | 필수 | `AbstractCustomMapper`를 상속한 클래스 |
 | spring-bean-analyzer-from-xml `spring-beans.csv` | 필수 | Bean의 extension, XML, `parent` |
 | spring-bean-analyzer-from-xml `spring-bean-final-references.csv` | 필수 | `spring-beans.csv`와 같은 폴더에서 읽음. 컨텍스트별로 `parent`가 실제로 연결되는 정의(alias, 부모 컨텍스트 포함). 이름 없는 Bean(`owner_status`=`ANONYMOUS`)도 나오는 버전이어야 함 |
-| java-annotation-analyzer `annotation-usages.csv` | 필수 | `@WsDTOMapping`이 쓰인 곳. 옆의 `summary.csv`가 `complete=false`이면 경고 |
+| java-file-detail-analyzer `annotation-usages.csv` | 필수 | `@WsDTOMapping`이 쓰인 곳. 옆의 `summary.csv`가 `complete=false`이면 경고 |
 
 - `extensions.csv`는 읽지 않습니다. 같은 열이 있지만 활성 extension만 담기 때문입니다. `extension-activation.csv`는 활성이 아닌 extension(`NOT_SELECTED`)과 판단할 수 없는 extension(`UNKNOWN`)도 담습니다.
 - `reverse-dependencies.csv`는 읽지 않습니다. 이 extension을 요구하는 쪽(`dependents`, `occ_dependents` 열)은 `dependencies.csv`에서 거꾸로 계산합니다.
@@ -38,7 +38,7 @@ java-annotation-analyzer ──(annotation-usages.csv)────────�
 
 1. extension-analyzer를 실행합니다.
 2. extension-resource-analyzer를 **`--all-extensions`로**(EDIT HERE에서는 `ONLY_ACTIVE_EXTENSIONS = false`) 실행합니다. 활성이 아닌 extension의 파일도 있어야 판정할 수 있기 때문입니다. **`--accelerator-only`는 쓰지 않습니다**(그 옵션으로 빠진 extension은 파일이 없어 `UNDETERMINED`가 됩니다).
-3. java-ancestor-analyzer, spring-bean-analyzer-from-xml, java-annotation-analyzer를 실행합니다. 셋 중 하나라도 결과가 없으면 이 도구는 오류로 끝납니다(3-4.의 OCC 전용 요소를 빠짐없이 보기 위해). java-annotation-analyzer는 2.의 `resource-files.csv`를 입력으로 씁니다.
+3. java-ancestor-analyzer, spring-bean-analyzer-from-xml, java-file-detail-analyzer를 실행합니다. 셋 중 하나라도 결과가 없으면 이 도구는 오류로 끝납니다(3-4.의 OCC 전용 요소를 빠짐없이 보기 위해). java-file-detail-analyzer는 2.의 `resource-files.csv`를 입력으로 씁니다.
 4. 이 도구를 실행합니다.
 
 ### 1. 소스 안의 설정값으로 실행 (인자 없음, 이클립스 기본)
@@ -50,7 +50,7 @@ static final String EXTENSION_REPORT = "../extension-analyzer/reports";
 static final String RESOURCE_REPORT = "../extension-resource-analyzer/reports";
 static final String ANCESTOR_REPORT = "../java-ancestor-analyzer/reports";
 static final String SPRING_BEAN_REPORT = "../spring-bean-analyzer-from-xml/reports";
-static final String ANNOTATION_REPORT = "../java-annotation-analyzer/reports";
+static final String ANNOTATION_REPORT = "../java-file-detail-analyzer/reports";
 static final String[] OCC_WEB_EXTENSIONS = {       // ycommercewebservices로 만든 프로젝트의 웹 서비스 extension 이름
         // "mycommercewebservices",
 };
@@ -67,7 +67,7 @@ static final String OUT_DIR = "reports";
 인자를 하나라도 주면 `EDIT HERE` 설정은 **모두 무시**됩니다.
 
 ```powershell
-.\run.cmd --annotation-report ..\java-annotation-analyzer\reports --occ-web-extension mycommercewebservices
+.\run.cmd --annotation-report ..\java-file-detail-analyzer\reports --occ-web-extension mycommercewebservices
 ```
 
 | 인자 | 설명 |
@@ -76,7 +76,7 @@ static final String OUT_DIR = "reports";
 | `--resource-report <csv\|폴더>` | 생략하면 `../extension-resource-analyzer/reports` |
 | `--ancestor-report <csv\|폴더>` | 생략하면 `../java-ancestor-analyzer/reports` |
 | `--spring-bean-report <csv\|폴더>` | 생략하면 `../spring-bean-analyzer-from-xml/reports` |
-| `--annotation-report <csv\|폴더>` | 생략하면 `../java-annotation-analyzer/reports` |
+| `--annotation-report <csv\|폴더>` | 생략하면 `../java-file-detail-analyzer/reports` |
 | `--occ-web-extension <이름>` | OCC AddOn이 설치되는 웹 서비스 extension을 추가. 여러 번 줄 수 있음. `commercewebservices`, `ycommercewebservices`는 항상 포함 |
 | `--only-active` | 활성 extension만 판정 |
 | `--out <폴더>` | 결과 상위 폴더. 생략하면 `reports` |

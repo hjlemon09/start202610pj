@@ -1,4 +1,4 @@
-package com.sapcommerce.annotation;
+package com.sapcommerce.javafile;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,13 +23,13 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
- * For the .java files of extensions: the kind of the file's type (class, interface, enum, record, annotation) and
- * every annotation used, resolved to a qualified name where the imports allow it.
+ * For the .java files of extensions: the kind of the file's type (class, interface, enum, record, annotation), every
+ * annotation used (resolved to a qualified name where the imports allow it) and every import declaration.
  * <p>
  * The file list comes from resource-files.csv of extension-resource-analyzer; the source of each file is read from its
  * {@code file_path}.
  */
-public final class AnnotationAnalyzer {
+public final class JavaFileDetailAnalyzer {
     private static final Pattern REPORT_DIR = Pattern.compile("^\\d{8}_\\d{6}_.*");
     static final String RESOURCE_FILES = "resource-files.csv";
     /** Annotations of java.lang (implicitly imported). */
@@ -42,6 +43,10 @@ public final class AnnotationAnalyzer {
     /** How an annotation name was resolved. */
     static final String SAME_FILE = "SAME_FILE", IMPORT = "IMPORT", QUALIFIED = "QUALIFIED", SAME_PACKAGE = "SAME_PACKAGE",
             WILDCARD_IMPORT = "WILDCARD_IMPORT", JAVA_LANG_RESOLVED = "JAVA_LANG", UNRESOLVED = "UNRESOLVED";
+
+    /** Kind of an import declaration (JLS 7.5). */
+    static final String SINGLE_TYPE = "SINGLE_TYPE", TYPE_ON_DEMAND = "TYPE_ON_DEMAND", SINGLE_STATIC = "SINGLE_STATIC",
+            STATIC_ON_DEMAND = "STATIC_ON_DEMAND";
 
     /**
      * @param resourceReport resource-files.csv, one extension-resource-analyzer result folder, or its reports folder
@@ -75,10 +80,11 @@ public final class AnnotationAnalyzer {
         final JavaFile file;
         final String status;
         final String message;
-        final JavaAnnotationScanner.Parsed parsed;
+        final JavaSourceScanner.Parsed parsed;
         final List<Usage> usages = new ArrayList<>();
+        final List<ImportUse> imports = new ArrayList<>();
 
-        FileResult(JavaFile file, String status, String message, JavaAnnotationScanner.Parsed parsed) {
+        FileResult(JavaFile file, String status, String message, JavaSourceScanner.Parsed parsed) {
             this.file = file;
             this.status = status;
             this.message = message;
@@ -88,18 +94,19 @@ public final class AnnotationAnalyzer {
         public JavaFile file() { return file; }
         public String status() { return status; }
         public String message() { return message; }
-        public JavaAnnotationScanner.Parsed parsed() { return parsed; }
+        public JavaSourceScanner.Parsed parsed() { return parsed; }
         public List<Usage> usages() { return usages; }
+        public List<ImportUse> imports() { return imports; }
         public boolean read() { return parsed != null; }
 
-        public List<JavaAnnotationScanner.TypeDecl> topLevelTypes() {
-            return parsed == null ? List.of() : parsed.types().stream().filter(JavaAnnotationScanner.TypeDecl::topLevel).toList();
+        public List<JavaSourceScanner.TypeDecl> topLevelTypes() {
+            return parsed == null ? List.of() : parsed.types().stream().filter(JavaSourceScanner.TypeDecl::topLevel).toList();
         }
 
         /** The top-level type named like the file, else the first top-level type, else null. */
-        public JavaAnnotationScanner.TypeDecl primaryType() {
-            List<JavaAnnotationScanner.TypeDecl> top = topLevelTypes();
-            for (JavaAnnotationScanner.TypeDecl d : top) if (d.name().equals(file.baseName())) return d;
+        public JavaSourceScanner.TypeDecl primaryType() {
+            List<JavaSourceScanner.TypeDecl> top = topLevelTypes();
+            for (JavaSourceScanner.TypeDecl d : top) if (d.name().equals(file.baseName())) return d;
             return top.isEmpty() ? null : top.get(0);
         }
 
@@ -111,16 +118,29 @@ public final class AnnotationAnalyzer {
             if (parsed == null) return "";
             if (file.baseName().equals("package-info")) return "package-info";
             if (file.baseName().equals("module-info")) return "module-info";
-            JavaAnnotationScanner.TypeDecl d = primaryType();
+            JavaSourceScanner.TypeDecl d = primaryType();
             return d == null ? "NONE" : d.kind();
         }
     }
 
     /** One annotation occurrence. {@code annotation}: qualified name, or the name as written when unresolved. */
-    public record Usage(FileResult file, JavaAnnotationScanner.Annotation found, String annotation, String resolution,
+    public record Usage(FileResult file, JavaSourceScanner.Annotation found, String annotation, String resolution,
             String candidates) {
         public String simpleName() {
             return annotation.substring(annotation.lastIndexOf('.') + 1);
+        }
+    }
+
+    /**
+     * One import declaration. {@code importedType}: the imported type (SINGLE_TYPE), the type whose members are
+     * imported (SINGLE_STATIC, STATIC_ON_DEMAND), or empty (TYPE_ON_DEMAND: {@code onDemandOf} is the package or type
+     * before {@code .*}). {@code declaredIn}: {@code extension:relative_path} of the scanned files that declare the
+     * imported type (or the on-demand type); empty when it is not declared in them (SAP platform, libraries, JDK).
+     */
+    public record ImportUse(FileResult file, JavaSourceScanner.ImportDecl decl, String kind, String importedType,
+            String onDemandOf, String declaredIn) {
+        public String simpleName() {
+            return importedType.substring(importedType.lastIndexOf('.') + 1);
         }
     }
 
@@ -130,6 +150,12 @@ public final class AnnotationAnalyzer {
         public List<Usage> usages() {
             List<Usage> out = new ArrayList<>();
             for (FileResult f : files) out.addAll(f.usages());
+            return out;
+        }
+
+        public List<ImportUse> imports() {
+            List<ImportUse> out = new ArrayList<>();
+            for (FileResult f : files) out.addAll(f.imports());
             return out;
         }
 
@@ -143,7 +169,7 @@ public final class AnnotationAnalyzer {
         }
     }
 
-    private AnnotationAnalyzer() {
+    private JavaFileDetailAnalyzer() {
     }
 
     public static Result run(Options options) throws IOException {
@@ -211,11 +237,14 @@ public final class AnnotationAnalyzer {
         Set<String> declaredTypes = new HashSet<>();
         Set<String> knownTypes = new HashSet<>();
         Map<String, List<String>> declaredAnnotations = new TreeMap<>();
+        Map<String, Set<String>> typeLocations = new HashMap<>();
         for (FileResult f : files) {
             if (!f.read()) continue;
-            for (JavaAnnotationScanner.TypeDecl d : f.parsed().types()) {
+            for (JavaSourceScanner.TypeDecl d : f.parsed().types()) {
                 if (d.local()) continue;
                 declaredTypes.add(d.fqn());
+                typeLocations.computeIfAbsent(d.fqn(), k -> new LinkedHashSet<>())
+                        .add(f.file().extension() + ":" + f.file().relativePath());
                 knownTypes.add(d.fqn());
                 if (d.kind().equals("annotation"))
                     declaredAnnotations.computeIfAbsent(d.fqn(), k -> new ArrayList<>())
@@ -225,10 +254,12 @@ public final class AnnotationAnalyzer {
         }
         for (FileResult f : files) {
             if (!f.read()) continue;
-            for (JavaAnnotationScanner.Annotation a : f.parsed().annotations()) {
+            for (JavaSourceScanner.Annotation a : f.parsed().annotations()) {
                 String[] r = resolveName(a.written(), f.parsed(), declaredTypes, knownTypes);
                 f.usages.add(new Usage(f, a, r[0], r[1], r[2]));
             }
+            for (JavaSourceScanner.ImportDecl d : f.parsed().importDeclarations())
+                f.imports.add(importUse(f, d, typeLocations));
         }
 
         Path dir = ReportWriter.createDirectory(options.outRoot());
@@ -236,6 +267,25 @@ public final class AnnotationAnalyzer {
                 Collections.unmodifiableMap(declaredAnnotations), List.copyOf(warnings));
         ReportWriter.write(dir, result);
         return result;
+    }
+
+    static ImportUse importUse(FileResult f, JavaSourceScanner.ImportDecl d, Map<String, Set<String>> typeLocations) {
+        String name = d.name();
+        String head = d.onDemand() ? name.substring(0, name.length() - 2) : name;
+        String kind, type, onDemandOf = "";
+        if (d.isStatic()) {
+            kind = d.onDemand() ? STATIC_ON_DEMAND : SINGLE_STATIC;
+            type = d.onDemand() ? head : head.substring(0, Math.max(0, head.lastIndexOf('.')));
+        } else if (d.onDemand()) {
+            kind = TYPE_ON_DEMAND;
+            type = "";
+            onDemandOf = head;
+        } else {
+            kind = SINGLE_TYPE;
+            type = head;
+        }
+        Set<String> where = typeLocations.getOrDefault(type.isEmpty() ? onDemandOf : type, Set.of());
+        return new ImportUse(f, d, kind, type, onDemandOf, String.join(";", where));
     }
 
     static FileResult read(JavaFile f) {
@@ -260,7 +310,7 @@ public final class AnnotationAnalyzer {
             status = NON_UTF8;
         }
         try {
-            return new FileResult(f, status, "", JavaAnnotationScanner.parse(source));
+            return new FileResult(f, status, "", JavaSourceScanner.parse(source));
         } catch (RuntimeException e) {
             return new FileResult(f, PARSE_ERROR, e.toString(), null);
         }
@@ -271,13 +321,13 @@ public final class AnnotationAnalyzer {
      * single-type imports, the same package, wildcard imports, java.lang. A wildcard import supplies the name only
      * when exactly one of its packages has a type of that name in {@code knownTypes}.
      */
-    static String[] resolveName(String written, JavaAnnotationScanner.Parsed p, Set<String> declaredTypes,
+    static String[] resolveName(String written, JavaSourceScanner.Parsed p, Set<String> declaredTypes,
             Set<String> knownTypes) {
         int dot = written.indexOf('.');
         String first = dot < 0 ? written : written.substring(0, dot);
         String rest = dot < 0 ? "" : written.substring(dot);
         String pkgPrefix = p.packageName().isEmpty() ? "" : p.packageName() + ".";
-        for (JavaAnnotationScanner.TypeDecl d : p.types())
+        for (JavaSourceScanner.TypeDecl d : p.types())
             if (!d.local() && d.name().equals(first) && (!rest.isEmpty() || d.kind().equals("annotation")))
                 return new String[] {d.fqn() + rest, SAME_FILE, ""};
         String imported = p.imports().get(first);

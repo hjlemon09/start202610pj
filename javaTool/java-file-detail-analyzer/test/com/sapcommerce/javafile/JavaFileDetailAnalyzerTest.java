@@ -1,4 +1,4 @@
-package com.sapcommerce.annotation;
+package com.sapcommerce.javafile;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,8 +10,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Plain-Java test (no JUnit): writes fake sources and a fake extension-resource-analyzer report, then checks the CSVs. */
-public final class AnnotationAnalyzerTest {
-    private AnnotationAnalyzerTest() {
+public final class JavaFileDetailAnalyzerTest {
+    private JavaFileDetailAnalyzerTest() {
     }
 
     private static final String CONTROLLER = """
@@ -166,11 +166,11 @@ public final class AnnotationAnalyzerTest {
         report(latest, "true", rows);
         Path out = root.resolve("out");
 
-        AnnotationAnalyzer.Result r = AnnotationAnalyzer.run(new AnnotationAnalyzer.Options(reports,
+        JavaFileDetailAnalyzer.Result r = JavaFileDetailAnalyzer.run(new JavaFileDetailAnalyzer.Options(reports,
                 List.of("shopcore", "shopocc", "nothere"), Set.of("GENSRC"), out));
         check(r.resourceFilesCsv().equals(latest.resolve("resource-files.csv").toAbsolutePath().normalize()), "latest report used");
         Map<String, String> status = r.targets().stream()
-                .collect(Collectors.toMap(AnnotationAnalyzer.Target::name, AnnotationAnalyzer.Target::status));
+                .collect(Collectors.toMap(JavaFileDetailAnalyzer.Target::name, JavaFileDetailAnalyzer.Target::status));
         check(status.equals(Map.of("shopcore", "FOUND", "shopocc", "FOUND", "nothere", "NOT_IN_REPORT")), "targets: " + status);
         check(r.files().size() == 9, "java files without gensrc: " + r.files().size());
         check(!r.complete(), "missing file and missing target make the run incomplete");
@@ -266,17 +266,46 @@ public final class AnnotationAnalyzerTest {
         check(perExt.stream().anyMatch(m -> m.get("extension").equals("shopocc")
                 && m.get("annotation").equals("com.shop.annotations.Audited") && m.get("usage_count").equals("2")), "per extension count");
 
+        // Imports: every declaration with its kind; types declared in the scanned files point to their file.
+        check(files.get("web/src/com/shop/controllers/CartController.java").get("import_count").equals("4"), "import count");
+        List<Map<String, String>> imports = Csv.read(r.reportDir().resolve("imports.csv"), "relative_path", "line", "import",
+                "kind", "imported_type", "simple_name", "on_demand_of", "declared_in");
+        List<String> cartImports = imports.stream().filter(m -> m.get("relative_path").endsWith("CartController.java"))
+                .map(m -> m.get("line") + ":" + m.get("kind") + ":" + m.get("imported_type") + ":" + m.get("simple_name")
+                        + ":" + m.get("on_demand_of")).toList();
+        check(cartImports.equals(List.of("3:SINGLE_TYPE:org.springframework.stereotype.Controller:Controller:",
+                "4:TYPE_ON_DEMAND:::org.springframework.web.bind.annotation",
+                "5:SINGLE_TYPE:javax.annotation.Resource:Resource:",
+                "6:SINGLE_TYPE:com.shop.annotations.Audited:Audited:")), "controller imports: " + cartImports);
+        Map<String, String> auditedImport = imports.stream().filter(m -> m.get("relative_path").endsWith("CartController.java")
+                && m.get("simple_name").equals("Audited")).findFirst().orElseThrow();
+        check(auditedImport.get("declared_in").endsWith(":src/com/shop/annotations/Audited.java"), "declared in: " + auditedImport);
+        check(imports.stream().filter(m -> m.get("simple_name").equals("Controller")).allMatch(m -> m.get("declared_in").isEmpty()),
+                "library type is not declared in the sources");
+        Map<String, Map<String, String>> importedTypes = byKey(Csv.read(r.reportDir().resolve("imported-types.csv"),
+                "imported_type", "kinds", "declared_in", "file_count", "extensions"), "imported_type");
+        check(importedTypes.get("com.shop.annotations.Audited").get("file_count").equals("1")
+                && importedTypes.get("com.shop.annotations.Audited").get("kinds").equals("SINGLE_TYPE")
+                && importedTypes.get("com.shop.annotations.Audited").get("declared_in").endsWith("Audited.java"),
+                "imported type: " + importedTypes.get("com.shop.annotations.Audited"));
+        check(importedTypes.get("com.shop.annotations.*").get("kinds").equals("TYPE_ON_DEMAND")
+                && importedTypes.get("com.shop.annotations.*").get("declared_in").isEmpty(), "on-demand import of a package");
+        check(importedTypes.get("org.springframework.web.bind.annotation.RequestMapping").get("file_count").equals("1"),
+                "single-type import of PingController");
+
         Map<String, Map<String, String>> targets = byKey(Csv.read(r.reportDir().resolve("targets.csv"), "extension", "class"), "extension");
         check(targets.get("shopcore").get("class").equals("2") && targets.get("shopcore").get("interface").equals("1")
                 && targets.get("shopcore").get("annotation").equals("1") && targets.get("shopcore").get("record").equals("1")
                 && targets.get("shopcore").get("package-info").equals("1") && targets.get("shopcore").get("unread_files").equals("1")
-                && targets.get("shopcore").get("excluded_java_files").equals("1"), "kind counts: " + targets.get("shopcore"));
+                && targets.get("shopcore").get("excluded_java_files").equals("1")
+                && !targets.get("shopcore").get("import_declarations").equals("0"), "kind counts: " + targets.get("shopcore"));
 
         Map<String, String> summary = Csv.read(r.reportDir().resolve("summary.csv"), "metric", "value").stream()
                 .filter(m -> !m.get("metric").equals("warning"))
                 .collect(Collectors.toMap(m -> m.get("metric"), m -> m.get("value")));
         check(summary.get("complete").equals("false") && summary.get("unread_files").equals("1")
-                && summary.get("non_utf8_files").equals("1") && summary.get("declared_annotation_types").equals("2"),
+                && summary.get("non_utf8_files").equals("1") && summary.get("declared_annotation_types").equals("2")
+                && summary.get("import_declarations").equals(String.valueOf(imports.size())),
                 "summary: " + summary);
         String raw = Files.readString(r.reportDir().resolve("annotations.csv"), StandardCharsets.UTF_8);
         check(raw.startsWith("\uFEFF\"annotation\",\"simple_name\"") && raw.contains("\r\n"), "CSV format");
@@ -284,10 +313,10 @@ public final class AnnotationAnalyzerTest {
         // Source report incomplete.
         Path partial = root.resolve("partial");
         report(partial, "false", List.of(rows.get(0)));
-        check(!AnnotationAnalyzer.run(new AnnotationAnalyzer.Options(partial, List.of(), Set.of(), out)).complete(),
+        check(!JavaFileDetailAnalyzer.run(new JavaFileDetailAnalyzer.Options(partial, List.of(), Set.of(), out)).complete(),
                 "scan_complete=false makes the run incomplete");
         try {
-            AnnotationAnalyzer.run(new AnnotationAnalyzer.Options(root.resolve("none"), List.of(), Set.of(), out));
+            JavaFileDetailAnalyzer.run(new JavaFileDetailAnalyzer.Options(root.resolve("none"), List.of(), Set.of(), out));
             check(false, "missing report must fail");
         } catch (java.io.IOException expectedFailure) {
             // expected
@@ -296,7 +325,7 @@ public final class AnnotationAnalyzerTest {
     }
 
     private static void tokenizerAndScanner() {
-        JavaAnnotationScanner.Parsed p = JavaAnnotationScanner.parse("""
+        JavaSourceScanner.Parsed p = JavaSourceScanner.parse("""
                 package a.b;
                 import static a.b.C.D;
                 import a.b.c.*;
@@ -314,6 +343,14 @@ public final class AnnotationAnalyzerTest {
                 """);
         check(p.packageName().equals("a.b") && p.imports().equals(Map.of("Y", "x.Y")) && p.wildcardImports().equals(List.of("a.b.c")),
                 "imports: " + p);
+        List<String> decls = p.importDeclarations().stream().map(d -> d.name() + ":" + d.isStatic() + ":" + d.line()).toList();
+        check(decls.equals(List.of("a.b.C.D:true:2", "a.b.c.*:false:3", "x.Y:false:4")), "import declarations: " + decls);
+        var single = JavaFileDetailAnalyzer.importUse(null, new JavaSourceScanner.ImportDecl("a.b.C.D", true, 2), Map.of());
+        var onDemand = JavaFileDetailAnalyzer.importUse(null, new JavaSourceScanner.ImportDecl("a.b.C.*", true, 3),
+                Map.of("a.b.C", Set.of("ext:src/a/b/C.java")));
+        check(single.kind().equals("SINGLE_STATIC") && single.importedType().equals("a.b.C")
+                && onDemand.kind().equals("STATIC_ON_DEMAND") && onDemand.importedType().equals("a.b.C")
+                && onDemand.declaredIn().equals("ext:src/a/b/C.java"), "static imports: " + single + " " + onDemand);
         check(p.types().get(0).modifiers().equals("public non-sealed"), "non-sealed: " + p.types().get(0).modifiers());
         List<String> found = p.annotations().stream().map(a -> a.written() + ":" + a.target() + ":" + a.member() + ":" + a.line()).toList();
         check(found.equals(List.of("Ann:TYPE_USE::5", "X:OTHER::6", "F:FIELD:a:8", "P:PARAMETER:values:9", "G:FIELD:s:11")),

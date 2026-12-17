@@ -1,9 +1,9 @@
-# java-annotation-analyzer
+# java-file-detail-analyzer
 
-extension-resource-analyzer의 결과(`resource-files.csv`)를 바탕으로, extension 안의 **`.java` 파일마다 선언된 타입이 클래스인지 인터페이스인지(enum, record, 어노테이션 포함)** 구분하고, **소스에 쓰인 어노테이션을 모두 찾아 일람**으로 만듭니다.
+extension-resource-analyzer의 결과(`resource-files.csv`)를 바탕으로, extension 안의 **`.java` 파일마다 선언된 타입이 클래스인지 인터페이스인지(enum, record, 어노테이션 포함)** 구분하고, **소스에 쓰인 어노테이션을 모두 찾아 일람**으로 만들고, **import 선언도 모두 출력**합니다.
 
 ```text
-extension-analyzer ──▶ extension-resource-analyzer ──(resource-files.csv)──▶ java-annotation-analyzer
+extension-analyzer ──▶ extension-resource-analyzer ──(resource-files.csv)──▶ java-file-detail-analyzer
 ```
 
 - Java 21 표준 라이브러리만 씁니다. 실행 클래스는 이 저장소의 규칙대로 `execute.Execute`입니다.
@@ -66,6 +66,22 @@ extension-analyzer ──▶ extension-resource-analyzer ──(resource-files.c
 
 `member`는 붙은 대상의 이름(타입 이름, 메서드 이름, 필드 이름, 파라미터 이름, enum 상수 이름, 패키지 이름)이고, `enclosing_type`은 `TYPE`이면 붙은 타입 자신, 그 밖에는 어노테이션이 쓰인 타입의 이름(패키지 포함, 중첩 타입은 `Outer.Inner`)입니다.
 
+### import
+
+파일의 `import` 선언을 소스에 쓰인 그대로(공백과 주석은 뺌) 모두 출력합니다. 종류(`kind`)는 다음과 같습니다.
+
+| 값 | 선언 | `imported_type` |
+|---|---|---|
+| `SINGLE_TYPE` | `import a.b.Name;` | `a.b.Name` |
+| `TYPE_ON_DEMAND` | `import a.b.*;` | 빈 값. `on_demand_of`에 `a.b` |
+| `SINGLE_STATIC` | `import static a.b.Name.member;` | `a.b.Name`(멤버를 가진 타입) |
+| `STATIC_ON_DEMAND` | `import static a.b.Name.*;` | `a.b.Name` |
+
+`declared_in`은 import한 타입(`TYPE_ON_DEMAND`이면 `on_demand_of`)이 조사한 파일 안에 선언되어 있을 때 그 위치(`extension:relative_path`)입니다. 빈 값이면 SAP 표준, 라이브러리, JDK 쪽 타입이거나 패키지입니다.
+
+- 실제로 그 타입을 소스에서 쓰는지는 보지 않습니다(쓰지 않는 import도 그대로 나옴).
+- import 없이 패키지가 붙은 이름으로 쓰거나 같은 패키지라서 import가 없는 타입은 나오지 않습니다.
+
 ## 실행
 
 ### 1. 소스 안의 설정값으로 실행 (인자 없음, 이클립스 기본)
@@ -105,7 +121,7 @@ static final String OUT_DIR = "reports";
 | `--out <폴더>` | 생략하면 `reports` |
 | `extension-name ...` | 분석대상 extension. 생략하면 resource-files.csv의 extension 전체 |
 
-메모리 등 JVM 옵션은 `JAVA_ANNOTATION_ANALYZER_OPTS`로 넘깁니다. 예: `$env:JAVA_ANNOTATION_ANALYZER_OPTS='-Xmx4g'`
+메모리 등 JVM 옵션은 `JAVA_FILE_DETAIL_ANALYZER_OPTS`로 넘깁니다. 예: `$env:JAVA_FILE_DETAIL_ANALYZER_OPTS='-Xmx4g'`
 
 ### 종료 코드
 
@@ -136,6 +152,7 @@ static final String OUT_DIR = "reports";
 | `annotation_count`, `distinct_annotation_count` | 파일 안의 어노테이션 사용 수와 종류 수 |
 | `type_annotations` | 그 타입 선언에 붙은 어노테이션(`;` 구분) |
 | `annotations` | 파일에서 쓰인 어노테이션 전체(이름순, `;` 구분) |
+| `import_count` | import 선언 수 |
 | `read_message` | 읽지 못한 이유 |
 
 ### `annotations.csv` (어노테이션 일람)
@@ -170,12 +187,29 @@ extension과 어노테이션 조합 하나당 한 행. extension은 대상 순�
 | `target`, `member`, `enclosing_type` | 위 「붙은 곳」 |
 | `arguments` | 괄호 안의 인자(공백은 하나로 줄임, 최대 300자) |
 
+### `imports.csv`
+
+import 선언 하나당 한 행(파일 순, 파일 안에서는 나온 순).
+
+| 열 | 내용 |
+|---|---|
+| `extension`, `extension_relative_dir`, `relative_path`, `file_path`, `generated_source` | 파일 |
+| `file_type_kind` | 그 파일의 `type_kind` |
+| `line` | 줄 번호 |
+| `import` | 선언 그대로(`a.b.Name`, `a.b.*`, `a.b.Name.member`) |
+| `kind`, `imported_type`, `simple_name`, `on_demand_of` | 위 「import」. `simple_name`은 `imported_type`의 마지막 이름 |
+| `declared_in` | 조사한 파일 안의 선언 위치(`extension:relative_path`, 여러 개면 `;` 구분) |
+
+### `imported-types.csv` (import 일람)
+
+import한 타입 하나당 한 행(`TYPE_ON_DEMAND`는 `a.b.*` 하나당 한 행). import한 파일 수가 많은 순, 같으면 이름순. 열은 `imported_type`, `simple_name`, `kinds`, `declared_in`, `file_count`, `extension_count`, `extensions`, `examples`(`extension:relative_path:줄`, 최대 3개)입니다.
+
 ### `targets.csv`, `summary.csv`
 
 | 파일 | 내용 |
 |---|---|
-| `targets.csv` | extension마다 `status`(`FOUND`, `NO_JAVA_FILES`, `NOT_IN_REPORT`), resource-files.csv 행 수, `.java` 수, 제외 폴더로 뺀 `.java` 수, 읽지 못한 파일 수, 타입 종류별 파일 수(`class`, `interface`, `enum`, `record`, `annotation`, `package-info`, `module-info`, `NONE`), 어노테이션 사용 수와 종류 수 |
-| `summary.csv` | 사용한 resource-files.csv, 원본의 `scan_complete`, 대상 방식(`SPECIFIED`/`ALL_IN_REPORT`), `.java` 수, 읽지 못한 파일 수, UTF-8이 아닌 파일 수, 타입 종류별 수, 어노테이션 사용 수와 종류 수, `UNRESOLVED` 사용 수, 조사 범위 안에서 선언된 어노테이션 타입 수, `complete`, 경고 |
+| `targets.csv` | extension마다 `status`(`FOUND`, `NO_JAVA_FILES`, `NOT_IN_REPORT`), resource-files.csv 행 수, `.java` 수, 제외 폴더로 뺀 `.java` 수, 읽지 못한 파일 수, 타입 종류별 파일 수(`class`, `interface`, `enum`, `record`, `annotation`, `package-info`, `module-info`, `NONE`), 어노테이션 사용 수와 종류 수, import 선언 수(`import_declarations`) |
+| `summary.csv` | 사용한 resource-files.csv, 원본의 `scan_complete`, 대상 방식(`SPECIFIED`/`ALL_IN_REPORT`), `.java` 수, 읽지 못한 파일 수, UTF-8이 아닌 파일 수, 타입 종류별 수, 어노테이션 사용 수와 종류 수, `UNRESOLVED` 사용 수, 조사 범위 안에서 선언된 어노테이션 타입 수, import 선언 수(`import_declarations`), import한 타입 종류 수(`distinct_imports`), 조사한 파일 안에 선언이 있는 import 수(`imports_declared_in_sources`), `complete`, 경고 |
 
 ## 한계
 
@@ -195,6 +229,7 @@ extension과 어노테이션 조합 하나당 한 행. extension은 대상 순�
 - 붙은 곳: 타입, 필드, 생성자, 메서드, 파라미터, record 컴포넌트, enum 상수, 패키지, 지역(익명 클래스 포함), 타입 사용, 어노테이션 요소
 - 이름 해결: 같은 파일, import, 패키지가 붙은 이름, 같은 패키지, 와일드카드 import(다른 파일의 import로 확인), java.lang, 해결 불가와 후보
 - 주석, 문자열, 텍스트 블록 안의 `@`를 세지 않음, 인자 텍스트
+- import: 네 가지 종류, 줄 번호, 조사한 파일 안의 선언 위치, import 일람
 - MS932 파일, 없는 파일, 제외 폴더, 최신 결과 폴더 선택, 대상 상태, 원본 `scan_complete=false`, CSV 형식
 
 ## 소스 구조
@@ -202,11 +237,11 @@ extension과 어노테이션 조합 하나당 한 행. extension은 대상 순�
 ```text
 src/execute/
 └── Execute.java                  실행 클래스: EDIT HERE 설정, 인자 처리, 콘솔 요약
-src/com/sapcommerce/annotation/
-├── AnnotationAnalyzer.java       리포트 찾기, .java 읽기, 어노테이션 이름 해결
-├── JavaAnnotationScanner.java    소스 1개에서 타입 선언과 어노테이션(붙은 곳 포함) 찾기
+src/com/sapcommerce/javafile/
+├── JavaFileDetailAnalyzer.java   리포트 찾기, .java 읽기, 어노테이션 이름 해결, import 정리
+├── JavaSourceScanner.java        소스 1개에서 타입 선언, 어노테이션(붙은 곳 포함), import 찾기
 ├── ReportWriter.java             결과 CSV 출력
 └── Csv.java                      CSV 읽기(행 단위 스트리밍)/쓰기
-test/com/sapcommerce/annotation/
-└── AnnotationAnalyzerTest.java   JUnit 없이 실행하는 테스트
+test/com/sapcommerce/javafile/
+└── JavaFileDetailAnalyzerTest.java   JUnit 없이 실행하는 테스트
 ```

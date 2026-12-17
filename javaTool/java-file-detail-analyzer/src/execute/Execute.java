@@ -1,6 +1,6 @@
 package execute;
 
-import com.sapcommerce.annotation.AnnotationAnalyzer;
+import com.sapcommerce.javafile.JavaFileDetailAnalyzer;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -12,7 +12,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
- * Run class of java-annotation-analyzer.
+ * Run class of java-file-detail-analyzer.
  * <p>
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument they are all ignored:
@@ -53,9 +53,9 @@ public final class Execute {
     }
 
     private static int run(String[] args) throws Exception {
-        AnnotationAnalyzer.Options options;
+        JavaFileDetailAnalyzer.Options options;
         if (args.length == 0) {
-            options = new AnnotationAnalyzer.Options(Path.of(RESOURCE_REPORT), List.of(TARGET_EXTENSIONS),
+            options = new JavaFileDetailAnalyzer.Options(Path.of(RESOURCE_REPORT), List.of(TARGET_EXTENSIONS),
                     new LinkedHashSet<>(List.of(EXCLUDED_DIRS)), Path.of(OUT_DIR));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
@@ -78,29 +78,30 @@ public final class Execute {
                     }
                 }
             }
-            options = new AnnotationAnalyzer.Options(report, targets, excluded, out);
+            options = new JavaFileDetailAnalyzer.Options(report, targets, excluded, out);
         }
         System.err.println("[info]   resource-report=" + abs(options.resourceReport()) + ", targets="
                 + (options.targets().isEmpty() ? "(all in report)" : options.targets()) + ", excluded-dirs="
                 + options.excludedDirs() + ", out=" + abs(options.outRoot()));
 
-        AnnotationAnalyzer.Result r = AnnotationAnalyzer.run(options);
+        JavaFileDetailAnalyzer.Result r = JavaFileDetailAnalyzer.run(options);
         for (String w : r.warnings()) System.err.println("[warn] " + w);
         System.out.println("resource-files.csv : " + r.resourceFilesCsv());
-        for (AnnotationAnalyzer.Target t : r.targets())
+        for (JavaFileDetailAnalyzer.Target t : r.targets())
             System.out.println("[" + t.status() + "] " + t.name() + " : " + t.javaFiles() + " java files"
                     + (t.excludedJavaFiles() > 0 ? " (excluded " + t.excludedJavaFiles() + ")" : ""));
-        Map<String, Long> kinds = r.files().stream().filter(AnnotationAnalyzer.FileResult::read)
-                .collect(Collectors.groupingBy(AnnotationAnalyzer.FileResult::typeKind, TreeMap::new, Collectors.counting()));
+        Map<String, Long> kinds = r.files().stream().filter(JavaFileDetailAnalyzer.FileResult::read)
+                .collect(Collectors.groupingBy(JavaFileDetailAnalyzer.FileResult::typeKind, TreeMap::new, Collectors.counting()));
         System.out.println("java files: " + r.files().size() + " " + kinds
                 + (r.unreadFiles() > 0 ? ", unread: " + r.unreadFiles() : ""));
-        List<AnnotationAnalyzer.Usage> usages = r.usages();
+        List<JavaFileDetailAnalyzer.Usage> usages = r.usages();
         Map<String, Long> counts = usages.stream()
-                .collect(Collectors.groupingBy(AnnotationAnalyzer.Usage::annotation, Collectors.counting()));
+                .collect(Collectors.groupingBy(JavaFileDetailAnalyzer.Usage::annotation, Collectors.counting()));
         System.out.println("annotation usages: " + usages.size() + ", distinct annotations: " + counts.size());
         counts.entrySet().stream()
                 .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry::getKey))
                 .limit(CONSOLE_TOP).forEach(e -> System.out.println("  " + e.getKey() + " : " + e.getValue()));
+        System.out.println("import declarations: " + r.imports().size());
         System.out.println("report: " + r.reportDir());
         if (!r.complete()) System.out.println("[WARN] Some targets are not in the report, some files could not be read,"
                 + " or the source report is incomplete; see targets.csv and summary.csv.");

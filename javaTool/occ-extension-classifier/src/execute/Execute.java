@@ -28,7 +28,7 @@ public final class Execute {
                                                                                    //   java-ancestors.csv, 결과 폴더, 또는 reports 폴더
     static final String SPRING_BEAN_REPORT = "../spring-bean-analyzer-from-xml/reports"; // spring-bean-analyzer-from-xml의
                                                                                    //   spring-beans.csv, 결과 폴더, 또는 reports 폴더
-    static final String ANNOTATION_REPORT = "../java-annotation-analyzer/reports"; // java-annotation-analyzer의
+    static final String ANNOTATION_REPORT = "../java-file-detail-analyzer/reports"; // java-file-detail-analyzer의
                                                                                    //   annotation-usages.csv, 결과 폴더, 또는 reports 폴더
     static final String[] OCC_WEB_EXTENSIONS = {                                   // ycommercewebservices로 만든 프로젝트의
             // "mycommercewebservices",                                            //   웹 서비스 extension 이름(OCC AddOn 설치 대상).
@@ -66,7 +66,7 @@ public final class Execute {
             Path resource = Path.of("../extension-resource-analyzer/reports");
             Path ancestor = Path.of("../java-ancestor-analyzer/reports");
             Path springBean = Path.of("../spring-bean-analyzer-from-xml/reports");
-            Path annotation = Path.of("../java-annotation-analyzer/reports");
+            Path annotation = Path.of("../java-file-detail-analyzer/reports");
             Path out = Path.of("reports");
             Set<String> occWeb = new LinkedHashSet<>();
             boolean activeOnly = false;

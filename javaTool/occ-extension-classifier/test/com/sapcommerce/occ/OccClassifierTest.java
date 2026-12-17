@@ -106,8 +106,8 @@ public final class OccClassifierTest {
                 List.of("CORE", "M1", "WINNER", "PARENT_DEFINITION", "someParent", "NOT_FOUND", "someParent", "", ""),
                 List.of("CORE", "M2", "WINNER", "PARENT_DEFINITION", "loopB", "RESOLVED", "loopB", "CORE", "M3"),
                 List.of("CORE", "M3", "WINNER", "PARENT_DEFINITION", "loopA", "RESOLVED", "loopA", "CORE", "M2")));
-        // java-annotation-analyzer: an older result folder (must not be chosen) and the latest one.
-        Path annReports = root.resolve("java-annotation-analyzer/reports");
+        // java-file-detail-analyzer: an older result folder (must not be chosen) and the latest one.
+        Path annReports = root.resolve("java-file-detail-analyzer/reports");
         List<String> annHeader = List.of("extension", "relative_path", "generated_source", "line", "annotation",
                 "simple_name", "resolution", "target", "enclosing_type");
         write(annReports.resolve("20250101_000000_1/annotation-usages.csv"), List.of(annHeader,
@@ -213,7 +213,7 @@ public final class OccClassifierTest {
         write(ann.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("complete", "false")));
         r = OccClassifier.run(new OccClassifier.Options(ext, res.resolve("resource-files.csv"), anc, beans,
                 ann.resolve("annotation-usages.csv"), Set.of(), true, out));
-        check(r.warnings().stream().anyMatch(w -> w.contains("java-annotation-analyzer")), "annotation warning: "
+        check(r.warnings().stream().anyMatch(w -> w.contains("java-file-detail-analyzer")), "annotation warning: "
                 + r.warnings());
 
         // spring-bean-final-references.csv is required next to spring-beans.csv.

@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * <li>java-ancestor-analyzer: java-ancestors.csv (classes extending AbstractCustomMapper)</li>
  * <li>spring-bean-analyzer-from-xml: spring-beans.csv and spring-bean-final-references.csv (beans whose parent chain
  * reaches fieldMapper, per context)</li>
- * <li>java-annotation-analyzer: annotation-usages.csv (uses of @WsDTOMapping)</li>
+ * <li>java-file-detail-analyzer: annotation-usages.csv (uses of @WsDTOMapping)</li>
  * </ul>
  * Rules: migration/occ_api/occ-resource-identification.md.
  */
@@ -55,7 +55,7 @@ public final class OccClassifier {
      * @param resourceReport   extension-resource-analyzer resource-files.csv, a result folder, or its reports folder
      * @param ancestorReport   java-ancestor-analyzer java-ancestors.csv, a result folder, or its reports folder
      * @param springBeanReport spring-bean-analyzer-from-xml spring-beans.csv, a result folder, or its reports folder
-     * @param annotationReport java-annotation-analyzer annotation-usages.csv, a result folder, or its reports folder
+     * @param annotationReport java-file-detail-analyzer annotation-usages.csv, a result folder, or its reports folder
      * @param occWebExtensions extra OCC web service extensions (copies of ycommercewebservices) besides the defaults
      * @param activeOnly       true: only activated extensions (selection_status EXPLICIT/AUTOLOAD/PLATFORM/DEPENDENCY)
      * @param outRoot          parent folder of the per-run result folder
@@ -166,9 +166,9 @@ public final class OccClassifier {
         Map<String, List<Evidence>> fieldMapperEvidence = new TreeMap<>();
         readSpringBeans(springBeanCsv, finalReferencesCsv, fieldMapperEvidence);
         Path annotationCsv = ReportLocator.locate(required(options.annotationReport(), "annotation"),
-                "annotation-usages.csv", "java-annotation-analyzer");
+                "annotation-usages.csv", "java-file-detail-analyzer");
         if ("false".equalsIgnoreCase(ReportLocator.summary(annotationCsv.getParent()).get("complete")))
-            warnings.add("java-annotation-analyzer summary.csv: complete=false (some .java files could not be read"
+            warnings.add("java-file-detail-analyzer summary.csv: complete=false (some .java files could not be read"
                     + " or some extensions were not in its input)");
         Map<String, List<Evidence>> mappingEvidence = new TreeMap<>();
         readAnnotations(annotationCsv, mappingEvidence);
