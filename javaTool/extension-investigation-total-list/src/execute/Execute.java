@@ -23,8 +23,8 @@ public final class Execute {
     static final String DEPENDENCY_TREE_REPORT = "../extension-dependency-tree-analyzer/reports";
                                                                              // route-ends.csv, 결과 폴더, 또는
                                                                              //   reports 폴더(최신 결과 자동 선택)
-    static final String DEPRECATION_REPORT = "../extension-deprecation/reports";
-                                                                             // extension-deprecation의 targets.csv,
+    static final String DEPRECATION_REPORT = "../extension-deprecation-by-sap/reports";
+                                                                             // extension-deprecation-by-sap의 targets.csv,
                                                                              //   결과 폴더, 또는 reports 폴더
     static final String ACCELERATOR_REPORT = "../accelerator-extension-classifier/reports";
                                                                              // accelerator-extensions.csv, 결과 폴더,
@@ -64,7 +64,7 @@ public final class Execute {
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path tree = Path.of("../extension-dependency-tree-analyzer/reports");
-            Path deprecation = Path.of("../extension-deprecation/reports");
+            Path deprecation = Path.of("../extension-deprecation-by-sap/reports");
             Path accelerator = Path.of("../accelerator-extension-classifier/reports");
             Path out = Path.of("reports");
             List<String> names = new ArrayList<>();
@@ -98,14 +98,14 @@ public final class Execute {
         InvestigationTotalList.Result r = InvestigationTotalList.run(options);
         for (String w : r.warnings()) System.err.println("[warn] " + w);
         System.out.println("routes                     : " + r.routesCsv());
-        System.out.println("extension-deprecation      : " + r.deprecationCsv());
+        System.out.println("extension-deprecation-by-sap      : " + r.deprecationCsv());
         System.out.println("accelerator-extensions.csv : " + r.acceleratorCsv());
         System.out.println("target extensions: " + r.targets().size()
                 + ", with impacts: " + r.targets().stream().filter(t -> t.impacted() > 0).count()
                 + ", total-list rows: " + r.impacts().size());
         System.out.println("report: " + r.reportDir());
         if (!r.complete()) System.out.println("[WARN] Some targets are not in the dependency tree or in the"
-                + " extension-deprecation result; see targets.csv.");
+                + " extension-deprecation-by-sap result; see targets.csv.");
         return r.complete() ? 0 : 1;
     }
 

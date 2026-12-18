@@ -2,5 +2,5 @@
 setlocal
 call "%~dp0build.cmd"
 if errorlevel 1 exit /b 1
-java %EXTENSION_DEPRECATION_OPTS% -cp "%~dp0bin" execute.Execute %*
+java %EXTENSION_DEPRECATION_BY_SAP_OPTS% -cp "%~dp0bin" execute.Execute %*
 exit /b %ERRORLEVEL%

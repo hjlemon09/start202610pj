@@ -29,6 +29,8 @@ public final class ExtensionDeprecation {
     public static final String TARGET_COLUMN = "Investigation target extension";
     /** Column after TARGET_COLUMN: the route from the target to the Deprecated Component. */
     public static final String ROUTE_COLUMN = "route";
+    /** Column after ROUTE_COLUMN: number of levels from the target to the Deprecated Component (the target itself = 0). */
+    public static final String DEPTH_COLUMN = "depth";
     /** Separator of the extensions in the route column. */
     public static final String ROUTE_SEPARATOR = " > ";
     /** Read first: one row per route, the whole route in the route column. */
@@ -126,6 +128,7 @@ public final class ExtensionDeprecation {
                 List<Object> header = new ArrayList<>();
                 header.add(TARGET_COLUMN);
                 header.add(ROUTE_COLUMN);
+                header.add(DEPTH_COLUMN);
                 header.addAll(INPUT_COLUMNS);
                 Csv.row(out, header.toArray());
                 for (List<String> d : deprecations) {
@@ -134,6 +137,7 @@ public final class ExtensionDeprecation {
                     List<Object> row = new ArrayList<>();
                     row.add(name);
                     row.add(reach.route());
+                    row.add(reach.depth());
                     row.addAll(d);
                     Csv.row(out, row.toArray());
                     rows++;

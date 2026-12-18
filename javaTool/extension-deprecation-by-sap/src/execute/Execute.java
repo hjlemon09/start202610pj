@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Run class of extension-deprecation.
+ * Run class of extension-deprecation-by-sap.
  * <p>
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument they are all ignored:

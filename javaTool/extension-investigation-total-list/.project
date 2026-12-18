@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <projectDescription>
     <name>extension-investigation-total-list</name>
-    <comment>SAP Commerce: impact list of investigation target extensions from extension-deprecation, accelerator-extension-classifier and extension-dependency-tree-analyzer reports</comment>
+    <comment>SAP Commerce: impact list of investigation target extensions from extension-deprecation-by-sap, accelerator-extension-classifier and extension-dependency-tree-analyzer reports</comment>
     <projects/>
     <buildSpec>
         <buildCommand>

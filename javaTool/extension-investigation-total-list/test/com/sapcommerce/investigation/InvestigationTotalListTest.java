@@ -29,7 +29,7 @@ public final class InvestigationTotalListTest {
         write(tree.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("inputs_complete", "true"),
                 List.of("routes_DEPTH_LIMIT", "0")));
 
-        Path dep = root.resolve("extension-deprecation/reports/20261218_110000_1");
+        Path dep = root.resolve("extension-deprecation-by-sap/reports/20261218_110000_1");
         Files.createDirectories(dep);
         write(dep.resolve("targets.csv"), List.of(
                 List.of("investigation_target_extension", "status", "route_extensions", "matched_rows", "matched_components", "report_file"),
@@ -60,7 +60,7 @@ public final class InvestigationTotalListTest {
 
         // 1. Scope bin/custom (written without "bin/"): shop and lonely.
         InvestigationTotalList.Result r = InvestigationTotalList.run(new InvestigationTotalList.Options(
-                root.resolve("extension-dependency-tree-analyzer/reports"), root.resolve("extension-deprecation/reports"),
+                root.resolve("extension-dependency-tree-analyzer/reports"), root.resolve("extension-deprecation-by-sap/reports"),
                 root.resolve("accelerator-extension-classifier/reports"), List.of(), Set.of("custom"), out));
         check(r.targets().stream().map(InvestigationTotalList.Target::name).toList().equals(List.of("shop", "lonely")),
                 "targets " + r.targets());
@@ -81,7 +81,7 @@ public final class InvestigationTotalListTest {
                 "targets.csv:\n" + targets);
         check(r.warnings().stream().anyMatch(w -> w.contains("no code analysis result")), "unclassified warning");
 
-        // 2. Names: core is missing in extension-deprecation, nothere is not in the tree.
+        // 2. Names: core is missing in extension-deprecation-by-sap, nothere is not in the tree.
         r = InvestigationTotalList.run(new InvestigationTotalList.Options(tree.resolve("route-ends.csv"), dep, acc,
                 List.of("CORE", "nothere"), Set.of(), out));
         check(!r.complete() && r.targets().get(0).name().equals("core")
@@ -94,7 +94,7 @@ public final class InvestigationTotalListTest {
                 Set.of("bin/platform/"), out));
         check(r.targets().size() == 1 && r.targets().get(0).name().equals("core"), "names and scope " + r.targets());
 
-        // 4. Another tree result in extension-deprecation is warned about.
+        // 4. Another tree result in extension-deprecation-by-sap is warned about.
         write(dep.resolve("summary.csv"), List.of(List.of("metric", "value"), List.of("routes_csv", "C:/other/route-ends.csv")));
         r = InvestigationTotalList.run(new InvestigationTotalList.Options(tree, dep, acc, List.of("shop"), Set.of(), out));
         check(r.warnings().stream().anyMatch(w -> w.contains("used another")), "other tree warning " + r.warnings());

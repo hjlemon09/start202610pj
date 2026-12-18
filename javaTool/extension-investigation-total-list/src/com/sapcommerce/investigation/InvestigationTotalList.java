@@ -20,13 +20,13 @@ import java.util.regex.Pattern;
  * For each investigation target extension, lists the extensions in its impact range: the target itself and every
  * extension on its requires-extension routes (extension-dependency-tree-analyzer) that is
  * <ul>
- * <li>in the official deprecation list (extension-deprecation result), and/or</li>
+ * <li>in the official deprecation list (extension-deprecation-by-sap result), and/or</li>
  * <li>affected by the Accelerator UI deprecation by code analysis (accelerator-extension-classifier result, labels
  * {@link #CODE_LABELS}).</li>
  * </ul>
  */
 public final class InvestigationTotalList {
-    /** Columns of the deprecation list, as extension-deprecation writes them. */
+    /** Columns of the deprecation list, as extension-deprecation-by-sap writes them. */
     public static final List<String> DEPRECATION_COLUMNS = List.of("Deprecated Component", "Module",
             "Announced deprecation with", "Planned deletion", "Reason for deprecation", "Mitigation plan");
     /** accelerator-extension-classifier labels that put an extension in the impact range. */
@@ -36,13 +36,13 @@ public final class InvestigationTotalList {
     public static final String OFFICIAL = "OFFICIAL_DEPRECATION", CODE = "CODE_ANALYSIS", BOTH = "BOTH";
     public static final String ROUTE_SEPARATOR = " > ";
     static final String ROUTE_ENDS_CSV = "route-ends.csv", ROUTES_CSV = "dependency-routes.csv";
-    static final String TREE_TOOL = "extension-dependency-tree-analyzer", DEPRECATION_TOOL = "extension-deprecation",
+    static final String TREE_TOOL = "extension-dependency-tree-analyzer", DEPRECATION_TOOL = "extension-deprecation-by-sap",
             ACCELERATOR_TOOL = "accelerator-extension-classifier";
     private static final Pattern LABEL = Pattern.compile("\\s*\\([^()]*\\)\\s*$");
 
     /**
      * @param dependencyTree    route-ends.csv (or dependency-routes.csv), a result folder, or the reports folder
-     * @param deprecationReport extension-deprecation targets.csv, a result folder, or its reports folder
+     * @param deprecationReport extension-deprecation-by-sap targets.csv, a result folder, or its reports folder
      * @param acceleratorReport accelerator-extension-classifier accelerator-extensions.csv, a result folder, or its
      *                          reports folder
      * @param names             target extensions by name; empty = no name condition
@@ -71,14 +71,14 @@ public final class InvestigationTotalList {
                          String acceleratorLabel, String acceleratorReasons, List<String> deprecation) {
     }
 
-    /** One target. status: FOUND or NOT_IN_TREE. deprecationStatus: the extension-deprecation status or NOT_IN_REPORT. */
+    /** One target. status: FOUND or NOT_IN_TREE. deprecationStatus: the extension-deprecation-by-sap status or NOT_IN_REPORT. */
     public record Target(String name, String relativePath, String status, String deprecationStatus, int routeExtensions,
                          int impacted, int official, int code, int both, List<String> unclassified) {
     }
 
     public record Result(Path reportDir, Path routesCsv, Path deprecationCsv, Path acceleratorCsv, List<Target> targets,
                          List<Impact> impacts, List<String> warnings) {
-        /** False when a named target is not in the dependency tree or a target is missing in extension-deprecation. */
+        /** False when a named target is not in the dependency tree or a target is missing in extension-deprecation-by-sap. */
         public boolean complete() {
             return targets.stream().allMatch(t -> t.status().equals("FOUND") && t.deprecationStatus().equals("FOUND"));
         }
@@ -134,7 +134,7 @@ public final class InvestigationTotalList {
             }
         if (targets.isEmpty()) warnings.add("no investigation target extension matches the conditions (names, scopes)");
 
-        // 3) extension-deprecation
+        // 3) extension-deprecation-by-sap
         Path deprecationCsv = ReportLocator.locate(o.deprecationReport(), "targets.csv", DEPRECATION_TOOL);
         Path deprecationDir = deprecationCsv.getParent();
         Map<String, String> deprecationSummary = ReportLocator.summary(deprecationDir);
@@ -185,7 +185,7 @@ public final class InvestigationTotalList {
             if (dep == null) {
                 depStatus = "NOT_IN_REPORT";
                 warnings.add("'" + name + "' is not an investigation target of " + deprecationCsv
-                        + ": run extension-deprecation for it (official deprecations are missing)");
+                        + ": run extension-deprecation-by-sap for it (official deprecations are missing)");
             } else {
                 depStatus = dep[0].equals("NOT_IN_REPORT") && t[1].equals("NOT_IN_TREE") ? "FOUND" : dep[0];
                 readDeprecationRows(deprecationDir.resolve(dep[1]), official, officialRoutes);
@@ -199,7 +199,7 @@ public final class InvestigationTotalList {
                 if (!reaches.containsKey(ext)) {
                     String route = officialRoutes.get(ext);
                     onRoutes.add(Map.entry(ext, new Reach(route.split(Pattern.quote(ROUTE_SEPARATOR)).length - 1, route, -1)));
-                    warnings.add("'" + name + "': " + ext + " of the extension-deprecation report is not on its routes in "
+                    warnings.add("'" + name + "': " + ext + " of the extension-deprecation-by-sap report is not on its routes in "
                             + routesCsv.getFileName() + " (route of the report used)");
                 }
             int nOfficial = 0, nCode = 0, nBoth = 0, nImpacted = 0;
@@ -238,7 +238,7 @@ public final class InvestigationTotalList {
         return new Result(dir, routesCsv, deprecationCsv, acceleratorCsv, result, impacts, warnings);
     }
 
-    /** Rows of one extension-deprecation report file, grouped by the extension at the end of the route. */
+    /** Rows of one extension-deprecation-by-sap report file, grouped by the extension at the end of the route. */
     static void readDeprecationRows(Path file, Map<String, List<List<String>>> rows, Map<String, String> routes)
             throws IOException {
         if (!Files.isRegularFile(file)) throw new IOException(DEPRECATION_TOOL + " report file not found: " + file);

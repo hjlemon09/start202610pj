@@ -1,9 +1,9 @@
-# extension-deprecation
+# extension-deprecation-by-sap
 
 조사 대상 extension마다, 그 extension 자신과 `requires-extension` 경로(route)에 나오는 extension이 **deprecation 목록**의 `Deprecated Component`와 일치하는 행을, 거기까지의 경로(route)와 함께 모아 CSV 리포트를 1개씩 만듭니다.
 
 ```text
-extension-analyzer ──▶ extension-dependency-tree-analyzer ──(route-ends.csv)──▶ extension-deprecation
+extension-analyzer ──▶ extension-dependency-tree-analyzer ──(route-ends.csv)──▶ extension-deprecation-by-sap
                                                      input/*.csv (deprecation 목록) ──▶
 ```
 
@@ -79,7 +79,7 @@ static final String OUT_DIR = "reports";
 | `--out <폴더>` | 생략하면 `reports` |
 | `extension-name ...` | 조사 대상 extension 이름. 생략하면 report의 extension 전체 |
 
-JVM 옵션은 `EXTENSION_DEPRECATION_OPTS`로 넘깁니다.
+JVM 옵션은 `EXTENSION_DEPRECATION_BY_SAP_OPTS`로 넘깁니다.
 
 ### 종료 코드
 
@@ -99,6 +99,7 @@ JVM 옵션은 `EXTENSION_DEPRECATION_OPTS`로 넘깁니다.
 |---|---|
 | `Investigation target extension` | 항상 조사 대상 extension 자신 |
 | `route` | 대상 extension에서 `Deprecated Component`까지의 가장 짧은 경로(위 「조사 방법」 4.) |
+| `depth` | 그 경로의 단계 수. 대상 extension 자신이 일치하면 `0`, 직접 의존이면 `1` |
 | `Deprecated Component` … `Mitigation plan` | 일치한 input 행의 같은 이름 열의 값 그대로 |
 
 일치하는 행이 없으면 헤더만 있는 파일이 됩니다. 파일 이름에 쓸 수 없는 문자는 `_`로 바꿉니다.
