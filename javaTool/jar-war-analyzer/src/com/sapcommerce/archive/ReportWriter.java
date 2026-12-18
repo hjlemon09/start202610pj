@@ -25,16 +25,28 @@ public final class ReportWriter {
         Path dir = Files.createTempDirectory(reportRoot,
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + "_");
         try {
+            // One file: each filesystem archive (depth 0) followed by the archives inside it in tree order
+            // (parent before children, entry order; depth 1, 2, ...).
             try (BufferedWriter out = writer(dir.resolve("archives.csv"))) {
-                row(out, "absolute_path", "relative_path", "file_name", "type", "size_bytes", "last_modified_utc",
-                        "entry_count", "implementation_title", "implementation_version", "implementation_vendor",
-                        "main_class", "status", "error", "nested_archives_direct", "nested_archives_total");
+                row(out, "root_archive_path", "root_relative_path", "depth", "archive_path", "parent_archive_path",
+                        "entry_name", "file_name", "type", "size_bytes", "last_modified_utc", "entry_count",
+                        "implementation_title", "implementation_version", "implementation_vendor", "main_class",
+                        "nested_archives_direct", "nested_archives_total", "status", "error");
                 for (ArchiveScanner.Archive a : result.archives()) {
+                    String path = ArchiveScanner.slash(a.path());
                     NestedArchiveScanner.Tree t = nested == null ? null : nested.treeOf(a);
-                    row(out, ArchiveScanner.slash(a.path()), a.relativePath(), a.path().getFileName(), a.type(),
-                            a.sizeBytes(), a.modifiedUtc(), a.entryCount(), a.title(), a.version(), a.vendor(),
-                            a.mainClass(), a.status(), a.error(), t == null ? "" : t.root().children().size(),
-                            t == null ? "" : t.root().totalDescendants());
+                    row(out, path, a.relativePath(), 0, path, "", "", a.path().getFileName(), a.type(), a.sizeBytes(),
+                            a.modifiedUtc(), a.entryCount(), a.title(), a.version(), a.vendor(), a.mainClass(),
+                            t == null ? "" : t.root().children().size(), t == null ? "" : t.root().totalDescendants(),
+                            a.status(), a.error());
+                    if (t == null || !t.hasNested()) continue;
+                    List<NestedArchiveScanner.Node> nodes = t.root().flatten();
+                    java.util.Map<NestedArchiveScanner.Node, NestedArchiveScanner.Node> parents = new java.util.HashMap<>();
+                    for (NestedArchiveScanner.Node n : nodes) for (NestedArchiveScanner.Node c : n.children()) parents.put(c, n);
+                    for (NestedArchiveScanner.Node n : nodes.subList(1, nodes.size()))
+                        row(out, path, a.relativePath(), n.depth(), n.archivePath(), parents.get(n).archivePath(),
+                                n.entryName(), n.fileName(), n.type(), n.sizeBytes() < 0 ? "" : n.sizeBytes(), "", "",
+                                "", "", "", "", n.children().size(), n.totalDescendants(), n.status(), n.error());
                 }
             }
             try (BufferedWriter out = writer(dir.resolve("issues.csv"))) {
@@ -46,22 +58,6 @@ public final class ReportWriter {
                     row(out, ArchiveScanner.slash(i.path()), i.operation(), i.detail());
             }
             if (nested != null) {
-                // One row per archive found inside another archive, in tree order (parent before children).
-                try (BufferedWriter out = writer(dir.resolve("nested-archives.csv"))) {
-                    row(out, "root_archive_path", "root_relative_path", "depth", "archive_path", "parent_archive_path",
-                            "entry_name", "file_name", "type", "size_bytes", "nested_archives_direct",
-                            "nested_archives_total", "status", "error");
-                    for (NestedArchiveScanner.Tree t : nested.withNested()) {
-                        List<NestedArchiveScanner.Node> nodes = t.root().flatten();
-                        java.util.Map<NestedArchiveScanner.Node, NestedArchiveScanner.Node> parents = new java.util.HashMap<>();
-                        for (NestedArchiveScanner.Node n : nodes) for (NestedArchiveScanner.Node c : n.children()) parents.put(c, n);
-                        for (NestedArchiveScanner.Node n : nodes.subList(1, nodes.size()))
-                            row(out, t.root().archivePath(), t.archive().relativePath(), n.depth(), n.archivePath(),
-                                    parents.get(n).archivePath(), n.entryName(), n.fileName(), n.type(),
-                                    n.sizeBytes() < 0 ? "" : n.sizeBytes(), n.children().size(), n.totalDescendants(),
-                                    n.status(), n.error());
-                    }
-                }
                 try (BufferedWriter out = writer(dir.resolve("nested-archive-tree.txt"))) {
                     for (NestedArchiveScanner.Tree t : nested.withNested()) {
                         out.write(t.root().archivePath() + "  (" + t.root().type() + ")\r\n");

@@ -10,7 +10,8 @@ public final class Execute {
     static final String ROOT = "C:/hybris";       // JAR/WAR 파일을 조사할 루트 폴더
     static final String OUT_DIR = "reports";     // 실행마다 yyyyMMdd_HHmmss_고유값 폴더 생성
     static final boolean NESTED_SCAN = true;     // true: jar/war 안의 jar/war를 재귀 조사하여 트리 작성
-                                                 //   (nested-archives.csv, nested-archive-tree.txt). false: 조사 안 함
+                                                 //   (archives.csv의 depth 1 이상 행, nested-archive-tree.txt).
+                                                 //   false: 조사 안 함(archives.csv는 depth 0 행만)
     // ===================== end of EDIT HERE =====================
 
     private Execute() { }

@@ -4,6 +4,7 @@ import java.io.BufferedWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Comparator;
+import java.util.List;
 import java.util.jar.*;
 
 public final class ArchiveScannerTest {
@@ -45,7 +46,7 @@ public final class ArchiveScannerTest {
             Path report = ReportWriter.write(out, good);
             check(!report.equals(ReportWriter.write(out, good)), "unique run directories");
             String csv = Files.readString(report.resolve("archives.csv"));
-            check(csv.startsWith("\uFEFF\"absolute_path\"") && csv.contains("\"Example, \"\"한글\"\"\""), "BOM and escaping");
+            check(csv.startsWith("\uFEFF\"root_archive_path\",\"root_relative_path\",\"depth\",\"archive_path\"") && csv.contains("\"Example, \"\"한글\"\"\""), "BOM and escaping");
             check(!csv.replace("\r\n", "").contains("\n"), "CRLF");
             String summary = Files.readString(report.resolve("summary.csv"));
             check(summary.contains("\"archives.JAR\",\"1\"") && summary.contains("\"archives.WAR\",\"1\""), "counts");
@@ -161,9 +162,14 @@ public final class ArchiveScannerTest {
         check(nested.issues().size() == 2, "broken + depth limit issues: " + nested.issues());
 
         Path report = ReportWriter.write(temp.resolve("nested-reports"), scan, nested);
-        String rows = Files.readString(report.resolve("nested-archives.csv"));
-        check(rows.startsWith("﻿\"root_archive_path\",\"root_relative_path\",\"depth\",\"archive_path\""), "nested csv header");
-        check(rows.lines().count() == 1 + 4 + 11, "one row per nested archive: " + rows);
+        // archives.csv: every filesystem archive (depth 0) followed by the archives inside it (depth 1, 2, ...).
+        String rows = Files.readString(report.resolve("archives.csv"));
+        check(rows.startsWith("\ufeff\"root_archive_path\",\"root_relative_path\",\"depth\",\"archive_path\""), "archives csv header");
+        check(rows.lines().count() == 1 + scan.archives().size() + 4 + 11, "one row per archive and nested archive: " + rows);
+        check(!Files.exists(report.resolve("nested-archives.csv")), "no separate nested-archives.csv");
+        List<String> outerRows = rows.lines().filter(l -> l.contains("\"app/outer.war\",")).toList();
+        check(outerRows.size() == 5 && outerRows.get(0).contains("\"app/outer.war\",\"0\",") && outerRows.get(1).contains("\"app/outer.war\",\"1\",")
+                && outerRows.get(2).contains("\"app/outer.war\",\"2\","), "depth 0 row first, then the tree: " + outerRows);
         check(rows.contains("\"app/outer.war\",\"2\"") && rows.contains("\"lib/leaf.JAR\",\"leaf.JAR\",\"JAR\",\"" + leaf.length + "\""),
                 "nested row values");
         String tree = Files.readString(report.resolve("nested-archive-tree.txt"));
@@ -171,14 +177,14 @@ public final class ArchiveScannerTest {
                 + "│   └── lib/broken.jar  (JAR)  [READ_ERROR") && tree.contains("└── WEB-INF/lib/plain.jar  (JAR)\r\n"),
                 "tree text:\n" + tree);
         check(!tree.contains("flat.jar"), "archives without nested ones are not in the tree");
-        String archives = Files.readString(report.resolve("archives.csv"));
-        check(archives.contains("\"nested_archives_direct\",\"nested_archives_total\"") && archives.contains("\"2\",\"4\"\r\n"),
-                "archives.csv nested counts");
+        check(rows.contains("\"nested_archives_direct\",\"nested_archives_total\",\"status\",\"error\"")
+                && outerRows.get(0).endsWith("\"2\",\"4\",\"OK\",\"\""), "archives.csv nested counts: " + outerRows.get(0));
         String summary = Files.readString(report.resolve("summary.csv"));
         check(summary.contains("\"archives_with_nested\",\"2\"") && summary.contains("\"nested_archives_total\",\"15\""),
                 "nested summary: " + summary);
-        check(!Files.exists(ReportWriter.write(temp.resolve("nested-reports"), scan).resolve("nested-archives.csv")),
-                "nested files only when the nested scan ran");
+        Path flatReport = ReportWriter.write(temp.resolve("nested-reports"), scan);
+        check(Files.readString(flatReport.resolve("archives.csv")).lines().count() == 1 + scan.archives().size()
+                && !Files.exists(flatReport.resolve("nested-archive-tree.txt")), "depth 0 rows only when the nested scan did not run");
 
         // Uncompressed (STORED) nested jars, as in Spring Boot style archives, at two levels.
         Path stored = Files.createDirectories(temp.resolve("stored-input"));
