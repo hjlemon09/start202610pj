@@ -3,7 +3,7 @@
 ## 문서 정보
 
 - 조사일: 2026-12-01
-- 병합: 2026-12-18에 별도로 조사했던 `1-2-1_composable-storefront-required-extensions.md`(공식 설치 가이드와 SAP 공식 샘플 저장소 기준의 조사)를 이 문서에 병합했다. 그 문서의 근거 번호 `(*1)`~`(*13)`은 이 문서의 출처 ID로 바꿨다(같은 문서는 기존 ID, 새 문서는 [S21][s21]~[S31][s31]). [S32][s32]는 병합 후 4-2.의 근거를 확인하며 추가했다.
+- 병합: 2026-12-18에 별도로 조사했던 `1-2-1_composable-storefront-required-extensions.md`(공식 설치 가이드와 SAP 공식 샘플 저장소 기준의 조사)를 이 문서에 병합했다. 그 문서의 근거 번호 `(*1)`~`(*13)`은 이 문서의 출처 ID로 바꿨다(같은 문서는 기존 ID, 새 문서는 [S21][s21]~[S31][s31]). [S32][s32]는 병합 후 4-2.의 근거를 확인하며 추가했다. [S33][s33]~[S38][s38]은 2026-12-18에 6-3.(deprecated JSP 엑스텐션의 대응표)을 작성하며 추가했다.
 - 대응 항목: `migration_content.txt`의 `1-2-1.`
 - 대상: SAP Commerce **2211-jdk21**에서 기존 Accelerator 프로젝트를 유지하며 Composable Storefront용 백엔드 API를 구성하는 로컬 개발 환경
 - 입력 자료:
@@ -226,7 +226,41 @@ SAP의 2205 Composable Storefront 설치 문서는 자체 데이터도 사용할
 - `ycommercewebservices`, `cmsoccaddon`, `acceleratorwebservicesaddon`, `b2boccaddon`: 새 구성은 `commercewebservices`와 extension 기반 OCC를 기준으로 조사한다. 구형 OCC AddOn을 신규 구성의 기본 선택으로 삼지 않는다. AddOn 기반 OCC는 2205부터 deprecated이고, Core OCC AddOn(`cmsoccaddon`, `acceleratorwebservicesaddon`, `b2boccaddon` 등)은 2027년 Q1, 템플릿(`ycommercewebservices` 등)은 2027년 Q3 업데이트에서 제거될 예정이다. 같은 기능은 `cmsocc`, `acceleratorocc`, `b2bocc` 같은 OCC 엑스텐션으로 쓴다. [S02][s02] [S18 (deprecated)][s18] [S19][s19] [S30][s30]
 - `yocc`: 프로젝트 OCC를 생성하기 위한 템플릿이다. 프로젝트 API가 필요할 때 생성한 `*occ` 엑스텐션을 등록한다. 템플릿 자체를 모든 프로젝트의 운영 필수로 등록하는 것은 아니다. [S14][s14]
 - `commercewebservicestests`, `b2bocctests`, 그 밖의 `*occtests`: 테스트 수행 구성과 일반 운영 기능 구성을 구분한다. 현행에 포함돼 있다는 이유만으로 이번 조사에서 제거하지는 않는다. [S02][s02]
-- 기존 JSP용 AddOn·Backoffice·SmartEdit: 현행 기능과 편집·관리 도구의 사용 여부에 따라 유지·이행을 판단한다. 새 Storefront API의 명시 추가 목록과 별도로 관리한다. 현행 활성 목록의 deprecated AddOn(`assistedservicestorefront`, `commerceorgaddon`, `smarteditaddon` 등)은 JSP Storefront용이며, Composable Storefront에서는 OCC 엑스텐션과 Composable Storefront 라이브러리가 그 역할을 한다. 제거 여부는 `1-2-4.`(이행 대상 엑스텐션)와 함께 정리한다.
+- 기존 JSP용 AddOn·Backoffice·SmartEdit: 현행 기능과 편집·관리 도구의 사용 여부에 따라 유지·이행을 판단한다. 새 Storefront API의 명시 추가 목록과 별도로 관리한다. 현행 활성 목록의 deprecated AddOn(`assistedservicestorefront`, `commerceorgaddon`, `smarteditaddon` 등)은 JSP Storefront용이며, Composable Storefront에서는 OCC 엑스텐션과 Composable Storefront 라이브러리가 그 역할을 한다. 제거 여부는 `1-2-4.`(이행 대상 엑스텐션)와 함께 정리한다. 개별 대응은 6-3.에 정리했다.
+
+### 6-3. deprecated JSP 엑스텐션과 Composable Storefront 기능의 대응표
+
+mstorefront(JSP Storefront)를 mocc(OCC) 기반으로 이행할 때, mstorefront가 의존하는 다음 5개 엑스텐션은 Deprecation Status에서 같은 이유로 deprecated되어 있다. [S33][s33]
+
+| Deprecated Component | Module | Announced deprecation with | Planned deletion |
+|---|---|---|---|
+| `acceleratorstorefrontcommons` | core-accelerator | 2205 | No date |
+| `addonsupport` | core-accelerator | 2205 | No date |
+| `assistedservicestorefront` | assisted-services | 2205 | No date |
+| `commerceorgaddon` | b2b-accelerator | 2205 | No date |
+| `selectivecartsplitlistaddon` | selective-cart | 2205 | No date |
+
+#### 6-3-1. Mitigation plan에서 알 수 있는 것과 없는 것
+
+- 5개 행의 Reason for deprecation과 Mitigation plan은 모두 같은 문구다. Mitigation plan은 더 현대적인 대안으로의 이전을 계획하라고 권하고, 다음 두 문서를 안내할 뿐이다. **대신할 엑스텐션의 이름은 적혀 있지 않다.** [S33][s33]
+  - Changes to Planned Removal Date for Deprecated Accelerator UI and Extensions [S34][s34]: 2026년 6월부터 Accelerator UI 템플릿 엑스텐션에는 고정된 제거일이 없다(Planned deletion이 No date인 이유). 시작 방법으로 Composable Storefront의 Feature Compatibility Matrix에서 필요한 기능이 있는지 확인하고, 없는 기능은 SAP 담당자에게 전하라고 한다. Accelerator의 백엔드 기능 모듈은 deprecated가 아니라는 Note도 있다.
+  - Deprecated AddOn-Based OCC V2 Extensions - Removal from SAP Commerce Cloud 2211 in 2027 [S30][s30]: AddOn 기반 OCC의 제거 일정이다. 위 5개 엑스텐션의 대체는 다루지 않는다.
+- 따라서 SAP 문서에는 "엑스텐션 A → 엑스텐션 B" 형식의 1:1 대응표가 없다. **대응은 Composable Storefront의 기능 단위로, 각 기능 페이지의 Requirements가 요구하는 백엔드 엑스텐션으로 찾는다.** [S34][s34] [S35][s35]
+
+#### 6-3-2. 대응표
+
+Feature Compatibility Matrix의 기능 행([S35][s35])에서 각 기능 페이지로 들어가 Requirements를 확인했다(2026-12-18).
+
+| 현행 엑스텐션 | 대응하는 Composable Storefront 기능 (Matrix의 CS 버전 / Commerce 버전) | 기능 페이지가 요구하는 백엔드 엑스텐션 | 판정 |
+|---|---|---|---|
+| `assistedservicestorefront` | Assisted Service Module (1.3 / 2105) | `assistedservicewebservices`. Requirements 목록에 이것 하나만 있다. [S10][s10] | **공식 근거 있음.** 4-3.의 ASM 행대로 `assistedservicewebservices`를 추가한다. |
+| `commerceorgaddon` | B2B Commerce Organization (3.0 / 2105) | 페이지의 Prerequisites는 프런트엔드의 Organization feature library만 적고, 백엔드 엑스텐션 이름은 없다. [S37][s37] | **백엔드 미확정.** 현행에 이미 활성인 `b2bocc`([S02][s02])가 담당하는 것으로 보이지만, 이 페이지로는 확인되지 않는다. 조직 관리 API가 실제로 응답하는지 검증한다. |
+| `selectivecartsplitlistaddon` | Selective Cart (1.5 / 2105) | Requirements: "The selectivecartaddon AddOn is also required." `selectivecartsplitlistaddon`은 언급이 없다. [S36][s36] | **대체 OCC 엑스텐션 없음.** Selective Cart 모듈은 `selectivecartaddon`, `selectivecartfacades`, `selectivecartservices`, `selectivecartsplitlistaddon`으로 구성되고, OCC 엑스텐션은 모듈에 없다. [S38][s38] split list 화면(분할 목록 표시)에 해당하는 Composable Storefront 기능은 Matrix에서 찾지 못했다. |
+| `acceleratorstorefrontcommons` | 해당 기능 없음 | 없음 | **이행 후 불필요(추론).** JSP Storefront 공통 기반이므로, 화면이 Composable Storefront(Angular)로 바뀌면 역할이 없어진다. 백엔드 API는 `commercewebservices` 등 OCC가 맡는다. [S08][s08] |
+| `addonsupport` | 해당 기능 없음 | 없음 | **이행 후 불필요(추론).** JSP Storefront에 AddOn을 설치하는 구조의 기반이다. OCC는 AddOn이 아닌 extension 기반 구조로 Web 컨텍스트에 통합된다. [S08][s08] |
+
+- "추론"으로 표시한 행은 공식 문서에 대체 관계가 적혀 있지 않고, 엑스텐션의 역할과 OCC 구조에서 판단한 것이다.
+- mocc가 이 엑스텐션들에 컴파일 의존(`requires-extension`)으로 걸려 있으면, 위 대응과 별도로 그 의존을 끊어야 이행이 끝난다. 의존 경로는 extension-dependency-tree-analyzer의 결과로 확인한다.
 
 ## 7. 엑스텐션 추가와 별도로 확인할 사항
 
@@ -322,6 +356,12 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 | [S30][s30] | Deprecated AddOn-Based OCC V2 Extensions - Removal from SAP Commerce Cloud 2211 in 2027 | Commerce Cloud 2211. AddOn 기반 OCC는 2205부터 deprecated. Core OCC AddOn은 2027년 Q1, 템플릿(`ycommercewebservices` 등)은 2027년 Q3 업데이트에서 제거 예정. |
 | [S31][s31] | Installer Recipes | Commerce Cloud 2211. recipe별 포함 모듈. `cx_features_enabled`는 `cx`와 같은 모듈에 feature toggle을 켠 것(2211.4에서 추가). `cx_old_occ`는 OCC 엑스텐션 대신 AddOn 버전 OCC를 씀. |
 | [S32][s32] | CMS OCC REST API Overview | Commerce Cloud 2211. `cmsocc`와 `cmsoccaddon`이 구현하는 WCMS OCC REST API의 URI와 사용 예.<br>발췌(Getting CMS Page Data by Page Type 절): URI "https://{{host}}/occ/v2/{{storefront}}/users/{{userId}}/cms/pages?pagetype={{pageType}}&{{pageLabelOrId\|\|code}}", Note "This API is disabled by default." 컴포넌트 단건 GET(`.../cms/components/{{componentId}}`)과 복수 POST(`.../cms/components`)도 같은 형식(2026-12-18 확인) |
+| [S33][s33] | Deprecation Status | Commerce Cloud 2211. `acceleratorstorefrontcommons`, `addonsupport`(core-accelerator), `assistedservicestorefront`(assisted-services), `commerceorgaddon`(b2b-accelerator), `selectivecartsplitlistaddon`(selective-cart)은 모두 2205에 deprecated, Planned deletion은 No date.<br>발췌(5개 행 공통 Reason for deprecation): "The deprecation of the Accelerator UI and older OCC template extensions is aligned with the SAP Commerce Cloud vision to provide a modern and headless commerce experience." Mitigation plan은 이전 계획을 권하고 [S34][s34]와 [S30][s30]를 안내함. 대체 엑스텐션 이름은 없음(2026-12-18 확인) |
+| [S34][s34] | Changes to Planned Removal Date for Deprecated Accelerator UI and Extensions | Commerce Cloud 2211 Accelerators. 2026년 6월 갱신: Accelerator UI 템플릿 엑스텐션은 향후 업데이트 릴리스에서 제거하지 않으며 고정 제거일이 없음. Accelerator 백엔드 기능 모듈은 deprecated가 아님. 시작 방법: Feature Compatibility Matrix([S35][s35])로 필요한 기능을 확인하고, 없는 기능은 담당자에게 전달. 엑스텐션별 대체표는 없음(2026-12-18 확인) |
+| [S35][s35] | Feature Compatibility Matrix | Composable Storefront 2211 가이드. 기능별 Composable Storefront 버전과 필요한 Commerce 버전. Assisted Service Module 1.3 / 2105, B2B Commerce Organization 3.0 / 2105, Selective Cart 1.5 / 2105. 백엔드 엑스텐션은 각 기능 페이지에 있음(2026-12-18 확인) |
+| [S36][s36] | Selective Cart | Composable Storefront 2211 가이드. 발췌(Requirements 절): "The Selective Cart feature requires release 1905.11 of SAP Commerce Cloud.", "The selectivecartaddon AddOn is also required." `selectivecartsplitlistaddon`은 언급 없음(2026-12-18 확인) |
+| [S37][s37] | B2B Commerce Organization | Composable Storefront 2211 가이드. Prerequisites는 Organization feature library만 적음. 백엔드 엑스텐션 이름은 없음(2026-12-18 확인) |
+| [S38][s38] | Selective Cart Architecture | Commerce Cloud 2211 Accelerators. Selective Cart 모듈은 `selectivecartaddon`, `selectivecartfacades`, `selectivecartservices`, `selectivecartsplitlistaddon`으로 구성. `selectivecartsplitlistaddon`은 장바구니 페이지에서 split list 표시 UI를 제공하는 storefront controller(2026-12-18 확인) |
 
 ### 출처 URL
 
@@ -357,6 +397,12 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 - S30: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/4a4f5d0d120340fc837106e68b894d74.html?version=v2211>
 - S31: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/8be4e0379b294fbabf36d26e7ca4169d/93f848b153934721bfb3902e5cf6af3c.html?version=v2211>
 - S32: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/fcc16347630a4b0da585fcfd46adfd50.html?version=v2211>
+- S33: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bb15ed586691014a948d1553f4947cf.html?version=v2211>
+- S34: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/1f1c6885781a4267a99c5d619d1f1edd.html?version=v2211>
+- S35: <https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/7f4265e58242466aba453632401cdff4.html?version=2211>
+- S36: <https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/c202453f2e7e4499930689dc65a1ecbd.html?version=2211>
+- S37: <https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/7baec2c402ab439ebd36cf215b72bf3f.html?version=2211>
+- S38: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/7e47d40a176d48ba914b50957d003804/923b6bd803734e168a6b2e7c1087caec.html?version=v2211>
 
 [s01]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/c9dcbd1ca0ec4219ac3c51b29c44625e.html
 [s02]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bc0c14886691014a0d4f274a720596f.html
@@ -390,5 +436,11 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 [s30]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/4a4f5d0d120340fc837106e68b894d74.html?version=v2211
 [s31]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/8be4e0379b294fbabf36d26e7ca4169d/93f848b153934721bfb3902e5cf6af3c.html?version=v2211
 [s32]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/fcc16347630a4b0da585fcfd46adfd50.html?version=v2211
+[s33]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bb15ed586691014a948d1553f4947cf.html?version=v2211
+[s34]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/1f1c6885781a4267a99c5d619d1f1edd.html?version=v2211
+[s35]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/7f4265e58242466aba453632401cdff4.html?version=2211
+[s36]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/c202453f2e7e4499930689dc65a1ecbd.html?version=2211
+[s37]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/7baec2c402ab439ebd36cf215b72bf3f.html?version=2211
+[s38]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/7e47d40a176d48ba914b50957d003804/923b6bd803734e168a6b2e7c1087caec.html?version=v2211
 
 관련 문서(이 저장소): [../../sap-commerce-2211-accelerator-occ-extensions.md](../../sap-commerce-2211-accelerator-occ-extensions.md) (Accelerator에서 OCC를 쓰기 위한 엑스텐션 구성)
