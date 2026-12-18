@@ -138,6 +138,8 @@ public final class ExtensionDependencyTree {
     private final BufferedWriter routes;
     private final BufferedWriter ends;
     private final String[] levels = new String[MAX_LEVELS];
+    /** The extension of each level; null for a dependency that extension-analyzer did not find. */
+    private final Extension[] levelExtensions = new Extension[MAX_LEVELS];
     private final Set<String> onPath = new HashSet<>();
     private Target current;
 
@@ -202,11 +204,16 @@ public final class ExtensionDependencyTree {
              BufferedWriter routes = Csv.writer(reportDir.resolve(FILES.get(1)));
              BufferedWriter ends = Csv.writer(reportDir.resolve(FILES.get(2)))) {
             List<Object> header = new ArrayList<>(List.of("extension_no", "extension", "relative_path", "absolute_path"));
-            for (int i = 1; i <= MAX_LEVELS; i++) header.add("level" + i);
+            for (int i = 1; i <= MAX_LEVELS; i++) {
+                header.add("level" + i);
+                header.add("level" + i + "_relative_path");
+                header.add("level" + i + "_absolute_path");
+            }
             header.add("depth");
             header.add("end_reason");
             Csv.row(routes, header.toArray());
-            Csv.row(ends, "extension_no", "extension", "route", "route_end", "end_reason");
+            Csv.row(ends, "extension_no", "extension", "relative_path", "absolute_path", "route", "route_end",
+                    "route_end_relative_path", "route_end_absolute_path", "end_reason");
             ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends);
             int done = 0;
             for (Target t : targets) {
@@ -257,6 +264,7 @@ public final class ExtensionDependencyTree {
             Extension de = extensions.get(d.name());
             String shown = de == null ? d.name() : de.display();
             levels[depth] = shown;
+            levelExtensions[depth] = d.found() ? de : null;
             current.reachable.add(d.name());
             if (!d.found()) {
                 tree.write(branch + d.name() + "  [NOT_FOUND]\r\n");
@@ -272,23 +280,32 @@ public final class ExtensionDependencyTree {
                 onPath.remove(d.name());
             }
             levels[depth] = null;
+            levelExtensions[depth] = null;
         }
     }
 
     private void route(int depth, String reason) throws IOException {
         Extension e = current.extension;
-        Object[] row = new Object[4 + MAX_LEVELS + 2];
+        Object[] row = new Object[4 + 3 * MAX_LEVELS + 2];
         row[0] = current.number;
         row[1] = e.display();
         row[2] = e.relativeDir();
         row[3] = e.absolutePath();
-        for (int i = 0; i < MAX_LEVELS; i++) row[4 + i] = i < depth ? levels[i] : "";
-        row[4 + MAX_LEVELS] = depth;
-        row[5 + MAX_LEVELS] = reason;
+        for (int i = 0; i < MAX_LEVELS; i++) {
+            Extension le = i < depth ? levelExtensions[i] : null;
+            row[4 + 3 * i] = i < depth ? levels[i] : "";
+            row[5 + 3 * i] = le == null ? "" : le.relativeDir();
+            row[6 + 3 * i] = le == null ? "" : le.absolutePath();
+        }
+        row[4 + 3 * MAX_LEVELS] = depth;
+        row[5 + 3 * MAX_LEVELS] = reason;
         Csv.row(routes, row);
         StringBuilder path = new StringBuilder(e.display());
         for (int i = 0; i < depth; i++) path.append(ROUTE_SEPARATOR).append(levels[i]);
-        Csv.row(ends, current.number, e.display(), path, depth == 0 ? e.display() : levels[depth - 1], reason);
+        Extension end = depth == 0 ? e : levelExtensions[depth - 1];
+        Csv.row(ends, current.number, e.display(), e.relativeDir(), e.absolutePath(), path,
+                depth == 0 ? e.display() : levels[depth - 1], end == null ? "" : end.relativeDir(),
+                end == null ? "" : end.absolutePath(), reason);
         current.routes++;
         current.maxDepth = Math.max(current.maxDepth, depth);
         switch (reason) {

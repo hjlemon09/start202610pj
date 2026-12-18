@@ -65,8 +65,20 @@ public final class ExtensionDependencyTreeTest {
                 && Path.of(routes.get(0).get("absolute_path")).equals(Path.of("C:/hybris/bin/custom/shop")), "paths: " + routes.get(0));
         String header = Files.readString(r.reportDir().resolve("dependency-routes.csv"), StandardCharsets.UTF_8).lines()
                 .findFirst().orElseThrow();
-        check(header.startsWith("\uFEFF\"extension_no\",\"extension\",\"relative_path\",\"absolute_path\",\"level1\",\"level2\"")
-                && header.endsWith("\"level30\",\"depth\",\"end_reason\""), "header: " + header);
+        check(header.startsWith("\uFEFF\"extension_no\",\"extension\",\"relative_path\",\"absolute_path\",\"level1\","
+                + "\"level1_relative_path\",\"level1_absolute_path\",\"level2\",")
+                && header.endsWith("\"level30\",\"level30_relative_path\",\"level30_absolute_path\",\"depth\",\"end_reason\""),
+                "header: " + header);
+        // Paths of every level; empty for a dependency that was not found and for levels after the end.
+        List<Map<String, String>> paths = Csv.read(r.reportDir().resolve("dependency-routes.csv"), "level1_relative_path",
+                "level1_absolute_path", "level3_relative_path", "level3_absolute_path", "level4_relative_path");
+        check(paths.get(0).get("level1_relative_path").equals("bin/custom/deprecated/shopfacades")
+                && Path.of(paths.get(0).get("level1_absolute_path")).equals(Path.of("C:/hybris/bin/custom/deprecated/shopfacades"))
+                && paths.get(0).get("level3_relative_path").equals("bin/platform/ext/core")
+                && Path.of(paths.get(0).get("level3_absolute_path")).equals(Path.of("C:/hybris/bin/platform/ext/core"))
+                && paths.get(0).get("level4_relative_path").isEmpty()
+                && paths.get(2).get("level1_relative_path").isEmpty() && paths.get(2).get("level1_absolute_path").isEmpty(),
+                "level paths: " + paths);
         // route-ends.csv: one row per route, in the same order, with the start, the whole route and its last extension.
         List<String> ends = Csv.read(r.reportDir().resolve("route-ends.csv"), "extension_no", "extension", "route", "route_end",
                 "end_reason").stream().map(m -> m.get("extension_no") + "|" + m.get("extension") + "|" + m.get("route") + "|"
@@ -75,6 +87,13 @@ public final class ExtensionDependencyTreeTest {
                 "1|shop (custom)|shop (custom) > shopfacades (custom, deprecated) > commerceservices (standard) > core (standard)|core (standard)|LEAF",
                 "1|shop (custom)|shop (custom) > commerceservices (standard) > core (standard)|core (standard)|LEAF",
                 "1|shop (custom)|shop (custom) > ghost|ghost|NOT_FOUND")), "route-ends: " + ends);
+        List<Map<String, String>> endPaths = Csv.read(r.reportDir().resolve("route-ends.csv"), "relative_path", "absolute_path",
+                "route_end_relative_path", "route_end_absolute_path");
+        check(endPaths.get(0).get("relative_path").equals("bin/custom/shop")
+                && Path.of(endPaths.get(0).get("absolute_path")).equals(Path.of("C:/hybris/bin/custom/shop"))
+                && endPaths.get(0).get("route_end_relative_path").equals("bin/platform/ext/core")
+                && Path.of(endPaths.get(0).get("route_end_absolute_path")).equals(Path.of("C:/hybris/bin/platform/ext/core"))
+                && endPaths.get(2).get("route_end_relative_path").isEmpty(), "route-ends paths: " + endPaths);
 
         // 2. Scope bin/custom (written without "bin/"), active only: unsel is left out; cycles and the depth limit.
         r = ExtensionDependencyTree.run(new ExtensionDependencyTree.Options(reports, List.of(), Set.of("custom"), true, out));
@@ -116,7 +135,9 @@ public final class ExtensionDependencyTreeTest {
         check(routes.size() == 1 && routes.get(0).get("level1").isEmpty() && routes.get(0).get("end_reason").equals("LEAF"),
                 "no dependencies: " + routes);
         Map<String, String> end = Csv.read(r.reportDir().resolve("route-ends.csv"), "route", "route_end").get(0);
-        check(end.get("route").equals("core (standard)") && end.get("route_end").equals("core (standard)"),
+        end.putAll(Csv.read(r.reportDir().resolve("route-ends.csv"), "route_end_relative_path").get(0));
+        check(end.get("route").equals("core (standard)") && end.get("route_end").equals("core (standard)")
+                && end.get("route_end_relative_path").equals("bin/platform/ext/core"),
                 "route-ends without dependencies: " + end);
         Map<String, String> summary = Csv.read(r.reportDir().resolve("summary.csv"), "metric", "value").stream()
                 .filter(m -> !m.get("metric").equals("warning")).collect(Collectors.toMap(m -> m.get("metric"), m -> m.get("value")));

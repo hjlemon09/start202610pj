@@ -132,6 +132,7 @@ static final String OUT_DIR = "reports";
 | `relative_path` | 시작 extension의 폴더(`HYBRIS_HOME` 기준, `extension-activation.csv`의 `relative_dir`) |
 | `absolute_path` | 시작 extension의 절대 경로 폴더(`xml_path`의 부모 폴더) |
 | `level1` … `level30` | 경로의 extension(이름 뒤에 표시). 경로가 짧으면 나머지는 빈 값 |
+| `levelN_relative_path`, `levelN_absolute_path` | 각 `levelN` 바로 뒤에 붙는 그 extension의 폴더(`HYBRIS_HOME` 기준, `relative_dir`)와 절대 경로 폴더(`xml_path`의 부모 폴더). 찾지 못한 extension(`NOT_FOUND`)과 빈 `level`은 빈 값. 열 순서는 `level1`, `level1_relative_path`, `level1_absolute_path`, `level2`, … |
 | `depth` | 채운 `level` 수. 의존이 없는 extension은 `0`(행 하나, `level`은 모두 빈 값) |
 | `end_reason` | 위 「따라가는 방법」 |
 
@@ -143,8 +144,10 @@ static final String OUT_DIR = "reports";
 |---|---|
 | `extension_no` | 시작 extension의 번호(`dependency-routes.csv`와 같음) |
 | `extension` | 조사 대상(시작) extension(이름 뒤에 표시) |
+| `relative_path`, `absolute_path` | 시작 extension의 폴더와 절대 경로 폴더(`dependency-routes.csv`와 같음) |
 | `route` | 시작 extension부터 경로의 맨 끝까지를 ` > `로 이은 것. 예: `shop (custom) > commerceservices (standard) > core (standard)` |
 | `route_end` | 경로의 맨 끝 extension(`route`의 마지막 이름). 의존이 없는 extension은 자기 자신 |
+| `route_end_relative_path`, `route_end_absolute_path` | 맨 끝 extension의 폴더와 절대 경로 폴더. 찾지 못한 extension(`NOT_FOUND`)은 빈 값 |
 | `end_reason` | 경로가 끝난 이유(`dependency-routes.csv`와 같음). `NOT_FOUND`이면 맨 끝은 찾지 못한 이름, `CYCLE`이면 다시 나온 이름, `DEPTH_LIMIT`이면 `level30`의 extension |
 
 ### `targets.csv`, `summary.csv`
