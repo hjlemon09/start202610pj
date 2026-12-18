@@ -91,7 +91,7 @@ mstorefront 안의 변환 중 Model→Data가 아닌 것(예: 화면 Form과의 
 
 ## 관련 문서
 
-- [composable-storefront-extensions.md](../occ_api/composable-storefront-extensions.md): 커스텀 OCC 엑스텐션(mocc) 생성 방법
+- [composable-storefront-required-extensions.md](../occ_api/composable-storefront-required-extensions.md): 커스텀 OCC 엑스텐션(mocc) 생성 방법
 
 ## 출처
 
