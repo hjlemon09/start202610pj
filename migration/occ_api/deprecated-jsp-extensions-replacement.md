@@ -12,9 +12,9 @@
 
 - **Mitigation plan만으로는 대신할 엑스텐션을 알 수 없다.** 5개 모두 같은 문구이고, 엑스텐션 이름 없이 이전 계획을 권하는 안내와 두 문서 링크만 있다. [D01][d01] [D02][d02] [D03][d03]
 - SAP는 "엑스텐션 A → 엑스텐션 B" 형식의 1:1 대응표를 제공하지 않는다. **대응은 Composable Storefront의 기능 단위로, 각 기능 페이지의 Requirements가 요구하는 백엔드 엑스텐션으로 찾는다.** [D02][d02] [D04][d04]
-- 기능 페이지로 찾은 결과:
-  - `assistedservicestorefront`: 공식 문서로 `assistedservicewebservices`가 확인된다.
-  - `commerceorgaddon`: 프런트엔드 라이브러리만 나오고 백엔드 엑스텐션은 확정되지 않는다.
+- 기능 페이지로 찾은 결과(현행 엑스텐션과 기능의 짝짓기는 이름과 Module 기준의 판단, 3절 참조):
+  - `assistedservicestorefront`: 대응 기능(ASM)을 이름·Module로 고르면, 그 기능이 요구하는 `assistedservicewebservices`가 공식 문서로 확인된다.
+  - `commerceorgaddon`: 대응 기능(B2B Commerce Organization)은 이름의 유사성으로만 골랐고, 그 페이지에도 프런트엔드 라이브러리만 나와 백엔드 엑스텐션은 확정되지 않는다.
   - `selectivecartsplitlistaddon`: 대신할 OCC 엑스텐션이 문서에 없다.
   - `acceleratorstorefrontcommons`, `addonsupport`: 대신할 것이 없고, 이행하면 역할이 없어진다(추론).
 
@@ -55,15 +55,16 @@
 
 ## 3. 대응표
 
-Feature Compatibility Matrix의 기능 행([D04][d04])에서 각 기능 페이지로 들어가 Requirements를 확인했다.
+- **현행 엑스텐션과 기능의 짝짓기는 SAP 공식 대응이 아니다.** SAP는 엑스텐션별 대체표를 제공하지 않으므로([D01][d01] [D02][d02] [D03][d03]), 엑스텐션 이름과 Deprecation Status의 Module 열을 보고 Feature Compatibility Matrix([D04][d04])에서 가장 가까운 기능을 골랐다(조사자의 판단). 각 행의 근거는 「짝지은 근거」 열에 적었다.
+- 기능을 정한 뒤, 그 기능 페이지의 Requirements(또는 Prerequisites)를 확인했다. 「기능 페이지가 요구하는 백엔드 엑스텐션」 열은 공식 문서에 적힌 내용이다.
 
-| 현행 엑스텐션 | 대응하는 Composable Storefront 기능 (Matrix의 CS 버전 / Commerce 버전) | 기능 페이지가 요구하는 백엔드 엑스텐션 | 판정 |
-|---|---|---|---|
-| `assistedservicestorefront` | Assisted Service Module (1.3 / 2105) | `assistedservicewebservices`. Requirements 목록에 이것 하나만 있다. [D05][d05] | **공식 근거 있음.** `assistedservicewebservices`를 추가한다. |
-| `commerceorgaddon` | B2B Commerce Organization (3.0 / 2105) | Prerequisites에는 프런트엔드의 Organization feature library만 있고, 백엔드 엑스텐션 이름은 없다. [D06][d06] | **백엔드 미확정.** 현행에 이미 활성인 `b2bocc`(B2B 기능의 OCC 노출, [D09][d09])가 담당하는 것으로 보이지만 이 페이지로는 확인되지 않는다. 조직 관리 API가 실제로 응답하는지 검증한다. |
-| `selectivecartsplitlistaddon` | Selective Cart (1.5 / 2105) | Requirements는 Commerce 1905.11 이상과 `selectivecartaddon` AddOn을 요구한다. `selectivecartsplitlistaddon`은 언급이 없다. [D07][d07] | **대체 OCC 엑스텐션 없음.** Selective Cart 모듈은 `selectivecartaddon`, `selectivecartfacades`, `selectivecartservices`, `selectivecartsplitlistaddon`으로 구성되고 OCC 엑스텐션은 없다. `selectivecartsplitlistaddon`은 장바구니 페이지의 split list 표시 UI를 제공한다. [D08][d08] 이 화면에 해당하는 Composable Storefront 기능은 Matrix에서 찾지 못했다. |
-| `acceleratorstorefrontcommons` | 해당 기능 없음 | 없음 | **이행 후 불필요(추론).** JSP Storefront 공통 기반이므로 화면이 Composable Storefront(Angular)로 바뀌면 역할이 없어진다. 백엔드 API는 `commercewebservices` 등 OCC가 맡는다. [D10][d10] |
-| `addonsupport` | 해당 기능 없음 | 없음 | **이행 후 불필요(추론).** JSP Storefront에 AddOn을 설치하는 구조의 기반이다. OCC는 AddOn이 아닌 extension 기반 구조로 Web 컨텍스트에 통합된다. [D10][d10] |
+| 현행 엑스텐션 | 대응하는 Composable Storefront 기능 (Matrix의 CS 버전 / Commerce 버전) | 짝지은 근거 | 기능 페이지가 요구하는 백엔드 엑스텐션 | 판정 |
+|---|---|---|---|---|
+| `assistedservicestorefront` | Assisted Service Module (1.3 / 2105) | **이름·Module 일치(판단).** Module이 `assisted-services`이고([D01][d01]), 이름의 assistedservice가 기능 이름 Assisted Service와 같다. 이 짝을 직접 적은 공식 문서는 없다. | `assistedservicewebservices`. Requirements 목록에 이것 하나만 있다. [D05][d05] | **공식 근거 있음.** `assistedservicewebservices`를 추가한다. |
+| `commerceorgaddon` | B2B Commerce Organization (3.0 / 2105) | **이름의 유사성만(판단, 가장 약함).** 이름의 commerceorg가 기능 이름 Commerce Organization과 비슷하고, Module이 `b2b-accelerator`다([D01][d01]). 이 짝을 보여 주는 문서는 확인하지 않았다. | Prerequisites에는 프런트엔드의 Organization feature library만 있고, 백엔드 엑스텐션 이름은 없다. [D06][d06] | **백엔드 미확정.** 현행에 이미 활성인 `b2bocc`(B2B 기능의 OCC 노출, [D09][d09])가 담당하는 것으로 보이지만 이 페이지로는 확인되지 않는다. 조직 관리 API가 실제로 응답하는지 검증한다. |
+| `selectivecartsplitlistaddon` | Selective Cart (1.5 / 2105) | **모듈 단위는 공식, 기능 단위는 판단.** Module이 `selective-cart`이고([D01][d01]), Selective Cart Architecture에 Selective Cart 모듈의 구성 엑스텐션으로 나온다([D08][d08]). 다만 [D08][d08]은 Accelerator 문서이며, Composable Storefront의 Selective Cart 기능이 이 엑스텐션의 split list 화면까지 대신한다는 근거는 아니다. | Requirements는 Commerce 1905.11 이상과 `selectivecartaddon` AddOn을 요구한다. `selectivecartsplitlistaddon`은 언급이 없다. [D07][d07] | **대체 OCC 엑스텐션 없음.** Selective Cart 모듈은 `selectivecartaddon`, `selectivecartfacades`, `selectivecartservices`, `selectivecartsplitlistaddon`으로 구성되고 OCC 엑스텐션은 없다. `selectivecartsplitlistaddon`은 장바구니 페이지의 split list 표시 UI를 제공한다. [D08][d08] 이 화면에 해당하는 Composable Storefront 기능은 Matrix에서 찾지 못했다. |
+| `acceleratorstorefrontcommons` | 해당 기능 없음 | **추론.** 특정 기능에 속하지 않는 JSP Storefront 공통 기반이므로 Matrix에서 짝을 찾지 않았다. | 없음 | **이행 후 불필요(추론).** JSP Storefront 공통 기반이므로 화면이 Composable Storefront(Angular)로 바뀌면 역할이 없어진다. 백엔드 API는 `commercewebservices` 등 OCC가 맡는다. [D10][d10] |
+| `addonsupport` | 해당 기능 없음 | **추론.** 특정 기능에 속하지 않는 AddOn 설치 구조의 기반이므로 Matrix에서 짝을 찾지 않았다. | 없음 | **이행 후 불필요(추론).** JSP Storefront에 AddOn을 설치하는 구조의 기반이다. OCC는 AddOn이 아닌 extension 기반 구조로 Web 컨텍스트에 통합된다. [D10][d10] |
 
 - "추론"으로 표시한 행은 공식 문서에 대체 관계가 적혀 있지 않고, 엑스텐션의 역할과 OCC 구조에서 판단한 것이다.
 - `Selective Cart`가 JSP용 AddOn인 `selectivecartaddon`을 요구한다는 점은 문서에 적힌 그대로다. 이행 후에도 이 AddOn을 남겨야 하는지는 실제 환경에서 확인한다.
