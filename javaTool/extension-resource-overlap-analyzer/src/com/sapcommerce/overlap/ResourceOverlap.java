@@ -42,13 +42,10 @@ public final class ResourceOverlap {
      * @param excludedNames    file names never compared (case ignored), e.g. extensioninfo.xml
      * @param excludedDirs     folder names (any level of relative_path, case ignored) whose files are never compared
      * @param includeGenerated true: also compare build copies (web/addonsrc, web/commonwebsrc, generated_source=TRUE)
-     * @param allResources     true: also write all-resources.csv (every file of the targets and their dependencies,
-     *                         with its compare status and whether it overlaps)
      * @param outRoot          parent of the result folder
      */
     public record Options(Path dependencyTree, Path resourceReport, List<String> names, Set<String> scopes,
-                          Set<String> excludedNames, Set<String> excludedDirs, boolean includeGenerated,
-                          boolean allResources, Path outRoot) {
+                          Set<String> excludedNames, Set<String> excludedDirs, boolean includeGenerated, Path outRoot) {
         public Options {
             names = List.copyOf(new LinkedHashSet<>(names.stream().map(String::trim).filter(s -> !s.isEmpty()).toList()));
             Set<String> normalized = new LinkedHashSet<>();
@@ -72,28 +69,14 @@ public final class ResourceOverlap {
         }
     }
 
-    /** Compare status of a file. Only COMPARED files are compared. */
-    public static final String COMPARED = "COMPARED", OTHER_FOLDER = "OTHER_FOLDER", GENERATED_SOURCE = "GENERATED_SOURCE",
-            EXCLUDED_NAME = "EXCLUDED_NAME", EXCLUDED_DIR = "EXCLUDED_DIR";
-
     /** One file of resource-files.csv. */
-    record FileEntry(String name, String fileExtension, String relativePath, String filePath, String status) {
-        String key() {
-            return name.toLowerCase(Locale.ROOT);
-        }
-    }
-
-    /** One row of all-resources.csv. role: TARGET or DEPENDENCY. */
-    record ResourceRow(String target, String role, String extension, String extensionAbsolute, int depth, String route,
-                       FileEntry file, boolean overlap, String overlapWith) {
+    record FileEntry(String name, String fileExtension, String relativePath, String filePath) {
     }
 
     /** Files of one extension (in its absolute folder), by lower case file name. */
     static final class ExtensionFiles {
         String relativeDir = "";
         final Map<String, List<FileEntry>> byName = new LinkedHashMap<>();
-        /** Every file of this name in resource-files.csv, compared or not (also those of another folder). */
-        final List<FileEntry> all = new ArrayList<>();
         long files, compared, otherFolder;
         final Set<String> otherFolders = new java.util.TreeSet<>();
     }
@@ -111,8 +94,7 @@ public final class ResourceOverlap {
     }
 
     public record Result(Path reportDir, Path routesCsv, Path resourceCsv, List<Target> targets, List<Overlap> overlaps,
-                         List<ResourceRow> resources, long otherFolderFiles, List<String> warnings,
-                         boolean inputsComplete) {
+                         long otherFolderFiles, List<String> warnings, boolean inputsComplete) {
         /** False when the inputs are incomplete, or a target or a dependency has no file list. */
         public boolean complete() {
             return inputsComplete && targets.stream().allMatch(t -> t.status().equals("FOUND") && t.dependenciesWithoutFiles().isEmpty());
@@ -213,34 +195,27 @@ public final class ResourceOverlap {
                 ExtensionFiles f = files.computeIfAbsent(ext, k -> new ExtensionFiles());
                 String folder = folders.get(ext);
                 String filePath = get(r, h, "file_path");
+                if (folder != null && !inFolder(filePath, folder)) {
+                    // Same extension name, another folder: not this extension.
+                    f.otherFolder++;
+                    String extDir = get(r, h, "extension_relative_dir");
+                    f.otherFolders.add(extDir.isEmpty() ? parentOf(filePath, get(r, h, "relative_path")) : extDir);
+                    continue;
+                }
+                if (f.relativeDir.isEmpty()) f.relativeDir = get(r, h, "extension_relative_dir");
+                f.files++;
                 String rel = get(r, h, "relative_path").replace('\\', '/');
+                if (!o.includeGenerated() && generated(rel, get(r, h, "generated_source"))) continue;
                 String name = get(r, h, "file_name");
                 String lowerName = name.toLowerCase(Locale.ROOT);
+                if (o.excludedNames().contains(lowerName) || inExcludedDir(rel, o.excludedDirs())) continue;
+                f.compared++;
                 String fileExt = get(r, h, "file_extension");
                 if (!h.containsKey("file_extension")) {
                     int dot = name.lastIndexOf('.');
                     fileExt = dot > 0 && dot < name.length() - 1 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
                 }
-                String status;
-                if (folder != null && !inFolder(filePath, folder)) {
-                    // Same extension name, another folder: not this extension.
-                    status = OTHER_FOLDER;
-                    f.otherFolder++;
-                    String extDir = get(r, h, "extension_relative_dir");
-                    f.otherFolders.add(extDir.isEmpty() ? parentOf(filePath, rel) : extDir);
-                } else {
-                    if (f.relativeDir.isEmpty()) f.relativeDir = get(r, h, "extension_relative_dir");
-                    f.files++;
-                    if (!o.includeGenerated() && generated(rel, get(r, h, "generated_source"))) status = GENERATED_SOURCE;
-                    else if (o.excludedNames().contains(lowerName)) status = EXCLUDED_NAME;
-                    else if (inExcludedDir(rel, o.excludedDirs())) status = EXCLUDED_DIR;
-                    else status = COMPARED;
-                }
-                FileEntry entry = new FileEntry(name, fileExt, rel, filePath, status);
-                if (o.allResources()) f.all.add(entry);
-                if (!status.equals(COMPARED)) continue;
-                f.compared++;
-                f.byName.computeIfAbsent(lowerName, k -> new ArrayList<>()).add(entry);
+                f.byName.computeIfAbsent(lowerName, k -> new ArrayList<>()).add(new FileEntry(name, fileExt, rel, filePath));
             }
         }
         long otherFolderFiles = 0;
@@ -252,6 +227,7 @@ public final class ResourceOverlap {
                         + String.join(";", f.otherFolders) + ") are not compared; its folder in " + TREE_TOOL + " is "
                         + folders.get(e.getKey()));
         }
+        files.values().removeIf(f -> f.files == 0);
         List<String> unchecked = new ArrayList<>();
         for (String ext : needed) if (!folders.containsKey(ext) && files.containsKey(ext)) unchecked.add(ext);
         if (!unchecked.isEmpty())
@@ -261,10 +237,9 @@ public final class ResourceOverlap {
         // 4) overlaps
         List<Target> result = new ArrayList<>();
         List<Overlap> overlaps = new ArrayList<>();
-        List<ResourceRow> resources = new ArrayList<>();
         for (String[] t : targets) {
             String name = t[0];
-            ExtensionFiles own = present(files.get(key(name)));
+            ExtensionFiles own = files.get(key(name));
             String dir = own != null && !own.relativeDir.isEmpty() ? own.relativeDir : treeDirs.getOrDefault(key(name), "");
             String abs = folders.getOrDefault(key(name), "");
             String status = t[1];
@@ -275,25 +250,8 @@ public final class ResourceOverlap {
             List<String> withoutFiles = new ArrayList<>();
             Set<String> overlapNames = new LinkedHashSet<>();
             int depsWithOverlaps = 0, rows = 0;
-            if (o.allResources() && files.containsKey(key(name))) {
-                for (FileEntry fe : files.get(key(name)).all) {
-                    List<String> with = new ArrayList<>();
-                    if (fe.status().equals(COMPARED))
-                        for (Reach dep : deps.getOrDefault(name, List.of())) {
-                            ExtensionFiles other = present(files.get(key(dep.name())));
-                            if (other != null && other.byName.containsKey(fe.key())) with.add(dep.name());
-                        }
-                    resources.add(new ResourceRow(name, "TARGET", name, abs, 0, name, fe, !with.isEmpty(), String.join(";", with)));
-                }
-            }
             for (Reach dep : deps.getOrDefault(name, List.of())) {
-                if (o.allResources() && files.containsKey(key(dep.name())))
-                    for (FileEntry fe : files.get(key(dep.name())).all) {
-                        boolean hit = fe.status().equals(COMPARED) && own != null && own.byName.containsKey(fe.key());
-                        resources.add(new ResourceRow(name, "DEPENDENCY", dep.name(), folders.getOrDefault(key(dep.name()), ""),
-                                dep.depth(), dep.route(), fe, hit, hit ? name : ""));
-                    }
-                ExtensionFiles other = present(files.get(key(dep.name())));
+                ExtensionFiles other = files.get(key(dep.name()));
                 if (other == null) {
                     withoutFiles.add(dep.name());
                     continue;
@@ -322,14 +280,9 @@ public final class ResourceOverlap {
                     overlapNames.size(), rows, withoutFiles));
         }
 
-        Result r = new Result(null, routesCsv, resourceCsv, result, overlaps, resources, otherFolderFiles, warnings, inputsComplete);
+        Result r = new Result(null, routesCsv, resourceCsv, result, overlaps, otherFolderFiles, warnings, inputsComplete);
         Path dir = write(r, o);
-        return new Result(dir, routesCsv, resourceCsv, result, overlaps, resources, otherFolderFiles, warnings, inputsComplete);
-    }
-
-    /** The files of an extension, or null when it has none in its folder. */
-    private static ExtensionFiles present(ExtensionFiles f) {
-        return f == null || f.files == 0 ? null : f;
+        return new Result(dir, routesCsv, resourceCsv, result, overlaps, otherFolderFiles, warnings, inputsComplete);
     }
 
     /** Whether the file is under the folder (separators and case ignored). */
@@ -462,15 +415,6 @@ public final class ResourceOverlap {
                         v.dependencyDir(), v.dependencyAbsolute(), v.dependencyFile().relativePath(),
                         v.dependencyFile().filePath(), v.type(), v.depth(), v.route());
         }
-        if (o.allResources())
-            try (BufferedWriter out = Csv.writer(dir.resolve("all-resources.csv"))) {
-                Csv.row(out, "target_extension", "role", "extension", "extension_absolute_path", "depth", "route",
-                        "file_name", "file_extension", "relative_path", "file_path", "compare_status", "overlap", "overlap_with");
-                for (ResourceRow v : r.resources())
-                    Csv.row(out, v.target(), v.role(), v.extension(), v.extensionAbsolute(), v.depth(), v.route(),
-                            v.file().name(), v.file().fileExtension(), v.file().relativePath(), v.file().filePath(),
-                            v.file().status(), v.overlap() ? "TRUE" : "FALSE", v.overlapWith());
-            }
         try (BufferedWriter out = Csv.writer(dir.resolve("targets.csv"))) {
             Csv.row(out, "target_extension", "relative_dir", "absolute_path", "status", "dependencies",
                     "dependencies_with_overlaps", "overlap_file_names", "overlap_rows", "dependencies_without_files");
@@ -487,8 +431,6 @@ public final class ResourceOverlap {
             Csv.row(out, "excluded_file_names", String.join(";", o.excludedNames()));
             Csv.row(out, "excluded_dirs", String.join(";", o.excludedDirs()));
             Csv.row(out, "include_generated_sources", o.includeGenerated());
-            Csv.row(out, "all_resources", o.allResources());
-            Csv.row(out, "all_resources_rows", r.resources().size());
             Csv.row(out, "target_extensions", r.targets().size());
             Csv.row(out, "targets_with_overlaps", r.targets().stream().filter(t -> t.overlapRows() > 0).count());
             Csv.row(out, "overlap_rows", r.overlaps().size());

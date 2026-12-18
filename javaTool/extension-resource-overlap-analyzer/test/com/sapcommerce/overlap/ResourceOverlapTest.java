@@ -76,7 +76,7 @@ public final class ResourceOverlapTest {
 
         // 1. Scope bin/custom: shop (direct shopfacades and ghost, indirect commerceservices) and lonely.
         ResourceOverlap.Result r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of(), Set.of("custom"),
-                NAMES, DIRS, false, true, out));
+                NAMES, DIRS, false, out));
         check(r.targets().stream().map(ResourceOverlap.Target::name).toList().equals(List.of("shop", "lonely")), "targets " + r.targets());
         String overlaps = Files.readString(r.reportDir().resolve("overlaps.csv"), StandardCharsets.UTF_8);
         check(overlaps.equals(head
@@ -97,37 +97,21 @@ public final class ResourceOverlapTest {
                 "other folder " + r.warnings());
         check(Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8)
                 .contains("\"shop\",\"bin/custom/shop\",\"C:/h/bin/custom/shop\",\"FOUND\""), "targets absolute path");
-        // all-resources.csv: every file of the target and its dependencies, with compare status and overlap.
-        String all = Files.readString(r.reportDir().resolve("all-resources.csv"), StandardCharsets.UTF_8);
-        check(all.startsWith("\uFEFF\"target_extension\",\"role\",\"extension\",\"extension_absolute_path\",\"depth\",\"route\","
-                + "\"file_name\",\"file_extension\",\"relative_path\",\"file_path\",\"compare_status\",\"overlap\",\"overlap_with\"\r\n")
-                && all.contains("\"shop\",\"TARGET\",\"shop\",\"C:/h/bin/custom/shop\",\"0\",\"shop\",\"home.jsp\",\"jsp\","
-                + "\"web/webroot/WEB-INF/views/home.jsp\",\"C:/h/bin/custom/shop/web/webroot/WEB-INF/views/home.jsp\",\"COMPARED\",\"TRUE\","
-                + "\"shopfacades;commerceservices\"")
-                && all.contains("\"resources/shop-spring.xml\",\"C:/h/bin/custom/shop/resources/shop-spring.xml\",\"COMPARED\",\"FALSE\",\"\"")
-                && all.contains("\"extensioninfo.xml\",\"C:/h/bin/custom/shop/extensioninfo.xml\",\"EXCLUDED_NAME\",\"FALSE\"")
-                && all.contains("\"classes/Foo.class\",\"C:/h/bin/custom/shop/classes/Foo.class\",\"EXCLUDED_DIR\",\"FALSE\"")
-                && all.contains("\"web/addonsrc/x/Home.jsp\",\"C:/h/bin/custom/shop/web/addonsrc/x/Home.jsp\",\"GENERATED_SOURCE\",\"FALSE\"")
-                && all.contains("\"shop\",\"DEPENDENCY\",\"shopfacades\",") && all.contains("\"1\",\"shop > shopfacades\",\"home.jsp\","
-                + "\"jsp\",\"src/home.jsp\",\"C:/h/bin/custom/shopfacades/src/home.jsp\",\"COMPARED\",\"TRUE\",\"shop\"")
-                && all.contains("\"C:/h/bin/custom/old/shopfacades/resources/shop-spring.xml\",\"OTHER_FOLDER\",\"FALSE\"")
-                && all.contains("\"resources/home.jspx\",\"C:/h/bin/custom/shopfacades/resources/home.jspx\",\"COMPARED\",\"FALSE\""),
-                "all-resources:\n" + all);
 
         // 2. Name in another case.
-        r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("SHOP"), Set.of(), NAMES, DIRS, false, true, out));
+        r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("SHOP"), Set.of(), NAMES, DIRS, false, out));
         check(r.targets().size() == 1 && r.overlaps().size() == 3, "name " + r.overlaps());
 
         // 3. Build copies included: shop's web/addonsrc/x/Home.jsp matches too. No excludes: extensioninfo.xml, Foo.class.
         r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("shop"), Set.of(), Set.of(), Set.of(),
-                true, true, out));
+                true, out));
         check(r.overlaps().size() == 7 && r.overlaps().stream().anyMatch(v -> v.targetFile().relativePath().equals("web/addonsrc/x/Home.jsp"))
                 && r.overlaps().stream().anyMatch(v -> v.targetFile().name().equals("extensioninfo.xml"))
                 && r.overlaps().stream().anyMatch(v -> v.targetFile().name().equals("Foo.class")), "generated and no excludes " + r.overlaps());
 
         // 4. A name not in the tree; names and scope together.
         r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("nothere", "commerceservices", "shop"),
-                Set.of("bin/modules"), NAMES, DIRS, false, true, out));
+                Set.of("bin/modules"), NAMES, DIRS, false, out));
         check(r.targets().size() == 2 && r.targets().get(0).name().equals("commerceservices")
                 && r.targets().get(1).status().equals("NOT_IN_TREE"), "names and scope " + r.targets());
 
@@ -136,14 +120,14 @@ public final class ResourceOverlapTest {
         Path endsOnly = root.resolve("ends-only/20261218_100000_1");
         Files.createDirectories(endsOnly);
         Files.copy(tree.resolve("route-ends.csv"), endsOnly.resolve("route-ends.csv"));
-        r = ResourceOverlap.run(new ResourceOverlap.Options(endsOnly, resources, List.of("shop"), Set.of(), NAMES, DIRS, false, true, out));
+        r = ResourceOverlap.run(new ResourceOverlap.Options(endsOnly, resources, List.of("shop"), Set.of(), NAMES, DIRS, false, out));
         check(r.routesCsv().getFileName().toString().equals("route-ends.csv")
                 && r.warnings().stream().anyMatch(w -> w.contains("compared by name only: shopfacades"))
                 && r.overlaps().stream().anyMatch(v -> v.dependencyFile().relativePath().equals("resources/shop-spring.xml")),
                 "route-ends only " + r.warnings());
 
         try {
-            new ResourceOverlap.Options(trees, resources, List.of(), Set.of("bin/ext"), NAMES, DIRS, false, true, out);
+            new ResourceOverlap.Options(trees, resources, List.of(), Set.of("bin/ext"), NAMES, DIRS, false, out);
             check(false, "unknown scope must fail");
         } catch (IllegalArgumentException e) {
             check(e.getMessage().contains("bin/ext"), "scope message");
