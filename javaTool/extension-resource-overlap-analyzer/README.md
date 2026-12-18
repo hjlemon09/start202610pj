@@ -136,25 +136,12 @@ JVM 옵션은 `EXTENSION_RESOURCE_OVERLAP_ANALYZER_OPTS`로 넘깁니다.
 | `depth` | 대상에서 의존 extension까지의 단계 수. 직접 의존은 `1`. 경로가 여러 개면 가장 짧은 경로의 단계 수 |
 | `route` | 대상에서 의존 extension까지를 ` > `로 이은 경로. 예: `shop > shopfacades > commerceservices` |
 
-### `target-resources.csv` (대상 extension의 모든 리소스와 겹침 여부)
-
-대상 extension의 **모든 파일**(`resource-files.csv`에 있고 그 extension의 절대 경로 폴더 안에 있는 것)을 한 행씩 쓰고, 의존 extension에 같은 이름의 파일이 있는지를 붙입니다. 의존 extension의 파일은 쓰지 않습니다(그 내역은 `overlaps.csv`). 대상마다 `resource-files.csv`의 순서입니다.
-
-| 열 | 내용 |
-|---|---|
-| `target_extension`, `target_extension_relative_dir`, `target_extension_absolute_path` | 대상 extension과 그 폴더, 절대 경로 폴더 |
-| `file_name`, `file_extension`, `relative_path`, `file_path` | `resource-files.csv`의 값 |
-| `compare_status` | `COMPARED`(비교함), `GENERATED_SOURCE`(`--exclude-generated`로 뺀 빌드 복사본), `EXCLUDED_NAME`, `EXCLUDED_DIR`(지정한 제외). 기본 설정에서는 모두 `COMPARED` |
-| `overlap` | `TRUE`: 같은 이름의 파일을 가진 의존 extension이 하나 이상 있음. `FALSE`: 없음(또는 비교하지 않음) |
-| `overlap_dependency_count` | 같은 이름의 파일을 가진 의존 extension 수 |
-| `overlap_dependencies` | 그 의존 extension과 깊이. 예: `shopfacades(1);commerceservices(2)`(의존 extension의 순서, `;` 구분) |
-
 ### `targets.csv`, `summary.csv`
 
 | 파일 | 내용 |
 |---|---|
 | `targets.csv` | 대상마다 폴더, 절대 경로 폴더, `status`(`FOUND` / `NOT_IN_TREE` / `NO_RESOURCE_FILES`), 비교한 의존 extension 수, 겹침이 있는 의존 extension 수, 겹치는 파일 이름 수, `overlaps.csv` 행 수, 파일 목록이 없어 비교하지 못한 의존 extension(`NOT_FOUND`인 extension 포함) |
-| `summary.csv` | 사용한 입력, 대상 조건, 제외 목록, 빌드 복사본 포함 여부, 대상 수, 겹침이 있는 대상 수, 전체 행 수, 다른 폴더라서 비교하지 않은 파일 수(`files_in_other_folders`), `overlaps.csv`의 전체 행 수(`overlaps_csv_rows`)와 그중 `match`=`TRUE`인 행 수(`overlap_rows`), `target-resources.csv`의 행 수와 그중 겹침이 있는 행 수, `inputs_complete`, `complete`, 경고 |
+| `summary.csv` | 사용한 입력, 대상 조건, 제외 목록, 빌드 복사본 포함 여부, 대상 수, 겹침이 있는 대상 수, 전체 행 수, 다른 폴더라서 비교하지 않은 파일 수(`files_in_other_folders`), `overlaps.csv`의 전체 행 수(`overlaps_csv_rows`)와 그중 `match`=`TRUE`인 행 수(`overlap_rows`), `inputs_complete`, `complete`, 경고 |
 
 ## 한계
 
@@ -168,4 +155,4 @@ JVM 옵션은 `EXTENSION_RESOURCE_OVERLAP_ANALYZER_OPTS`로 넘깁니다.
 .\test.cmd
 ```
 
-임시 폴더에 두 도구의 가짜 결과를 만들어 확인합니다: 직접/간접 의존과 경로, 같은 이름의 다른 폴더 extension 제외(구분자 `\` 포함), `route-ends.csv`만 있을 때 이름으로만 비교하는 경고, `target-resources.csv`의 비교 상태와 겹침 여부, 대소문자 무시, 확장자가 다른 파일은 불일치, 지정한 제외(파일 이름, 폴더), 빌드 복사본 포함과 제외, 파일 목록이 없는 의존 extension, 폴더 조건(`bin/` 생략 포함), 이름 조건, 둘 다 쓸 때, `NOT_IN_TREE`, 잘못된 폴더 조건.
+임시 폴더에 두 도구의 가짜 결과를 만들어 확인합니다: 직접/간접 의존과 경로, 같은 이름의 다른 폴더 extension 제외(구분자 `\` 포함), `route-ends.csv`만 있을 때 이름으로만 비교하는 경고, `overlaps.csv`의 `match`와 비교 상태, 대소문자 무시, 확장자가 다른 파일은 불일치, 지정한 제외(파일 이름, 폴더), 빌드 복사본 포함과 제외, 파일 목록이 없는 의존 extension, 폴더 조건(`bin/` 생략 포함), 이름 조건, 둘 다 쓸 때, `NOT_IN_TREE`, 잘못된 폴더 조건.

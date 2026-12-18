@@ -104,26 +104,6 @@ public final class ResourceOverlapTest {
                 "other folder " + r.warnings());
         check(Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8)
                 .contains("\"shop\",\"bin/custom/shop\",\"C:/h/bin/custom/shop\",\"FOUND\""), "targets absolute path");
-        // target-resources.csv: every file of the targets, with compare status and overlapping dependencies.
-        String own = Files.readString(r.reportDir().resolve("target-resources.csv"), StandardCharsets.UTF_8);
-        String p = "\"shop\",\"bin/custom/shop\",\"C:/h/bin/custom/shop\",";
-        check(own.equals("\uFEFF\"target_extension\",\"target_extension_relative_dir\",\"target_extension_absolute_path\","
-                + "\"file_name\",\"file_extension\",\"relative_path\",\"file_path\",\"compare_status\",\"overlap\","
-                + "\"overlap_dependency_count\",\"overlap_dependencies\"\r\n"
-                + p + "\"home.jsp\",\"jsp\",\"web/webroot/WEB-INF/views/home.jsp\",\"C:/h/bin/custom/shop/web/webroot/WEB-INF/views/home.jsp\","
-                + "\"COMPARED\",\"TRUE\",\"2\",\"shopfacades(1);commerceservices(2)\"\r\n"
-                + p + "\"shop-spring.xml\",\"xml\",\"resources/shop-spring.xml\",\"C:/h/bin/custom/shop/resources/shop-spring.xml\","
-                + "\"COMPARED\",\"FALSE\",\"0\",\"\"\r\n"
-                + p + "\"base_en.properties\",\"properties\",\"resources/localization/base_en.properties\","
-                + "\"C:/h/bin/custom/shop/resources/localization/base_en.properties\",\"COMPARED\",\"TRUE\",\"1\",\"shopfacades(1)\"\r\n"
-                + p + "\"extensioninfo.xml\",\"xml\",\"extensioninfo.xml\",\"C:/h/bin/custom/shop/extensioninfo.xml\","
-                + "\"EXCLUDED_NAME\",\"FALSE\",\"0\",\"\"\r\n"
-                + p + "\"Foo.class\",\"class\",\"classes/Foo.class\",\"C:/h/bin/custom/shop/classes/Foo.class\","
-                + "\"EXCLUDED_DIR\",\"FALSE\",\"0\",\"\"\r\n"
-                + p + "\"Home.jsp\",\"jsp\",\"web/addonsrc/x/Home.jsp\",\"C:/h/bin/custom/shop/web/addonsrc/x/Home.jsp\","
-                + "\"GENERATED_SOURCE\",\"FALSE\",\"0\",\"\"\r\n"
-                + "\"lonely\",\"bin/custom/lonely\",\"C:/h/bin/custom/lonely\",\"home.jsp\",\"jsp\",\"resources/home.jsp\","
-                + "\"C:/h/bin/custom/lonely/resources/home.jsp\",\"COMPARED\",\"FALSE\",\"0\",\"\"\r\n"), "target-resources:\n" + own);
 
         // 2. Name in another case.
         r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("SHOP"), Set.of(), NAMES, DIRS, false, out));

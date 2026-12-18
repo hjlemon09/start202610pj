@@ -81,14 +81,6 @@ public final class ResourceOverlap {
         }
     }
 
-    /**
-     * One row of target-resources.csv: a file of a target and the dependencies that have a file of the same name
-     * ("name(depth)", in the order of the dependencies).
-     */
-    public record TargetResource(String target, String targetDir, String targetAbsolute, FileEntry file,
-                                 List<String> overlapDependencies) {
-    }
-
     /** Files of one extension (in its absolute folder), by lower case file name. */
     static final class ExtensionFiles {
         String relativeDir = "";
@@ -112,7 +104,6 @@ public final class ResourceOverlap {
     }
 
     public record Result(Path reportDir, Path routesCsv, Path resourceCsv, List<Target> targets, List<Overlap> overlaps,
-                         List<TargetResource> targetResources,
                          long otherFolderFiles, List<String> warnings, boolean inputsComplete) {
         /** Rows of overlaps.csv with a match (match = TRUE). */
         public long matched() {
@@ -268,7 +259,6 @@ public final class ResourceOverlap {
         // 4) overlaps
         List<Target> result = new ArrayList<>();
         List<Overlap> overlaps = new ArrayList<>();
-        List<TargetResource> targetResources = new ArrayList<>();
         for (String[] t : targets) {
             String name = t[0];
             ExtensionFiles own = files.get(key(name));
@@ -305,7 +295,6 @@ public final class ResourceOverlap {
                         }
                     // No match (or not compared): the file still gets one row, without a dependency.
                     if (with.isEmpty()) overlaps.add(new Overlap(name, dir, abs, fe, null, "", "", null, "", 0, ""));
-                    targetResources.add(new TargetResource(name, dir, abs, fe, with));
                 }
             depsWithOverlaps = depsHit.size();
             if (!withoutFiles.isEmpty())
@@ -315,9 +304,9 @@ public final class ResourceOverlap {
                     overlapNames.size(), rows, withoutFiles));
         }
 
-        Result r = new Result(null, routesCsv, resourceCsv, result, overlaps, targetResources, otherFolderFiles, warnings, inputsComplete);
+        Result r = new Result(null, routesCsv, resourceCsv, result, overlaps, otherFolderFiles, warnings, inputsComplete);
         Path dir = write(r, o);
-        return new Result(dir, routesCsv, resourceCsv, result, overlaps, targetResources, otherFolderFiles, warnings, inputsComplete);
+        return new Result(dir, routesCsv, resourceCsv, result, overlaps, otherFolderFiles, warnings, inputsComplete);
     }
 
     /** Whether the file is under the folder (separators and case ignored). */
@@ -454,16 +443,6 @@ public final class ResourceOverlap {
                         v.dependencyFile() == null ? "" : v.dependencyFile().filePath(), v.type(),
                         v.dependency() == null ? "" : v.depth(), v.route());
         }
-        try (BufferedWriter out = Csv.writer(dir.resolve("target-resources.csv"))) {
-            Csv.row(out, "target_extension", "target_extension_relative_dir", "target_extension_absolute_path", "file_name",
-                    "file_extension", "relative_path", "file_path", "compare_status", "overlap", "overlap_dependency_count",
-                    "overlap_dependencies");
-            for (TargetResource v : r.targetResources())
-                Csv.row(out, v.target(), v.targetDir(), v.targetAbsolute(), v.file().name(), v.file().fileExtension(),
-                        v.file().relativePath(), v.file().filePath(), v.file().status(),
-                        v.overlapDependencies().isEmpty() ? "FALSE" : "TRUE", v.overlapDependencies().size(),
-                        String.join(";", v.overlapDependencies()));
-        }
         try (BufferedWriter out = Csv.writer(dir.resolve("targets.csv"))) {
             Csv.row(out, "target_extension", "relative_dir", "absolute_path", "status", "dependencies",
                     "dependencies_with_overlaps", "overlap_file_names", "overlap_rows", "dependencies_without_files");
@@ -485,8 +464,6 @@ public final class ResourceOverlap {
             Csv.row(out, "overlaps_csv_rows", r.overlaps().size());
             Csv.row(out, "overlap_rows", r.matched());
             Csv.row(out, "files_in_other_folders", r.otherFolderFiles());
-            Csv.row(out, "target_resources", r.targetResources().size());
-            Csv.row(out, "target_resources_with_overlaps", r.targetResources().stream().filter(v -> !v.overlapDependencies().isEmpty()).count());
             Csv.row(out, "inputs_complete", r.inputsComplete());
             Csv.row(out, "complete", r.complete());
             for (String w : r.warnings()) Csv.row(out, "warning", w);
