@@ -3,7 +3,7 @@
 조사 대상 extension마다, 그 extension 자신과 `requires-extension` 경로(route)에 나오는 extension이 **deprecation 목록**의 `Deprecated Component`와 일치하는 행을, 거기까지의 경로(route)와 함께 모아 CSV 리포트를 1개씩 만듭니다.
 
 ```text
-extension-analyzer ──▶ extension-dependency-tree-analyzer ──(dependency-routes.csv)──▶ extension-deprecation
+extension-analyzer ──▶ extension-dependency-tree-analyzer ──(route-ends.csv)──▶ extension-deprecation
                                                      input/*.csv (deprecation 목록) ──▶
 ```
 
@@ -12,8 +12,15 @@ extension-analyzer ──▶ extension-dependency-tree-analyzer ──(dependenc
 | 입력 | 쓰는 것 |
 |---|---|
 | `input/` 폴더의 CSV(1개) | deprecation 목록. 헤더 `Deprecated Component`, `Module`, `Announced deprecation with`, `Planned deletion`, `Reason for deprecation`, `Mitigation plan` |
-| extension-dependency-tree-analyzer의 `dependency-routes.csv` | 시작 extension(`extension` 열)과 경로의 extension(`level1` … `level30` 열) |
+| extension-dependency-tree-analyzer의 `route-ends.csv` | 시작 extension(`extension` 열)과 경로(`route` 열, 시작부터 맨 끝까지를 ` > `로 이은 것) |
+| (위가 없을 때) 같은 결과 폴더의 `dependency-routes.csv` | 시작 extension(`extension` 열)과 경로의 extension(`level1` … `level30` 열) |
 | 같은 폴더의 `summary.csv` | 있으면 `inputs_complete=false`, `routes_DEPTH_LIMIT`이 0이 아닐 때 경고 |
+
+### 경로(routes) CSV
+
+- `route-ends.csv`를 먼저 읽습니다. 결과 폴더에 `route-ends.csv`가 없으면(`route-ends.csv`를 출력하기 전 버전의 결과) 같은 폴더의 `dependency-routes.csv`를 읽고 `summary.csv`에 경고를 남깁니다. 어느 쪽을 읽어도 리포트 내용은 같습니다.
+- reports 폴더를 주면 둘 중 하나라도 있는 결과 폴더 중 최신 것을 씁니다.
+- 파일을 직접 지정하면 헤더로 형식을 판별합니다(`route` 열이 있으면 `route-ends.csv`, `level1` 열이 있으면 `dependency-routes.csv`).
 
 ### deprecation 목록(input) CSV
 
@@ -24,8 +31,8 @@ extension-analyzer ──▶ extension-dependency-tree-analyzer ──(dependenc
 
 ## 조사 방법
 
-1. 조사 대상 extension을 정합니다. `TARGET_EXTENSIONS`(또는 명령행의 이름)에 지정한 extension, 지정이 없으면 `dependency-routes.csv`의 시작 extension 전체(나온 순서).
-2. 대상 extension마다, `dependency-routes.csv`에서 그 extension이 시작인 모든 행의 `level1` … `level30`에 나오는 extension을 모읍니다. 대상 extension 자신도 포함합니다.
+1. 조사 대상 extension을 정합니다. `TARGET_EXTENSIONS`(또는 명령행의 이름)에 지정한 extension, 지정이 없으면 경로 CSV의 시작 extension 전체(나온 순서).
+2. 대상 extension마다, 경로 CSV에서 그 extension이 시작인 모든 행의 경로(`route-ends.csv`는 `route` 열, `dependency-routes.csv`는 `level1` … `level30`)에 나오는 extension을 모읍니다. 대상 extension 자신도 포함합니다.
    - extension-dependency-tree-analyzer가 이름 뒤에 붙인 표시(` (custom)`, ` (standard, deprecated)` 등)는 떼고 비교합니다.
    - 찾지 못한 의존(`NOT_FOUND`)의 이름도 경로에 있으므로 비교 대상입니다.
 3. deprecation 목록의 각 행에 대해 `Deprecated Component`가 2.의 extension 이름 중 하나와 **일치**하면 리포트에 씁니다.
@@ -33,9 +40,9 @@ extension-analyzer ──▶ extension-dependency-tree-analyzer ──(dependenc
    - 같은 행은 경로의 여러 extension과 일치해도 한 번만 씁니다. 행 순서는 input 파일의 순서입니다.
 4. 일치한 행의 `route` 열에, 대상 extension에서 그 `Deprecated Component`까지의 경로를 씁니다.
    - 형식은 `shop > shopfacades > commerceservices`처럼 extension 이름을 ` > `로 잇습니다(표시 ` (custom)` 등은 뗌). 대상 extension 자신이 일치하면 `shop`처럼 자신만 씁니다.
-   - 같은 extension에 이르는 경로가 여러 개면 **가장 짧은 경로** 하나를 씁니다. 길이가 같으면 `dependency-routes.csv`에서 먼저 나온 경로입니다.
+   - 같은 extension에 이르는 경로가 여러 개면 **가장 짧은 경로** 하나를 씁니다. 길이가 같으면 경로 CSV에서 먼저 나온 경로입니다.
 
-지정한 이름이 `dependency-routes.csv`의 시작 extension에 없으면, 그 이름 자신만 비교해서 리포트를 만들고 `targets.csv`에 `NOT_IN_REPORT`로 표시합니다(종료 코드 1).
+지정한 이름이 경로 CSV의 시작 extension에 없으면, 그 이름 자신만 비교해서 리포트를 만들고 `targets.csv`에 `NOT_IN_REPORT`로 표시합니다(종료 코드 1).
 
 ## 실행
 
@@ -46,7 +53,7 @@ extension-analyzer ──▶ extension-dependency-tree-analyzer ──(dependenc
 ```java
 static final String INPUT = "input";                 // deprecation 목록 CSV, 또는 그 CSV가 하나만 있는 폴더
 static final String DEPENDENCY_TREE_REPORT = "../extension-dependency-tree-analyzer/reports";
-                                                     // dependency-routes.csv, 결과 폴더, 또는 reports 폴더(최신 결과 자동 선택)
+                                                     // route-ends.csv, 결과 폴더, 또는 reports 폴더(최신 결과 자동 선택)
 static final String[] TARGET_EXTENSIONS = {          // 조사 대상 extension. 비워 두면({}) report의 extension 전체
         "mmmcore", "mmmocc",
 };
@@ -79,7 +86,7 @@ JVM 옵션은 `EXTENSION_DEPRECATION_OPTS`로 넘깁니다.
 | 코드 | 의미 |
 |---|---|
 | `0` | 정상 |
-| `1` | 지정한 이름이 `dependency-routes.csv`에 없음, 또는 실행 오류(input CSV가 없거나 여러 개, 헤더 부족 등) |
+| `1` | 지정한 이름이 경로 CSV에 없음, 또는 실행 오류(input CSV가 없거나 여러 개, 헤더 부족 등) |
 | `2` | 인자 오류 |
 
 ## 결과 파일
@@ -101,7 +108,7 @@ JVM 옵션은 `EXTENSION_DEPRECATION_OPTS`로 넘깁니다.
 | 파일 | 내용 |
 |---|---|
 | `targets.csv` | 대상마다 `status`(`FOUND`/`NOT_IN_REPORT`), 경로의 extension 수(자신 제외), 일치 행 수, 일치한 `Deprecated Component`(`;` 구분), 리포트 파일 이름 |
-| `summary.csv` | 사용한 input(문자 코드, 행 수), `dependency-routes.csv`, 대상 조건, 대상 수, 일치가 있는 대상 수, 전체 일치 행 수, `complete`, 경고 |
+| `summary.csv` | 사용한 input(문자 코드, 행 수), 읽은 경로 CSV(`routes_csv`), 대상 조건, 대상 수, 일치가 있는 대상 수, 전체 일치 행 수, `complete`, 경고 |
 
 ## 테스트
 

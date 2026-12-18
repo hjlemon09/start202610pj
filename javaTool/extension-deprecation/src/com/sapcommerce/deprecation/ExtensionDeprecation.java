@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 /**
  * For each investigation target extension, writes one CSV with the rows of the deprecation list whose
  * "Deprecated Component" is the target itself or an extension on one of its requires-extension routes
- * (dependency-routes.csv of extension-dependency-tree-analyzer).
+ * (route-ends.csv of extension-dependency-tree-analyzer; dependency-routes.csv for a result without it).
  */
 public final class ExtensionDeprecation {
     /** Columns of the deprecation list, in the order they are written. */
@@ -31,6 +31,9 @@ public final class ExtensionDeprecation {
     public static final String ROUTE_COLUMN = "route";
     /** Separator of the extensions in the route column. */
     public static final String ROUTE_SEPARATOR = " > ";
+    /** Read first: one row per route, the whole route in the route column. */
+    static final String ROUTE_ENDS_CSV = "route-ends.csv";
+    /** Read when a result folder has no route-ends.csv (older versions): the route in level1..level30. */
     static final String ROUTES_CSV = "dependency-routes.csv";
     static final String ROUTES_TOOL = "extension-dependency-tree-analyzer";
     /** " (custom)", " (standard, deprecated)" ... that extension-dependency-tree-analyzer puts after a name. */
@@ -41,8 +44,9 @@ public final class ExtensionDeprecation {
 
     /**
      * @param input           the deprecation list CSV, or a folder that holds exactly one CSV
-     * @param dependencyTree  dependency-routes.csv, a result folder, or the reports folder (latest result)
-     * @param names           investigation target extensions; empty: every start extension of dependency-routes.csv
+     * @param dependencyTree  route-ends.csv (or dependency-routes.csv), a result folder, or the reports folder (latest
+     *                        result)
+     * @param names           investigation target extensions; empty: every start extension of the routes CSV
      * @param outRoot         parent of the result folder
      */
     public record Options(Path input, Path dependencyTree, List<String> names, Path outRoot) {
@@ -55,7 +59,7 @@ public final class ExtensionDeprecation {
 
     public record Result(Path inputCsv, Charset inputCharset, int inputRows, Path routesCsv, List<Target> targets,
                          Path reportDir, List<String> warnings) {
-        /** False when a named target is not in dependency-routes.csv. */
+        /** False when a named target is not in the routes CSV. */
         public boolean complete() {
             return targets.stream().allMatch(t -> t.status().equals("FOUND"));
         }
@@ -66,7 +70,10 @@ public final class ExtensionDeprecation {
         Path inputCsv = inputFile(options.input());
         Charset[] charset = new Charset[1];
         List<List<String>> deprecations = readDeprecations(inputCsv, charset, warnings);
-        Path routesCsv = ReportLocator.locate(options.dependencyTree(), ROUTES_CSV, ROUTES_TOOL);
+        Path routesCsv = ReportLocator.locate(options.dependencyTree(), List.of(ROUTE_ENDS_CSV, ROUTES_CSV), ROUTES_TOOL);
+        if (routesCsv.getFileName().toString().equalsIgnoreCase(ROUTES_CSV))
+            warnings.add(routesCsv.getParent() + " has no " + ROUTE_ENDS_CSV + " (result of an older "
+                    + ROUTES_TOOL + "): read " + ROUTES_CSV);
         Map<String, String> treeSummary = ReportLocator.summary(routesCsv.getParent());
         if ("false".equalsIgnoreCase(treeSummary.get("inputs_complete")))
             warnings.add(ROUTES_TOOL + " summary.csv: inputs_complete=false (its extension-analyzer result is"
@@ -107,7 +114,7 @@ public final class ExtensionDeprecation {
             if (onRoutes == null) {
                 status = "NOT_IN_REPORT";
                 onRoutes = Map.of(key(name), new Reach(0, name));
-                warnings.add("'" + name + "' is not a start extension of " + ROUTES_CSV
+                warnings.add("'" + name + "' is not a start extension of " + routesCsv.getFileName()
                         + ": only the name itself was compared");
             } else {
                 name = displayNames.get(key(name));
@@ -205,7 +212,8 @@ public final class ExtensionDeprecation {
     /**
      * Start extension -> every extension on its routes (key: lower case name; the start extension first, depth 0)
      * with the shortest route to it (the first one in the file among those of that length). Labels such as
-     * " (custom)" are removed.
+     * " (custom)" are removed. Reads route-ends.csv (a {@code route} column: the start extension and the route joined
+     * by " > ") or dependency-routes.csv (columns {@code level1}, {@code level2}, ...), told apart by the header.
      */
     static Map<String, Map<String, Reach>> readRoutes(Path csv) throws IOException {
         Map<String, Map<String, Reach>> routes = new LinkedHashMap<>();
@@ -214,24 +222,35 @@ public final class ExtensionDeprecation {
             if (header == null) throw new IOException("Empty CSV: " + csv);
             int extension = header.indexOf("extension");
             if (extension < 0) throw new IOException("Column 'extension' missing in " + csv);
+            int route = header.indexOf("route");
             List<Integer> levels = new ArrayList<>();
             for (int i = 1; header.contains("level" + i); i++) levels.add(header.indexOf("level" + i));
+            if (route < 0 && levels.isEmpty())
+                throw new IOException("Column 'route' (" + ROUTE_ENDS_CSV + ") or 'level1' (" + ROUTES_CSV
+                        + ") missing in " + csv);
             List<String> record;
             while ((record = reader.next()) != null) {
                 if (Csv.blank(record) || extension >= record.size()) continue;
                 String start = name(record.get(extension));
                 if (start.isEmpty()) continue;
+                List<String> path = new ArrayList<>();
+                if (route >= 0) {
+                    String[] parts = route < record.size() ? record.get(route).split(Pattern.quote(ROUTE_SEPARATOR.trim())) : new String[0];
+                    // parts[0] is the start extension itself
+                    for (int i = 1; i < parts.length; i++) path.add(name(parts[i]));
+                } else {
+                    for (int i : levels) path.add(i < record.size() ? name(record.get(i)) : "");
+                }
                 Map<String, Reach> reaches = routes.computeIfAbsent(key(start),
                         k -> new LinkedHashMap<>(Map.of(k, new Reach(0, start))));
-                StringBuilder route = new StringBuilder(start);
+                StringBuilder joined = new StringBuilder(start);
                 int depth = 0;
-                for (int i : levels) {
-                    String n = i < record.size() ? name(record.get(i)) : "";
+                for (String n : path) {
                     if (n.isEmpty()) break;
                     depth++;
-                    route.append(ROUTE_SEPARATOR).append(n);
+                    joined.append(ROUTE_SEPARATOR).append(n);
                     Reach old = reaches.get(key(n));
-                    if (old == null || depth < old.depth()) reaches.put(key(n), new Reach(depth, route.toString()));
+                    if (old == null || depth < old.depth()) reaches.put(key(n), new Reach(depth, joined.toString()));
                 }
             }
         }
@@ -272,7 +291,7 @@ public final class ExtensionDeprecation {
             Csv.row(out, "input_csv", r.inputCsv());
             Csv.row(out, "input_charset", r.inputCharset().name());
             Csv.row(out, "input_rows", r.inputRows());
-            Csv.row(out, "dependency_routes_csv", r.routesCsv());
+            Csv.row(out, "routes_csv", r.routesCsv());
             Csv.row(out, "condition_names", String.join(";", o.names()));
             Csv.row(out, "target_extensions", r.targets().size());
             Csv.row(out, "targets_not_in_report", r.targets().stream().filter(t -> !t.status().equals("FOUND")).count());

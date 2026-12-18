@@ -19,7 +19,7 @@ public final class Execute {
     static final String INPUT = "input";                                     // deprecation 목록 CSV, 또는 그 CSV가
                                                                              //   하나만 있는 폴더
     static final String DEPENDENCY_TREE_REPORT = "../extension-dependency-tree-analyzer/reports";
-                                                                             // dependency-routes.csv, 결과 폴더, 또는
+                                                                             // route-ends.csv, 결과 폴더, 또는
                                                                              //   reports 폴더(최신 결과 자동 선택)
     static final String[] TARGET_EXTENSIONS = {                              // 조사 대상 extension.
             // "mmmcore", "mmmfacades", "mmmocc",                            //   비워 두면({}) report의 extension 전체
@@ -80,12 +80,12 @@ public final class Execute {
         for (String w : r.warnings()) System.err.println("[warn] " + w);
         System.out.println("input                 : " + r.inputCsv() + " (" + r.inputCharset().name() + ", "
                 + r.inputRows() + " rows)");
-        System.out.println("dependency-routes.csv : " + r.routesCsv());
+        System.out.println("routes                : " + r.routesCsv());
         System.out.println("target extensions: " + r.targets().size()
                 + ", with deprecated components: " + r.targets().stream().filter(t -> t.matchedRows() > 0).count()
                 + ", matched rows: " + r.targets().stream().mapToInt(ExtensionDeprecation.Target::matchedRows).sum());
         System.out.println("report: " + r.reportDir());
-        if (!r.complete()) System.out.println("[WARN] Some names are not start extensions of dependency-routes.csv;"
+        if (!r.complete()) System.out.println("[WARN] Some names are not start extensions of " + r.routesCsv().getFileName() + ";"
                 + " see targets.csv.");
         return r.complete() ? 0 : 1;
     }
@@ -99,6 +99,6 @@ public final class Execute {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd [--input <csv|dir>] [--dependency-tree-report <csv|dir>] [--out <reports dir>]"
                 + " [extension-name ...]");
-        System.err.println("       no extension-name: every start extension in dependency-routes.csv");
+        System.err.println("       no extension-name: every start extension in route-ends.csv (dependency-routes.csv)");
     }
 }

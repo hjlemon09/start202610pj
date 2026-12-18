@@ -6,7 +6,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Plain-Java test (no JUnit): writes a fake dependency-routes.csv and a deprecation list, then checks the reports. */
+/**
+ * Plain-Java test (no JUnit): writes fake route-ends.csv / dependency-routes.csv files and a deprecation list, then
+ * checks the reports.
+ */
 public final class ExtensionDeprecationTest {
     private ExtensionDeprecationTest() {
     }
@@ -32,6 +35,19 @@ public final class ExtensionDeprecationTest {
         Files.writeString(latest.resolve("dependency-routes.csv"), routes.toString(), StandardCharsets.UTF_8);
         Files.writeString(latest.resolve("summary.csv"), "\uFEFF\"metric\",\"value\"\r\n\"inputs_complete\",\"true\"\r\n"
                 + "\"routes_DEPTH_LIMIT\",\"0\"\r\n", StandardCharsets.UTF_8);
+        // Newest result: route-ends.csv (same routes) is read; its dependency-routes.csv is wrong on purpose and must
+        // not be read.
+        Path newest = reports.resolve("20261218_110000_3");
+        Files.createDirectories(newest);
+        StringBuilder ends = new StringBuilder("\uFEFF").append(line(List.of("extension_no", "extension", "route", "route_end", "end_reason")));
+        ends.append(line(List.of("1", "shop (custom)", "shop (custom) > shopfacades (custom, deprecated) > commerceservices (standard) > core (standard)", "core (standard)", "LEAF")));
+        ends.append(line(List.of("1", "shop (custom)", "shop (custom) > ghost", "ghost", "NOT_FOUND")));
+        ends.append(line(List.of("1", "shop (custom)", "shop (custom) > commerceservices (standard) > core (standard)", "core (standard)", "LEAF")));
+        ends.append(line(List.of("2", "lonely (custom)", "lonely (custom)", "lonely (custom)", "LEAF")));
+        ends.append(line(List.of("3", "b2bext (standard, deprecated)", "b2bext (standard, deprecated) > b2bcommerce (standard)", "b2bcommerce (standard)", "LEAF")));
+        Files.writeString(newest.resolve("route-ends.csv"), ends.toString(), StandardCharsets.UTF_8);
+        Files.writeString(newest.resolve("dependency-routes.csv"), "\uFEFF" + line(header)
+                + line(route("1", "wrong (custom)", "LEAF")), StandardCharsets.UTF_8);
 
         // Deprecation list as Excel saves it: MS932, no BOM, unquoted fields, other column order, an extra column.
         Path input = root.resolve("input");
@@ -48,9 +64,10 @@ public final class ExtensionDeprecationTest {
         Files.write(input.resolve("deprecations.csv"), list.getBytes(Csv.MS932));
         Path out = root.resolve("out");
 
-        // 1. No names: every start extension of the latest report.
+        // 1. No names: every start extension of the latest report (route-ends.csv).
         ExtensionDeprecation.Result r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, reports, List.of(), out));
-        check(r.routesCsv().getParent().getFileName().toString().equals("20261218_100000_2"), "latest report");
+        check(r.routesCsv().equals(newest.resolve("route-ends.csv").toAbsolutePath().normalize()), "latest report " + r.routesCsv());
+        check(r.warnings().stream().noneMatch(w -> w.contains("older")), "no fallback warning " + r.warnings());
         check(r.inputCharset().name().equals("windows-31j"), "charset " + r.inputCharset());
         check(r.inputRows() == 5 && r.complete(), "rows " + r.inputRows());
         check(r.targets().stream().map(ExtensionDeprecation.Target::name).toList().equals(List.of("shop", "lonely", "b2bext")),
@@ -69,9 +86,17 @@ public final class ExtensionDeprecationTest {
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"shop\",\"FOUND\",\"4\",\"3\",\"commerceservices;Ghost\",\"shop.csv\""), "targets.csv:\n" + targets);
 
+        // 1b. A result folder without route-ends.csv (older version): dependency-routes.csv gives the same reports.
+        ExtensionDeprecation.Result old = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, latest, List.of(), out));
+        check(old.routesCsv().getFileName().toString().equals("dependency-routes.csv")
+                && old.warnings().stream().anyMatch(w -> w.contains("has no route-ends.csv")), "fallback " + old.warnings());
+        for (String f : List.of("shop.csv", "lonely.csv", "b2bext.csv", "targets.csv"))
+            check(Files.readString(old.reportDir().resolve(f), StandardCharsets.UTF_8)
+                    .equals(Files.readString(r.reportDir().resolve(f), StandardCharsets.UTF_8)), "same " + f);
+
         // 2. Names: the target itself matches; a name that is not in the report is compared by itself.
-        r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input.resolve("deprecations.csv"), latest,
-                List.of("COMMERCESERVICES", "Shop", "ghost"), out));
+        r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input.resolve("deprecations.csv"),
+                newest.resolve("route-ends.csv"), List.of("COMMERCESERVICES", "Shop", "ghost"), out));
         check(!r.complete(), "not complete");
         check(r.targets().get(0).status().equals("NOT_IN_REPORT") && r.targets().get(0).matchedRows() == 2,
                 "commerceservices " + r.targets().get(0));
