@@ -69,7 +69,7 @@ public final class ResourceOverlapTest {
         Path trees = root.resolve("extension-dependency-tree-analyzer/reports");
         Path resources = root.resolve("extension-resource-analyzer/reports");
         Path out = root.resolve("out");
-        String head = "\uFEFF\"overlap_file_name\",\"file_extension\",\"target_extension\",\"target_extension_relative_dir\","
+        String head = "\uFEFF\"overlap_file_name\",\"file_extension\",\"match\",\"compare_status\",\"target_extension\",\"target_extension_relative_dir\","
                 + "\"target_extension_absolute_path\",\"target_relative_path\",\"target_file_path\",\"dependency_extension\","
                 + "\"dependency_extension_relative_dir\",\"dependency_extension_absolute_path\",\"dependency_relative_path\","
                 + "\"dependency_file_path\",\"dependency_type\",\"depth\",\"route\"\r\n";
@@ -79,15 +79,22 @@ public final class ResourceOverlapTest {
                 NAMES, DIRS, false, out));
         check(r.targets().stream().map(ResourceOverlap.Target::name).toList().equals(List.of("shop", "lonely")), "targets " + r.targets());
         String overlaps = Files.readString(r.reportDir().resolve("overlaps.csv"), StandardCharsets.UTF_8);
+        // Every file of the targets, in their order: one row per match (match TRUE), or one row without a dependency.
         check(overlaps.equals(head
                 + row("home.jsp", "jsp", "shop", "bin/custom/shop", "web/webroot/WEB-INF/views/home.jsp", "shopfacades",
                 "bin/custom/shopfacades", "src/home.jsp", "DIRECT", "1", "shop > shopfacades")
-                + row("base_en.properties", "properties", "shop", "bin/custom/shop", "resources/localization/base_en.properties",
-                "shopfacades", "bin/custom/shopfacades", "resources/localization/BASE_EN.PROPERTIES", "DIRECT", "1", "shop > shopfacades")
                 + row("home.jsp", "jsp", "shop", "bin/custom/shop", "web/webroot/WEB-INF/views/home.jsp",
                 "commerceservices", "bin/modules/commerce/commerceservices", "resources/home.jsp", "INDIRECT", "2",
-                "shop > shopfacades > commerceservices")),
+                "shop > shopfacades > commerceservices")
+                + noMatch("shop-spring.xml", "xml", "COMPARED", "shop", "bin/custom/shop", "resources/shop-spring.xml")
+                + row("base_en.properties", "properties", "shop", "bin/custom/shop", "resources/localization/base_en.properties",
+                "shopfacades", "bin/custom/shopfacades", "resources/localization/BASE_EN.PROPERTIES", "DIRECT", "1", "shop > shopfacades")
+                + noMatch("extensioninfo.xml", "xml", "EXCLUDED_NAME", "shop", "bin/custom/shop", "extensioninfo.xml")
+                + noMatch("Foo.class", "class", "EXCLUDED_DIR", "shop", "bin/custom/shop", "classes/Foo.class")
+                + noMatch("Home.jsp", "jsp", "GENERATED_SOURCE", "shop", "bin/custom/shop", "web/addonsrc/x/Home.jsp")
+                + noMatch("home.jsp", "jsp", "COMPARED", "lonely", "bin/custom/lonely", "resources/home.jsp")),
                 "overlaps:\n" + overlaps);
+        check(r.matched() == 3, "matched " + r.matched());
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"shop\",\"bin/custom/shop\",\"C:/h/bin/custom/shop\",\"FOUND\",\"3\",\"2\",\"2\",\"3\",\"ghost\"")
                 && targets.contains("\"lonely\",\"bin/custom/lonely\",\"C:/h/bin/custom/lonely\",\"FOUND\",\"0\",\"0\",\"0\",\"0\",\"\""), "targets.csv:\n" + targets);
@@ -97,17 +104,38 @@ public final class ResourceOverlapTest {
                 "other folder " + r.warnings());
         check(Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8)
                 .contains("\"shop\",\"bin/custom/shop\",\"C:/h/bin/custom/shop\",\"FOUND\""), "targets absolute path");
+        // target-resources.csv: every file of the targets, with compare status and overlapping dependencies.
+        String own = Files.readString(r.reportDir().resolve("target-resources.csv"), StandardCharsets.UTF_8);
+        String p = "\"shop\",\"bin/custom/shop\",\"C:/h/bin/custom/shop\",";
+        check(own.equals("\uFEFF\"target_extension\",\"target_extension_relative_dir\",\"target_extension_absolute_path\","
+                + "\"file_name\",\"file_extension\",\"relative_path\",\"file_path\",\"compare_status\",\"overlap\","
+                + "\"overlap_dependency_count\",\"overlap_dependencies\"\r\n"
+                + p + "\"home.jsp\",\"jsp\",\"web/webroot/WEB-INF/views/home.jsp\",\"C:/h/bin/custom/shop/web/webroot/WEB-INF/views/home.jsp\","
+                + "\"COMPARED\",\"TRUE\",\"2\",\"shopfacades(1);commerceservices(2)\"\r\n"
+                + p + "\"shop-spring.xml\",\"xml\",\"resources/shop-spring.xml\",\"C:/h/bin/custom/shop/resources/shop-spring.xml\","
+                + "\"COMPARED\",\"FALSE\",\"0\",\"\"\r\n"
+                + p + "\"base_en.properties\",\"properties\",\"resources/localization/base_en.properties\","
+                + "\"C:/h/bin/custom/shop/resources/localization/base_en.properties\",\"COMPARED\",\"TRUE\",\"1\",\"shopfacades(1)\"\r\n"
+                + p + "\"extensioninfo.xml\",\"xml\",\"extensioninfo.xml\",\"C:/h/bin/custom/shop/extensioninfo.xml\","
+                + "\"EXCLUDED_NAME\",\"FALSE\",\"0\",\"\"\r\n"
+                + p + "\"Foo.class\",\"class\",\"classes/Foo.class\",\"C:/h/bin/custom/shop/classes/Foo.class\","
+                + "\"EXCLUDED_DIR\",\"FALSE\",\"0\",\"\"\r\n"
+                + p + "\"Home.jsp\",\"jsp\",\"web/addonsrc/x/Home.jsp\",\"C:/h/bin/custom/shop/web/addonsrc/x/Home.jsp\","
+                + "\"GENERATED_SOURCE\",\"FALSE\",\"0\",\"\"\r\n"
+                + "\"lonely\",\"bin/custom/lonely\",\"C:/h/bin/custom/lonely\",\"home.jsp\",\"jsp\",\"resources/home.jsp\","
+                + "\"C:/h/bin/custom/lonely/resources/home.jsp\",\"COMPARED\",\"FALSE\",\"0\",\"\"\r\n"), "target-resources:\n" + own);
 
         // 2. Name in another case.
         r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("SHOP"), Set.of(), NAMES, DIRS, false, out));
-        check(r.targets().size() == 1 && r.overlaps().size() == 3, "name " + r.overlaps());
+        check(r.targets().size() == 1 && r.matched() == 3 && r.overlaps().size() == 7, "name " + r.overlaps());
 
         // 3. Build copies included: shop's web/addonsrc/x/Home.jsp matches too. No excludes: extensioninfo.xml, Foo.class.
         r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("shop"), Set.of(), Set.of(), Set.of(),
                 true, out));
-        check(r.overlaps().size() == 7 && r.overlaps().stream().anyMatch(v -> v.targetFile().relativePath().equals("web/addonsrc/x/Home.jsp"))
-                && r.overlaps().stream().anyMatch(v -> v.targetFile().name().equals("extensioninfo.xml"))
-                && r.overlaps().stream().anyMatch(v -> v.targetFile().name().equals("Foo.class")), "generated and no excludes " + r.overlaps());
+        check(r.matched() == 7 && r.overlaps().size() == 8
+                && r.overlaps().stream().anyMatch(v -> v.dependency() != null && v.targetFile().relativePath().equals("web/addonsrc/x/Home.jsp"))
+                && r.overlaps().stream().anyMatch(v -> v.dependency() != null && v.targetFile().name().equals("extensioninfo.xml"))
+                && r.overlaps().stream().anyMatch(v -> v.dependency() != null && v.targetFile().name().equals("Foo.class")), "generated and no excludes " + r.overlaps());
 
         // 4. A name not in the tree; names and scope together.
         r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("nothere", "commerceservices", "shop"),
@@ -123,7 +151,7 @@ public final class ResourceOverlapTest {
         r = ResourceOverlap.run(new ResourceOverlap.Options(endsOnly, resources, List.of("shop"), Set.of(), NAMES, DIRS, false, out));
         check(r.routesCsv().getFileName().toString().equals("route-ends.csv")
                 && r.warnings().stream().anyMatch(w -> w.contains("compared by name only: shopfacades"))
-                && r.overlaps().stream().anyMatch(v -> v.dependencyFile().relativePath().equals("resources/shop-spring.xml")),
+                && r.overlaps().stream().anyMatch(v -> v.dependencyFile() != null && v.dependencyFile().relativePath().equals("resources/shop-spring.xml")),
                 "route-ends only " + r.warnings());
 
         try {
@@ -140,8 +168,13 @@ public final class ResourceOverlapTest {
     private static String row(String name, String ext, String target, String targetDir, String targetRel, String dep,
                               String depDir, String depRel, String type, String depth, String route) {
         String depAbs = dep.equals("shopfacades") ? "C:\\h\\bin\\custom\\shopfacades" : "C:/h/" + depDir;
-        return line(List.of(name, ext, target, targetDir, "C:/h/" + targetDir, targetRel, "C:/h/" + targetDir + "/" + targetRel, dep,
+        return line(List.of(name, ext, "TRUE", "COMPARED", target, targetDir, "C:/h/" + targetDir, targetRel, "C:/h/" + targetDir + "/" + targetRel, dep,
                 depDir, depAbs, depRel, "C:/h/" + depDir + "/" + depRel, type, depth, route));
+    }
+
+    private static String noMatch(String name, String ext, String status, String target, String targetDir, String targetRel) {
+        return line(List.of(name, ext, "FALSE", status, target, targetDir, "C:/h/" + targetDir, targetRel,
+                "C:/h/" + targetDir + "/" + targetRel, "", "", "", "", "", "", "", ""));
     }
 
     private static void file(String ext, String dir, String rel, String generated) {

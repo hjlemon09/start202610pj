@@ -43,9 +43,9 @@ static final String[] TARGET_EXTENSIONS = {      // 1. extension 이름. 비워 
 static final String[] TARGET_SCOPES = {          // 2. 이 폴더 아래의 extension만. 비워 두면 폴더 조건 없음
         "bin/custom",                            //    "bin/custom", "bin/modules", "bin/platform" 중에서 선택
 };
-static final String[] EXCLUDED_FILE_NAMES = DEFAULT_EXCLUDED_NAMES; // 비교하지 않을 파일 이름. 모두 비교하려면 {}
-static final String[] EXCLUDED_DIRS = DEFAULT_EXCLUDED_DIRS;        // 이 이름의 폴더 아래 파일은 비교하지 않음
-static final boolean INCLUDE_GENERATED_SOURCES = false;             // true: 빌드 복사본도 비교
+static final String[] EXCLUDED_FILE_NAMES = {}; // 비교하지 않을 파일 이름(기본: 없음)
+static final String[] EXCLUDED_DIRS = {};       // 이 이름의 폴더 아래 파일은 비교하지 않음(기본: 없음)
+static final boolean INCLUDE_GENERATED_SOURCES = true; // false: 빌드 복사본은 비교하지 않음
 static final String OUT_DIR = "reports";
 ```
 
@@ -76,8 +76,7 @@ static final String OUT_DIR = "reports";
 | `--scope <폴더>` | `bin/custom`, `bin/modules`, `bin/platform`. 여러 번 줄 수 있음 |
 | `--exclude-name <파일 이름>` | 비교하지 않을 파일 이름을 추가. 여러 번 줄 수 있음 |
 | `--exclude-dir <폴더 이름>` | 이 이름의 폴더 아래 파일을 비교하지 않음. 여러 번 줄 수 있음 |
-| `--no-default-excludes` | 아래 기본 제외 목록을 쓰지 않음 |
-| `--include-generated` | 빌드 복사본도 비교 |
+| `--exclude-generated` | 빌드 복사본(`web/addonsrc/…`, `web/commonwebsrc/…`, `generated_source`=`TRUE`)은 비교하지 않음 |
 | `--out <폴더>` | 생략하면 `reports` |
 | `extension-name ...` | 대상 extension 이름 |
 
@@ -93,13 +92,17 @@ JVM 옵션은 `EXTENSION_RESOURCE_OVERLAP_ANALYZER_OPTS`로 넘깁니다.
 
 ## 비교하지 않는 파일
 
-모든 extension에 있어 항상 겹치는 파일과 빌드 산출물은 기본으로 비교하지 않습니다. 목록은 [Execute.java](src/execute/Execute.java)의 `DEFAULT_EXCLUDED_NAMES`, `DEFAULT_EXCLUDED_DIRS`에 있습니다.
+**기본으로는 제외하는 파일이 없습니다.** 대상과 의존 extension의 `resource-files.csv`에 있는 모든 파일(빌드 복사본 포함)을 비교합니다. 따라서 `extensioninfo.xml`, `project.properties`처럼 모든 extension에 있는 파일도 겹침으로 나옵니다. 빼고 싶은 것만 지정합니다.
 
-| 종류 | 기본값 |
+| 종류 | 지정 방법 |
 |---|---|
-| 파일 이름(대소문자 무시) | `extensioninfo.xml`, `project.properties`, `buildcallbacks.xml`, `external-dependencies.xml`, `unmanaged-dependencies.txt`, `.classpath`, `.project`, `.springBeans`, `.pmd`, `.checkstyle`, `.gitignore` |
-| 폴더 이름(경로의 어느 단계든, 대소문자 무시) | `classes`, `testclasses`, `eclipsebin`, `.settings` |
-| 빌드 복사본 | `web/addonsrc/…`, `web/commonwebsrc/…`, `generated_source`=`TRUE`. 다른 extension(AddOn 등)의 파일을 복사한 것이라 겹치는 것이 당연하기 때문 |
+| 파일 이름(대소문자 무시) | `EXCLUDED_FILE_NAMES`, `--exclude-name <파일 이름>`. 예: `extensioninfo.xml`, `project.properties`, `buildcallbacks.xml`, `.classpath`, `.project` |
+| 폴더 이름(경로의 어느 단계든, 대소문자 무시) | `EXCLUDED_DIRS`, `--exclude-dir <폴더 이름>`. 예: `classes`, `testclasses`, `eclipsebin` |
+| 빌드 복사본(`web/addonsrc/…`, `web/commonwebsrc/…`, `generated_source`=`TRUE`) | `INCLUDE_GENERATED_SOURCES = false`, `--exclude-generated`. 다른 extension(AddOn 등)의 파일을 복사한 것이라 겹치는 것이 당연할 때 |
+
+다음은 지정과 관계없이 비교하지 않습니다(이 도구가 그 extension의 파일로 보지 않거나, 볼 수 없는 것).
+- 의존 트리의 절대 경로 폴더 밖에 있는 같은 이름 extension의 파일(아래 「절대 경로 확인」)
+- extension-resource-analyzer가 일람하지 않은 파일(그 도구의 `EXCLUDED_DIRS`, 안쪽 extension 폴더, 링크)
 
 ## 절대 경로 확인
 
@@ -114,11 +117,17 @@ JVM 옵션은 `EXTENSION_RESOURCE_OVERLAP_ANALYZER_OPTS`로 넘깁니다.
 
 ### `overlaps.csv` (본 결과)
 
-겹치는 파일 한 쌍당 한 행입니다. 같은 이름의 파일이 한쪽에 여러 개 있으면 조합마다 한 행씩 씁니다. 순서는 대상 extension, 의존 extension(깊이 순, 같은 깊이는 경로 CSV에 먼저 나온 순), 대상 파일(`resource-files.csv` 순)입니다.
+대상 extension의 **모든 파일**을 씁니다.
+
+- 같은 이름의 파일을 가진 의존 extension이 있으면 겹치는 파일 한 쌍당 한 행(`match`=`TRUE`)입니다. 같은 이름의 파일이 한쪽에 여러 개 있으면 조합마다 한 행씩 씁니다.
+- 없으면(또는 지정한 제외로 비교하지 않았으면) 그 파일 한 행(`match`=`FALSE`)이고, 의존 extension 쪽 열은 빈 값입니다.
+- 순서는 대상 extension, 대상 파일(`resource-files.csv` 순), 의존 extension(깊이 순, 같은 깊이는 경로 CSV에 먼저 나온 순)입니다.
 
 | 열 | 내용 |
 |---|---|
-| `overlap_file_name`, `file_extension` | 겹치는 파일 이름(대상 쪽의 표기)과 파일 확장자 |
+| `overlap_file_name`, `file_extension` | 대상 쪽 파일 이름과 파일 확장자 |
+| `match` | `TRUE`: 이 행의 의존 extension에 같은 이름의 파일이 있음. `FALSE`: 같은 이름의 파일을 가진 의존 extension이 없음 |
+| `compare_status` | `COMPARED`, 또는 지정한 제외로 비교하지 않은 이유(`GENERATED_SOURCE`, `EXCLUDED_NAME`, `EXCLUDED_DIR`). 기본 설정에서는 모두 `COMPARED` |
 | `target_extension`, `target_extension_relative_dir`, `target_extension_absolute_path` | 대상 extension과 그 폴더(`HYBRIS_HOME` 기준), 절대 경로 폴더(의존 트리의 값) |
 | `target_relative_path`, `target_file_path` | 대상 쪽 파일의 extension 기준 경로와 절대 경로 |
 | `dependency_extension`, `dependency_extension_relative_dir`, `dependency_extension_absolute_path` | 의존 extension과 그 폴더, 절대 경로 폴더 |
@@ -127,12 +136,25 @@ JVM 옵션은 `EXTENSION_RESOURCE_OVERLAP_ANALYZER_OPTS`로 넘깁니다.
 | `depth` | 대상에서 의존 extension까지의 단계 수. 직접 의존은 `1`. 경로가 여러 개면 가장 짧은 경로의 단계 수 |
 | `route` | 대상에서 의존 extension까지를 ` > `로 이은 경로. 예: `shop > shopfacades > commerceservices` |
 
+### `target-resources.csv` (대상 extension의 모든 리소스와 겹침 여부)
+
+대상 extension의 **모든 파일**(`resource-files.csv`에 있고 그 extension의 절대 경로 폴더 안에 있는 것)을 한 행씩 쓰고, 의존 extension에 같은 이름의 파일이 있는지를 붙입니다. 의존 extension의 파일은 쓰지 않습니다(그 내역은 `overlaps.csv`). 대상마다 `resource-files.csv`의 순서입니다.
+
+| 열 | 내용 |
+|---|---|
+| `target_extension`, `target_extension_relative_dir`, `target_extension_absolute_path` | 대상 extension과 그 폴더, 절대 경로 폴더 |
+| `file_name`, `file_extension`, `relative_path`, `file_path` | `resource-files.csv`의 값 |
+| `compare_status` | `COMPARED`(비교함), `GENERATED_SOURCE`(`--exclude-generated`로 뺀 빌드 복사본), `EXCLUDED_NAME`, `EXCLUDED_DIR`(지정한 제외). 기본 설정에서는 모두 `COMPARED` |
+| `overlap` | `TRUE`: 같은 이름의 파일을 가진 의존 extension이 하나 이상 있음. `FALSE`: 없음(또는 비교하지 않음) |
+| `overlap_dependency_count` | 같은 이름의 파일을 가진 의존 extension 수 |
+| `overlap_dependencies` | 그 의존 extension과 깊이. 예: `shopfacades(1);commerceservices(2)`(의존 extension의 순서, `;` 구분) |
+
 ### `targets.csv`, `summary.csv`
 
 | 파일 | 내용 |
 |---|---|
 | `targets.csv` | 대상마다 폴더, 절대 경로 폴더, `status`(`FOUND` / `NOT_IN_TREE` / `NO_RESOURCE_FILES`), 비교한 의존 extension 수, 겹침이 있는 의존 extension 수, 겹치는 파일 이름 수, `overlaps.csv` 행 수, 파일 목록이 없어 비교하지 못한 의존 extension(`NOT_FOUND`인 extension 포함) |
-| `summary.csv` | 사용한 입력, 대상 조건, 제외 목록, 빌드 복사본 포함 여부, 대상 수, 겹침이 있는 대상 수, 전체 행 수, 다른 폴더라서 비교하지 않은 파일 수(`files_in_other_folders`), `inputs_complete`, `complete`, 경고 |
+| `summary.csv` | 사용한 입력, 대상 조건, 제외 목록, 빌드 복사본 포함 여부, 대상 수, 겹침이 있는 대상 수, 전체 행 수, 다른 폴더라서 비교하지 않은 파일 수(`files_in_other_folders`), `overlaps.csv`의 전체 행 수(`overlaps_csv_rows`)와 그중 `match`=`TRUE`인 행 수(`overlap_rows`), `target-resources.csv`의 행 수와 그중 겹침이 있는 행 수, `inputs_complete`, `complete`, 경고 |
 
 ## 한계
 
@@ -146,4 +168,4 @@ JVM 옵션은 `EXTENSION_RESOURCE_OVERLAP_ANALYZER_OPTS`로 넘깁니다.
 .\test.cmd
 ```
 
-임시 폴더에 두 도구의 가짜 결과를 만들어 확인합니다: 직접/간접 의존과 경로, 같은 이름의 다른 폴더 extension 제외(구분자 `\` 포함), `route-ends.csv`만 있을 때 이름으로만 비교하는 경고, 대소문자 무시, 확장자가 다른 파일은 불일치, 기본 제외(파일 이름, 폴더), 빌드 복사본 제외와 포함, 파일 목록이 없는 의존 extension, 폴더 조건(`bin/` 생략 포함), 이름 조건, 둘 다 쓸 때, `NOT_IN_TREE`, 잘못된 폴더 조건.
+임시 폴더에 두 도구의 가짜 결과를 만들어 확인합니다: 직접/간접 의존과 경로, 같은 이름의 다른 폴더 extension 제외(구분자 `\` 포함), `route-ends.csv`만 있을 때 이름으로만 비교하는 경고, `target-resources.csv`의 비교 상태와 겹침 여부, 대소문자 무시, 확장자가 다른 파일은 불일치, 지정한 제외(파일 이름, 폴더), 빌드 복사본 포함과 제외, 파일 목록이 없는 의존 extension, 폴더 조건(`bin/` 생략 포함), 이름 조건, 둘 다 쓸 때, `NOT_IN_TREE`, 잘못된 폴더 조건.
