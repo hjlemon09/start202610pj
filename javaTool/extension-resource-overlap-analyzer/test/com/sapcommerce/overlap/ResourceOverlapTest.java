@@ -20,6 +20,18 @@ public final class ResourceOverlapTest {
         Path root = Files.createTempDirectory("extension-resource-overlap-test-");
         Path tree = root.resolve("extension-dependency-tree-analyzer/reports/20261218_100000_1");
         Files.createDirectories(tree);
+        // dependency-routes.csv with the absolute folder of every level (read first).
+        write(tree.resolve("dependency-routes.csv"), List.of(
+                List.of("extension_no", "extension", "relative_path", "absolute_path", "level1", "level1_relative_path",
+                        "level1_absolute_path", "level2", "level2_relative_path", "level2_absolute_path", "depth", "end_reason"),
+                List.of("1", "shop (custom)", "bin/custom/shop", "C:/h/bin/custom/shop", "shopfacades (custom)", "bin/custom/shopfacades",
+                        "C:\\h\\bin\\custom\\shopfacades", "commerceservices (standard)", "bin/modules/commerce/commerceservices",
+                        "C:/h/bin/modules/commerce/commerceservices", "2", "LEAF"),
+                List.of("1", "shop (custom)", "bin/custom/shop", "C:/h/bin/custom/shop", "ghost", "", "", "", "", "", "1", "NOT_FOUND"),
+                List.of("2", "lonely (custom)", "bin/custom/lonely", "C:/h/bin/custom/lonely", "", "", "", "", "", "", "0", "LEAF"),
+                List.of("3", "commerceservices (standard)", "bin/modules/commerce/commerceservices",
+                        "C:/h/bin/modules/commerce/commerceservices", "", "", "", "", "", "", "0", "LEAF")));
+        // route-ends.csv (no absolute folder of the middle of a route): dependency-routes.csv next to it is used instead.
         write(tree.resolve("route-ends.csv"), List.of(
                 List.of("extension_no", "extension", "route", "route_end", "end_reason"),
                 List.of("1", "shop (custom)", "shop (custom) > shopfacades (custom) > commerceservices (standard)", "commerceservices (standard)", "LEAF"),
@@ -44,6 +56,9 @@ public final class ResourceOverlapTest {
         file("shopfacades", "bin/custom/shopfacades", "classes/Foo.class", "FALSE");
         file("commerceservices", "bin/modules/commerce/commerceservices", "resources/home.jsp", "FALSE");
         file("lonely", "bin/custom/lonely", "resources/home.jsp", "FALSE");
+        // Another folder with an extension of the same name: not shopfacades of the tree, never compared.
+        file("shopfacades", "bin/custom/old/shopfacades", "resources/shop-spring.xml", "FALSE");
+        file("SHOPFACADES", "bin/custom/old/shopfacades", "resources/localization/base_en.properties", "FALSE");
         Path res = root.resolve("extension-resource-analyzer/reports/20261218_110000_1");
         Files.createDirectories(res);
         List<List<String>> rows = new ArrayList<>(List.of(List.of("extension", "extension_relative_dir", "file_path",
@@ -55,8 +70,9 @@ public final class ResourceOverlapTest {
         Path resources = root.resolve("extension-resource-analyzer/reports");
         Path out = root.resolve("out");
         String head = "\uFEFF\"overlap_file_name\",\"file_extension\",\"target_extension\",\"target_extension_relative_dir\","
-                + "\"target_relative_path\",\"target_file_path\",\"dependency_extension\",\"dependency_extension_relative_dir\","
-                + "\"dependency_relative_path\",\"dependency_file_path\",\"dependency_type\",\"depth\",\"route\"\r\n";
+                + "\"target_extension_absolute_path\",\"target_relative_path\",\"target_file_path\",\"dependency_extension\","
+                + "\"dependency_extension_relative_dir\",\"dependency_extension_absolute_path\",\"dependency_relative_path\","
+                + "\"dependency_file_path\",\"dependency_type\",\"depth\",\"route\"\r\n";
 
         // 1. Scope bin/custom: shop (direct shopfacades and ghost, indirect commerceservices) and lonely.
         ResourceOverlap.Result r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of(), Set.of("custom"),
@@ -73,9 +89,14 @@ public final class ResourceOverlapTest {
                 "shop > shopfacades > commerceservices")),
                 "overlaps:\n" + overlaps);
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
-        check(targets.contains("\"shop\",\"bin/custom/shop\",\"FOUND\",\"3\",\"2\",\"2\",\"3\",\"ghost\"")
-                && targets.contains("\"lonely\",\"bin/custom/lonely\",\"FOUND\",\"0\",\"0\",\"0\",\"0\",\"\""), "targets.csv:\n" + targets);
+        check(targets.contains("\"shop\",\"bin/custom/shop\",\"C:/h/bin/custom/shop\",\"FOUND\",\"3\",\"2\",\"2\",\"3\",\"ghost\"")
+                && targets.contains("\"lonely\",\"bin/custom/lonely\",\"C:/h/bin/custom/lonely\",\"FOUND\",\"0\",\"0\",\"0\",\"0\",\"\""), "targets.csv:\n" + targets);
         check(!r.complete() && r.warnings().stream().anyMatch(w -> w.contains("ghost")), "ghost has no files");
+        check(r.routesCsv().getFileName().toString().equals("dependency-routes.csv") && r.otherFolderFiles() == 2
+                && r.warnings().stream().anyMatch(w -> w.contains("another folder (bin/custom/old/shopfacades)")),
+                "other folder " + r.warnings());
+        check(Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8)
+                .contains("\"shop\",\"bin/custom/shop\",\"C:/h/bin/custom/shop\",\"FOUND\""), "targets absolute path");
 
         // 2. Name in another case.
         r = ResourceOverlap.run(new ResourceOverlap.Options(trees, resources, List.of("SHOP"), Set.of(), NAMES, DIRS, false, out));
@@ -94,6 +115,17 @@ public final class ResourceOverlapTest {
         check(r.targets().size() == 2 && r.targets().get(0).name().equals("commerceservices")
                 && r.targets().get(1).status().equals("NOT_IN_TREE"), "names and scope " + r.targets());
 
+        // 5. route-ends.csv alone: the middle of a route has no absolute folder, so shopfacades is compared by name only
+        //    (its files in the other folder are mixed in) with a warning.
+        Path endsOnly = root.resolve("ends-only/20261218_100000_1");
+        Files.createDirectories(endsOnly);
+        Files.copy(tree.resolve("route-ends.csv"), endsOnly.resolve("route-ends.csv"));
+        r = ResourceOverlap.run(new ResourceOverlap.Options(endsOnly, resources, List.of("shop"), Set.of(), NAMES, DIRS, false, out));
+        check(r.routesCsv().getFileName().toString().equals("route-ends.csv")
+                && r.warnings().stream().anyMatch(w -> w.contains("compared by name only: shopfacades"))
+                && r.overlaps().stream().anyMatch(v -> v.dependencyFile().relativePath().equals("resources/shop-spring.xml")),
+                "route-ends only " + r.warnings());
+
         try {
             new ResourceOverlap.Options(trees, resources, List.of(), Set.of("bin/ext"), NAMES, DIRS, false, out);
             check(false, "unknown scope must fail");
@@ -107,8 +139,9 @@ public final class ResourceOverlapTest {
 
     private static String row(String name, String ext, String target, String targetDir, String targetRel, String dep,
                               String depDir, String depRel, String type, String depth, String route) {
-        return line(List.of(name, ext, target, targetDir, targetRel, "C:/h/" + targetDir + "/" + targetRel, dep, depDir, depRel,
-                "C:/h/" + depDir + "/" + depRel, type, depth, route));
+        String depAbs = dep.equals("shopfacades") ? "C:\\h\\bin\\custom\\shopfacades" : "C:/h/" + depDir;
+        return line(List.of(name, ext, target, targetDir, "C:/h/" + targetDir, targetRel, "C:/h/" + targetDir + "/" + targetRel, dep,
+                depDir, depAbs, depRel, "C:/h/" + depDir + "/" + depRel, type, depth, route));
     }
 
     private static void file(String ext, String dir, String rel, String generated) {
