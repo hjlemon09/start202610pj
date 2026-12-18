@@ -46,6 +46,7 @@ static final String[] TARGET_SCOPES = {          // 2. 이 폴더 아래의 exte
 static final String[] EXCLUDED_FILE_NAMES = DEFAULT_EXCLUDED_NAMES; // 비교하지 않을 파일 이름. 모두 비교하려면 {}
 static final String[] EXCLUDED_DIRS = DEFAULT_EXCLUDED_DIRS;        // 이 이름의 폴더 아래 파일은 비교하지 않음
 static final boolean INCLUDE_GENERATED_SOURCES = false;             // true: 빌드 복사본도 비교
+static final boolean OUTPUT_ALL_RESOURCES = true;                   // true: all-resources.csv도 출력
 static final String OUT_DIR = "reports";
 ```
 
@@ -78,6 +79,7 @@ static final String OUT_DIR = "reports";
 | `--exclude-dir <폴더 이름>` | 이 이름의 폴더 아래 파일을 비교하지 않음. 여러 번 줄 수 있음 |
 | `--no-default-excludes` | 아래 기본 제외 목록을 쓰지 않음 |
 | `--include-generated` | 빌드 복사본도 비교 |
+| `--no-all-resources` | `all-resources.csv`를 출력하지 않음 |
 | `--out <폴더>` | 생략하면 `reports` |
 | `extension-name ...` | 대상 extension 이름 |
 
@@ -127,12 +129,30 @@ JVM 옵션은 `EXTENSION_RESOURCE_OVERLAP_ANALYZER_OPTS`로 넘깁니다.
 | `depth` | 대상에서 의존 extension까지의 단계 수. 직접 의존은 `1`. 경로가 여러 개면 가장 짧은 경로의 단계 수 |
 | `route` | 대상에서 의존 extension까지를 ` > `로 이은 경로. 예: `shop > shopfacades > commerceservices` |
 
+### `all-resources.csv` (전체 리소스와 겹침 여부)
+
+대상 extension과 그 의존 extension의 **모든 파일**을, 비교했는지와 겹치는지를 붙여 한 행씩 씁니다. `overlaps.csv`에 아무것도 나오지 않을 때 어디서 빠졌는지 확인하는 데 씁니다. 대상마다 대상 자신의 파일(`TARGET`) 다음에 의존 extension의 파일(`DEPENDENCY`, 깊이 순)이 나옵니다. 같은 의존 extension이 여러 대상에 나오면 대상마다 다시 씁니다(대상이 많으면 파일이 커지므로 `--no-all-resources`로 끌 수 있음).
+
+| 열 | 내용 |
+|---|---|
+| `target_extension` | 대상 extension |
+| `role` | `TARGET`(대상 자신의 파일) / `DEPENDENCY`(의존 extension의 파일) |
+| `extension`, `extension_absolute_path` | 그 파일의 extension과, 의존 트리의 절대 경로 폴더 |
+| `depth`, `route` | 대상은 `0`과 자기 이름. 의존 extension은 `overlaps.csv`와 같음 |
+| `file_name`, `file_extension`, `relative_path`, `file_path` | `resource-files.csv`의 값 |
+| `compare_status` | `COMPARED`(비교함), `OTHER_FOLDER`(이름은 같지만 `extension_absolute_path` 밖의 파일), `GENERATED_SOURCE`(빌드 복사본), `EXCLUDED_NAME`(제외 파일 이름), `EXCLUDED_DIR`(제외 폴더 아래) |
+| `overlap` | `TRUE`/`FALSE`. `COMPARED`이고 상대쪽에 같은 이름의 `COMPARED` 파일이 있으면 `TRUE` |
+| `overlap_with` | `TARGET` 행은 같은 이름의 파일이 있는 의존 extension(`;` 구분), `DEPENDENCY` 행은 대상 extension |
+
+- 대상의 파일이 모두 `OTHER_FOLDER`라면, 의존 트리의 절대 경로(`extension_absolute_path`)와 `resource-files.csv`의 `file_path`가 서로 다른 폴더를 가리키는 것입니다(예: 다른 PC나 다른 `HYBRIS_HOME`에서 만든 결과).
+- 대상이나 의존 extension이 `resource-files.csv`에 아예 없으면 이 파일에도 행이 없습니다. `targets.csv`의 `status`와 `dependencies_without_files`를 보세요.
+
 ### `targets.csv`, `summary.csv`
 
 | 파일 | 내용 |
 |---|---|
 | `targets.csv` | 대상마다 폴더, 절대 경로 폴더, `status`(`FOUND` / `NOT_IN_TREE` / `NO_RESOURCE_FILES`), 비교한 의존 extension 수, 겹침이 있는 의존 extension 수, 겹치는 파일 이름 수, `overlaps.csv` 행 수, 파일 목록이 없어 비교하지 못한 의존 extension(`NOT_FOUND`인 extension 포함) |
-| `summary.csv` | 사용한 입력, 대상 조건, 제외 목록, 빌드 복사본 포함 여부, 대상 수, 겹침이 있는 대상 수, 전체 행 수, 다른 폴더라서 비교하지 않은 파일 수(`files_in_other_folders`), `inputs_complete`, `complete`, 경고 |
+| `summary.csv` | 사용한 입력, 대상 조건, 제외 목록, 빌드 복사본 포함 여부, `all-resources.csv` 출력 여부와 행 수, 대상 수, 겹침이 있는 대상 수, 전체 행 수, 다른 폴더라서 비교하지 않은 파일 수(`files_in_other_folders`), `inputs_complete`, `complete`, 경고 |
 
 ## 한계
 
@@ -146,4 +166,4 @@ JVM 옵션은 `EXTENSION_RESOURCE_OVERLAP_ANALYZER_OPTS`로 넘깁니다.
 .\test.cmd
 ```
 
-임시 폴더에 두 도구의 가짜 결과를 만들어 확인합니다: 직접/간접 의존과 경로, 같은 이름의 다른 폴더 extension 제외(구분자 `\` 포함), `route-ends.csv`만 있을 때 이름으로만 비교하는 경고, 대소문자 무시, 확장자가 다른 파일은 불일치, 기본 제외(파일 이름, 폴더), 빌드 복사본 제외와 포함, 파일 목록이 없는 의존 extension, 폴더 조건(`bin/` 생략 포함), 이름 조건, 둘 다 쓸 때, `NOT_IN_TREE`, 잘못된 폴더 조건.
+임시 폴더에 두 도구의 가짜 결과를 만들어 확인합니다: 직접/간접 의존과 경로, 같은 이름의 다른 폴더 extension 제외(구분자 `\` 포함), `route-ends.csv`만 있을 때 이름으로만 비교하는 경고, `all-resources.csv`의 비교 상태와 겹침 여부, 대소문자 무시, 확장자가 다른 파일은 불일치, 기본 제외(파일 이름, 폴더), 빌드 복사본 제외와 포함, 파일 목록이 없는 의존 extension, 폴더 조건(`bin/` 생략 포함), 이름 조건, 둘 다 쓸 때, `NOT_IN_TREE`, 잘못된 폴더 조건.

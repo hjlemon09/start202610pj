@@ -15,7 +15,8 @@ import java.util.Set;
  * With any argument they are all ignored:
  * <pre>Execute [--dependency-tree-report &lt;csv|dir&gt;] [--resource-report &lt;csv|dir&gt;]
  *         [--scope bin/custom|bin/modules|bin/platform]... [--exclude-name &lt;file name&gt;]...
- *         [--exclude-dir &lt;folder name&gt;]... [--no-default-excludes] [--include-generated] [--out &lt;dir&gt;]
+ *         [--exclude-dir &lt;folder name&gt;]... [--no-default-excludes] [--include-generated] [--no-all-resources]
+ *         [--out &lt;dir&gt;]
  *         [extension-name ...]</pre>
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
@@ -46,6 +47,8 @@ public final class Execute {
     static final String[] EXCLUDED_DIRS = DEFAULT_EXCLUDED_DIRS;             // 이 이름의 폴더 아래 파일은 비교하지 않음
     static final boolean INCLUDE_GENERATED_SOURCES = false;                  // true: web/addonsrc, web/commonwebsrc의
                                                                              //   빌드 복사본도 비교
+    static final boolean OUTPUT_ALL_RESOURCES = true;                        // true: 대상과 의존 extension의 모든 파일을
+                                                                             //   all-resources.csv에 겹침 여부와 함께 출력
     static final String OUT_DIR = "reports";                                 // 결과 상위 폴더. 실행마다 yyyyMMdd_HHmmss_고유값 폴더
     // ===================== end of EDIT HERE =====================
 
@@ -71,7 +74,7 @@ public final class Execute {
             options = new ResourceOverlap.Options(Path.of(DEPENDENCY_TREE_REPORT), Path.of(RESOURCE_REPORT),
                     List.of(TARGET_EXTENSIONS), new LinkedHashSet<>(List.of(TARGET_SCOPES)),
                     new LinkedHashSet<>(List.of(EXCLUDED_FILE_NAMES)), new LinkedHashSet<>(List.of(EXCLUDED_DIRS)),
-                    INCLUDE_GENERATED_SOURCES, Path.of(OUT_DIR));
+                    INCLUDE_GENERATED_SOURCES, OUTPUT_ALL_RESOURCES, Path.of(OUT_DIR));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path tree = Path.of("../extension-dependency-tree-analyzer/reports");
@@ -80,7 +83,7 @@ public final class Execute {
             List<String> names = new ArrayList<>();
             Set<String> scopes = new LinkedHashSet<>();
             Set<String> excludedNames = new LinkedHashSet<>(), excludedDirs = new LinkedHashSet<>();
-            boolean defaults = true, generated = false;
+            boolean defaults = true, generated = false, all = true;
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
                     case "--dependency-tree-report" -> tree = Path.of(value(args, ++i, "--dependency-tree-report"));
@@ -90,6 +93,7 @@ public final class Execute {
                     case "--exclude-dir" -> excludedDirs.add(value(args, ++i, "--exclude-dir"));
                     case "--no-default-excludes" -> defaults = false;
                     case "--include-generated" -> generated = true;
+                    case "--no-all-resources" -> all = false;
                     case "--out" -> out = Path.of(value(args, ++i, "--out"));
                     case "-h", "--help" -> {
                         usage();
@@ -106,14 +110,14 @@ public final class Execute {
                 excludedDirs.addAll(List.of(DEFAULT_EXCLUDED_DIRS));
             }
             options = new ResourceOverlap.Options(tree, resource, names, scopes, excludedNames, excludedDirs,
-                    generated, out);
+                    generated, all, out);
         }
         System.err.println("[info]   dependency-tree-report=" + abs(options.dependencyTree())
                 + ", resource-report=" + abs(options.resourceReport())
                 + ", names=" + (options.names().isEmpty() ? "(any)" : options.names())
                 + ", scopes=" + (options.scopes().isEmpty() ? "(any)" : options.scopes())
                 + ", excluded-names=" + options.excludedNames()
-                + ", excluded-dirs=" + options.excludedDirs() + ", include-generated=" + options.includeGenerated()
+                + ", excluded-dirs=" + options.excludedDirs() + ", include-generated=" + options.includeGenerated() + ", all-resources=" + options.allResources()
                 + ", out=" + abs(options.outRoot()));
 
         ResourceOverlap.Result r = ResourceOverlap.run(options);
@@ -142,7 +146,7 @@ public final class Execute {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
         System.err.println("       run.cmd [--dependency-tree-report <csv|dir>] [--resource-report <csv|dir>]"
                 + " [--scope bin/custom|bin/modules|bin/platform]... [--exclude-name <file name>]..."
-                + " [--exclude-dir <folder name>]... [--no-default-excludes] [--include-generated] [--out <reports dir>]"
+                + " [--exclude-dir <folder name>]... [--no-default-excludes] [--include-generated] [--no-all-resources] [--out <reports dir>]"
                 + " [extension-name ...]");
         System.err.println("       no extension-name and no --scope: every start extension of the dependency tree");
     }
