@@ -83,6 +83,9 @@ public final class ExtensionDeprecationTest {
         String b2b = Files.readString(r.reportDir().resolve("b2bext.csv"), StandardCharsets.UTF_8);
         check(b2b.equals(head + "\"b2bext\",\"b2bext > b2bcommerce\",\"1\",\"b2bcommerce\",\"B2B\",\"2211.30\",\"2211.50\",\"\u65E7\u6A5F\u80FD\",\"\u79FB\u884C\"\r\n"),
                 "b2bext:\n" + b2b);
+        // agg_result.csv: the rows of every target's report in one file, in the order of the targets.
+        String agg = Files.readString(r.reportDir().resolve("agg_result.csv"), StandardCharsets.UTF_8);
+        check(agg.equals(shop + b2b.substring(head.length())), "agg_result:\n" + agg);
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"shop\",\"FOUND\",\"4\",\"3\",\"commerceservices;Ghost\",\"shop.csv\""), "targets.csv:\n" + targets);
 

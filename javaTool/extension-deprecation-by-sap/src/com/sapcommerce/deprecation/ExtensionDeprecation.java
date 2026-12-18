@@ -31,6 +31,8 @@ public final class ExtensionDeprecation {
     public static final String ROUTE_COLUMN = "route";
     /** Column after ROUTE_COLUMN: number of levels from the target to the Deprecated Component (the target itself = 0). */
     public static final String DEPTH_COLUMN = "depth";
+    /** Rows of every target's report in one file (same columns), in the order of the targets. */
+    public static final String AGG_RESULT = "agg_result.csv";
     /** Separator of the extensions in the route column. */
     public static final String ROUTE_SEPARATOR = " > ";
     /** Read first: one row per route, the whole route in the route column. */
@@ -110,41 +112,45 @@ public final class ExtensionDeprecation {
         Path reportDir = Files.createTempDirectory(options.outRoot(), timestamp + "_").toAbsolutePath().normalize();
         List<Target> targets = new ArrayList<>();
         Set<String> usedFiles = new LinkedHashSet<>();
-        for (String name : targetNames) {
-            Map<String, Reach> onRoutes = routes.get(key(name));
-            String status = "FOUND";
-            if (onRoutes == null) {
-                status = "NOT_IN_REPORT";
-                onRoutes = Map.of(key(name), new Reach(0, name));
-                warnings.add("'" + name + "' is not a start extension of " + routesCsv.getFileName()
-                        + ": only the name itself was compared");
-            } else {
-                name = displayNames.get(key(name));
-            }
-            String file = fileName(name, usedFiles);
-            List<String> matched = new ArrayList<>();
-            int rows = 0;
-            try (BufferedWriter out = Csv.writer(reportDir.resolve(file))) {
-                List<Object> header = new ArrayList<>();
-                header.add(TARGET_COLUMN);
-                header.add(ROUTE_COLUMN);
-                header.add(DEPTH_COLUMN);
-                header.addAll(INPUT_COLUMNS);
-                Csv.row(out, header.toArray());
-                for (List<String> d : deprecations) {
-                    Reach reach = onRoutes.get(key(d.get(0)));
-                    if (reach == null) continue;
-                    List<Object> row = new ArrayList<>();
-                    row.add(name);
-                    row.add(reach.route());
-                    row.add(reach.depth());
-                    row.addAll(d);
-                    Csv.row(out, row.toArray());
-                    rows++;
-                    if (!matched.contains(d.get(0).trim())) matched.add(d.get(0).trim());
+        List<Object> header = new ArrayList<>();
+        header.add(TARGET_COLUMN);
+        header.add(ROUTE_COLUMN);
+        header.add(DEPTH_COLUMN);
+        header.addAll(INPUT_COLUMNS);
+        try (BufferedWriter agg = Csv.writer(reportDir.resolve(AGG_RESULT))) {
+            Csv.row(agg, header.toArray());
+            for (String name : targetNames) {
+                Map<String, Reach> onRoutes = routes.get(key(name));
+                String status = "FOUND";
+                if (onRoutes == null) {
+                    status = "NOT_IN_REPORT";
+                    onRoutes = Map.of(key(name), new Reach(0, name));
+                    warnings.add("'" + name + "' is not a start extension of " + routesCsv.getFileName()
+                            + ": only the name itself was compared");
+                } else {
+                    name = displayNames.get(key(name));
                 }
+                String file = fileName(name, usedFiles);
+                List<String> matched = new ArrayList<>();
+                int rows = 0;
+                try (BufferedWriter out = Csv.writer(reportDir.resolve(file))) {
+                    Csv.row(out, header.toArray());
+                    for (List<String> d : deprecations) {
+                        Reach reach = onRoutes.get(key(d.get(0)));
+                        if (reach == null) continue;
+                        List<Object> row = new ArrayList<>();
+                        row.add(name);
+                        row.add(reach.route());
+                        row.add(reach.depth());
+                        row.addAll(d);
+                        Csv.row(out, row.toArray());
+                        Csv.row(agg, row.toArray());
+                        rows++;
+                        if (!matched.contains(d.get(0).trim())) matched.add(d.get(0).trim());
+                    }
+                }
+                targets.add(new Target(name, status, onRoutes.size() - 1, rows, file, matched));
             }
-            targets.add(new Target(name, status, onRoutes.size() - 1, rows, file, matched));
         }
 
         Result result = new Result(inputCsv, charset[0], deprecations.size(), routesCsv, targets, reportDir, warnings);
@@ -273,7 +279,8 @@ public final class ExtensionDeprecation {
     /** extension name + ".csv"; characters not allowed in Windows file names become '_'. */
     private static String fileName(String name, Set<String> used) {
         String base = name.replaceAll("[\\\\/:*?\"<>|\\s]", "_");
-        if (base.isEmpty() || base.equalsIgnoreCase("targets") || base.equalsIgnoreCase("summary")) base = "_" + base;
+        if (base.isEmpty() || base.equalsIgnoreCase("targets") || base.equalsIgnoreCase("summary")
+                || base.equalsIgnoreCase("agg_result")) base = "_" + base;
         String file = base + ".csv";
         for (int i = 2; !used.add(file.toLowerCase(Locale.ROOT)); i++) file = base + "_" + i + ".csv";
         return file;
