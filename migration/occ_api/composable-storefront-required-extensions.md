@@ -3,7 +3,7 @@
 ## 문서 정보
 
 - 조사일: 2026-12-01
-- 병합: 2026-12-18에 별도로 조사했던 `1-2-1_composable-storefront-required-extensions.md`(공식 설치 가이드와 SAP 공식 샘플 저장소 기준의 조사)를 이 문서에 병합했다. 그 문서의 근거 번호 `(*1)`~`(*13)`은 이 문서의 출처 ID로 바꿨다(같은 문서는 기존 ID, 새 문서는 [S21][s21]~[S31][s31]).
+- 병합: 2026-12-18에 별도로 조사했던 `1-2-1_composable-storefront-required-extensions.md`(공식 설치 가이드와 SAP 공식 샘플 저장소 기준의 조사)를 이 문서에 병합했다. 그 문서의 근거 번호 `(*1)`~`(*13)`은 이 문서의 출처 ID로 바꿨다(같은 문서는 기존 ID, 새 문서는 [S21][s21]~[S31][s31]). [S32][s32]는 병합 후 4-2.의 근거를 확인하며 추가했다.
 - 대응 항목: `migration_content.txt`의 `1-2-1.`
 - 대상: SAP Commerce **2211-jdk21**에서 기존 Accelerator 프로젝트를 유지하며 Composable Storefront용 백엔드 API를 구성하는 로컬 개발 환경
 - 입력 자료:
@@ -113,7 +113,11 @@ SAP 공식 샘플 저장소 `SAP-samples/cloud-commerce-sample-setup`은 cx reci
 
 `cmsfacades`, `cmswebservices`, `cmsocc`는 별개의 엑스텐션이다. SAP WCMS 아키텍처는 `cmsocc`를 CMS 페이지·컴포넌트 조회용 OCC로, `cmsfacades`를 CMS 관련 로직으로, `cmswebservices`를 CMS 관련 REST 계층으로 설명한다. Composable Storefront는 CMS 콘텐츠를 백엔드에서 조회한다. [S01][s01] [S09][s09]
 
-따라서 `2-36-4.cmsfacades`와 `2-36-5.cmswebservices`가 활성 목록에 있다는 사실만으로 **표준 Storefront용 CMS OCC API가 이미 활성화됐다고 판정할 수 없다.** `cmsocc`의 최종 로딩과 실제 `/cms/pages`, `/cms/components` 계열 API를 확인한다. 위 경로는 기본 OCC 경로와 사이트 식별자 뒤에 붙는 API 경로를 뜻한다. [S03][s03]
+따라서 `2-36-4.cmsfacades`와 `2-36-5.cmswebservices`가 활성 목록에 있다는 사실만으로 **표준 Storefront용 CMS OCC API가 이미 활성화됐다고 판정할 수 없다.** `cmsocc`의 최종 로딩과 실제 `/cms/pages`, `/cms/components` 계열 API를 확인한다. 위 경로는 기본 OCC 경로와 사이트 식별자 뒤에 붙는 API 경로를 뜻한다. [S03][s03] [S32][s32]
+
+- 4-2-1. 발췌([S03][s03] 본문 첫 문장): "The cmsocc extension provides endpoints for querying CMS page and component data using the OCC CMS REST API." 이 페이지에는 엔드포인트 경로 이름이 나오지 않는다(2026-12-18 확인).
+- 4-2-2. 경로는 [S32][s32]에 나온다. 이 페이지는 `cmsocc`와 `cmsoccaddon`이 구현하는 API라고 설명하고, URI로 `https://{{host}}/occ/v2/{{storefront}}/users/{{userId}}/cms/pages?pagetype={{pageType}}&...`, `.../users/{{userId}}/cms/components/{{componentId}}`, `.../users/{{userId}}/cms/components`(POST)를 든다. 사용 예에는 `users/{userId}`가 없는 `/occ/v2/electronics/cms/pages?pageType=...`, `/occ/v2/electronics/cms/components/...`도 있다(2026-12-18 확인).
+- 4-2-3. [S32][s32]는 위 `users/{{userId}}` 형식의 세 URI마다 기본으로 비활성이며 `commercewebservices.api.restrictions.disabled.endpoints`로 켠다고 적는다. 실제로 쓸 경로와 활성 여부는 7-2.에서 함께 확인한다.
 
 ### 4-3. 기능을 사용하는 경우 추가할 API
 
@@ -288,7 +292,7 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 |---|---|---|
 | [S01][s01] | About Composable Storefront | Composable Storefront 공식 소개. Commerce REST API를 통한 통신과 CMS 콘텐츠 사용. |
 | [S02][s02] | Extensions and AddOns | Commerce 2211 전체 일람. commercewebservices·B2B OCC·공통 엑스텐션·테스트·구형 AddOn의 역할 확인. |
-| [S03][s03] | cmsocc Extension | 개별 페이지는 Commerce 2205. CMS OCC 역할과 수동 설치 시 localextensions.xml 등록을 직접 명시. 2211은 S09·S15와 교차 확인. 병합한 조사에서는 같은 페이지의 v2211판(<https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/b5a3f3e726424689867ecbbd7de22230.html?version=v2211>)을 참조했다: `cmsoccaddon`의 엑스텐션 버전, WCMS Module 소속, 수동 설치 시 `localextensions.xml` 또는 `manifest.json`에 추가. |
+| [S03][s03] | cmsocc Extension | 개별 페이지는 Commerce 2205. CMS OCC 역할과 수동 설치 시 localextensions.xml 등록을 직접 명시. 2211은 S09·S15와 교차 확인. 발췌(이 URL의 페이지, 2026-12-18 확인): "The cmsocc extension provides endpoints for querying CMS page and component data using the OCC CMS REST API.", "To manually install the cmsocc extension, add it to your localextensions.xml file." 병합한 조사에서는 같은 페이지의 v2211판(<https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/b5a3f3e726424689867ecbbd7de22230.html?version=v2211>)을 참조했다: `cmsoccaddon`의 엑스텐션 버전, WCMS Module 소속, 수동 설치 시 `localextensions.xml` 또는 `manifest.json`에 추가. 발췌(v2211판): "To manually install the cmsocc extension, add it to your localextensions.xml or manifest.json file." 두 판 모두 엔드포인트 경로 이름은 나오지 않고, 관련 정보로 CMS OCC REST API Overview([S32][s32])를 링크함(2026-12-18 확인). |
 | [S04][s04] | Configuration Options in localextensions.xml | Commerce 2205 구성 문서. 검색 경로, 경로 자동 로딩, 명시 등록과 의존성 로딩 규칙. |
 | [S05][s05] | Extension Dependencies | Commerce Cloud 2211. requires-extension 및 Platform 기본 의존성 처리. |
 | [S06][s06] | Moving to the New OAuth Implementation | Commerce Cloud 2211 업데이트 가이드. OAuth 대체 3종, 기본 구성 포함, JWT 및 지원 인증 흐름. |
@@ -317,6 +321,7 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 | [S29][s29] | Personalization Integration | Composable Storefront 2211 가이드. 개인화 엑스텐션 설치가 요건. `corsfilter.commercewebservices.*`에 `occ-personalization-id`, `occ-personalization-time` 추가. |
 | [S30][s30] | Deprecated AddOn-Based OCC V2 Extensions - Removal from SAP Commerce Cloud 2211 in 2027 | Commerce Cloud 2211. AddOn 기반 OCC는 2205부터 deprecated. Core OCC AddOn은 2027년 Q1, 템플릿(`ycommercewebservices` 등)은 2027년 Q3 업데이트에서 제거 예정. |
 | [S31][s31] | Installer Recipes | Commerce Cloud 2211. recipe별 포함 모듈. `cx_features_enabled`는 `cx`와 같은 모듈에 feature toggle을 켠 것(2211.4에서 추가). `cx_old_occ`는 OCC 엑스텐션 대신 AddOn 버전 OCC를 씀. |
+| [S32][s32] | CMS OCC REST API Overview | Commerce Cloud 2211. `cmsocc`와 `cmsoccaddon`이 구현하는 WCMS OCC REST API의 URI와 사용 예.<br>발췌(Getting CMS Page Data by Page Type 절): URI "https://{{host}}/occ/v2/{{storefront}}/users/{{userId}}/cms/pages?pagetype={{pageType}}&{{pageLabelOrId\|\|code}}", Note "This API is disabled by default." 컴포넌트 단건 GET(`.../cms/components/{{componentId}}`)과 복수 POST(`.../cms/components`)도 같은 형식(2026-12-18 확인) |
 
 ### 출처 URL
 
@@ -351,6 +356,7 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 - S29: <https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/962112809f9a48f9b36aa05b208b3731/06a12afbc2fc4daaa9d5c9bbd8b02690.html?version=2211>
 - S30: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/4a4f5d0d120340fc837106e68b894d74.html?version=v2211>
 - S31: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/8be4e0379b294fbabf36d26e7ca4169d/93f848b153934721bfb3902e5cf6af3c.html?version=v2211>
+- S32: <https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/fcc16347630a4b0da585fcfd46adfd50.html?version=v2211>
 
 [s01]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/6c7b98dbe68f4a508cac17a207182f4c/c9dcbd1ca0ec4219ac3c51b29c44625e.html
 [s02]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bc0c14886691014a0d4f274a720596f.html
@@ -383,5 +389,6 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 [s29]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/962112809f9a48f9b36aa05b208b3731/06a12afbc2fc4daaa9d5c9bbd8b02690.html?version=2211
 [s30]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/4a4f5d0d120340fc837106e68b894d74.html?version=v2211
 [s31]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/8be4e0379b294fbabf36d26e7ca4169d/93f848b153934721bfb3902e5cf6af3c.html?version=v2211
+[s32]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/fcc16347630a4b0da585fcfd46adfd50.html?version=v2211
 
 관련 문서(이 저장소): [../../sap-commerce-2211-accelerator-occ-extensions.md](../../sap-commerce-2211-accelerator-occ-extensions.md) (Accelerator에서 OCC를 쓰기 위한 엑스텐션 구성)
