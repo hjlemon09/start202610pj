@@ -89,7 +89,7 @@ JDK 21의 새 OAuth 구현은 `oauth2`를 `authorizationserver`, `resourceserver
 | 기능·엑스텐션 | 현행 목록 | 추가 판단 | 근거 |
 |---|---|---|---|
 | Accelerator 관련 OCC: `acceleratorocc` | 미기재 | 사용하는 결제·체크아웃 API에 따라 추가한다. 예를 들어 공식 2211 API의 SOP 결제 및 merchant callback 설명은 `acceleratorocc`를 연결한다. 모든 사이트의 공통 필수라고 단정하지 않는다. | [S11][s11] [S12][s12] |
-| 상담원 대행구매 ASM: `assistedservicewebservices` | 미기재. `assistedservicefacades`, `assistedserviceservices`, `assistedservicestorefront`는 기재 | Composable Storefront에서 ASM을 사용하면 추가 대상이다. SAP가 Requirements에 해당 엑스텐션을 명시한다. 기존 JSP용 `assistedservicestorefront`만으로 대체하지 않는다. | [S10][s10] |
+| 상담원 대행구매 ASM: `assistedservicewebservices` | 미기재. `assistedservicefacades`, `assistedserviceservices`, `assistedservicestorefront`는 기재 | Composable Storefront에서 ASM을 사용하면 추가 대상이다. SAP가 Requirements에 해당 엑스텐션을 명시한다. 발췌(Requirements 절): "ASM in composable storefront requires the following SAP Commerce Cloud extensions: assistedservicewebservices extension". 기존 JSP용 `assistedservicestorefront`만으로 대체하지 않는다.<br>현행에서 ASM을 쓰는지는 공식 문서가 판정 방법을 제시하지 않는다(이 조사의 추론). `assistedservice*`가 활성 목록에 있는 것만으로 단정하지 않고, `assistedservicestorefront`가 storefront에 설치되어 `AssistedServiceFilter`가 필터 체인에 등록되어 있는지(확인 필요)와 업무상 실제 사용 여부를 확인한다. | [S10][s10] |
 | 고객문의: `customerticketingocc` | 미기재. `ticketsystem`, 관련 Backoffice는 기재 | Composable Storefront Customer Service 기능을 사용하면 해당 엑스텐션과 의존성이 필요하다. 관리 화면 활성 여부와 고객용 API 활성 여부를 구분한다. | [S13][s13] |
 | 개인화: 기존 `personalizationwebservices` 등 | `2-23`에 서비스·파사드·Web Services 기재 | 기존 구성을 기반으로 프런트엔드 개인화 연동과 추가 필요 구성을 조사한다. 현행에 이미 있으므로 새 Storefront 공통 필수 추가 목록으로 반복 기재하지 않는다. | 현행 목록 및 [S17][s17]의 기능별 API 확인 기준 |
 | 프로젝트 고유 API: 예를 들어 `mocc` | 해당 이름은 미기재 | 표준 OCC가 제공하지 않는 현행 기능을 새 API로 구현하는 경우에만 프로젝트용 OCC 엑스텐션을 생성·등록한다. `mocc`는 제안 이름이며 현재 존재를 확인한 이름이 아니다. | [S14][s14] |
@@ -189,7 +189,7 @@ SAP의 2205 Composable Storefront 설치 문서는 자체 데이터도 사용할
 - 7-2. **API별 확인:** 기본 OCC의 상품·카트 API와 CMS 페이지·컴포넌트 API를 각각 확인한다. Swagger가 열리는 것만으로 모든 CMS·B2B·선택 기능 API의 준비를 입증하지 않는다. [S02][s02] [S09][s09]
 - 7-3. **B2B 경로 설정:** `occ.rewrite.overlapping.paths.enabled`와 새 프런트엔드의 endpoint 설정을 맞춘다. 경로 충돌을 피하기 위한 설정이며 무조건 특정 값으로 변경하는 처방은 아니다. [S19][s19]
 - 7-4. **JDK 21 OAuth 호환:** 새 구현의 JWT 및 지원 flow에 맞춰 클라이언트를 구성한다. 구형 password·implicit flow 예제를 그대로 사용하지 않는다. 엑스텐션 존재와 OAuth 클라이언트·프런트엔드 로그인 동작은 별도 확인 사항이다. [S06][s06] [S07][s07]
-- 7-5. **CORS:** 브라우저가 호출하는 OCC·ASM 등 각 API의 허용 origin·method·header 구성을 확인한다. ASM 문서는 `assistedservicewebservices`의 별도 CORS 설정도 안내한다. [S10][s10]
+- 7-5. **CORS:** 브라우저가 호출하는 OCC·ASM 등 각 API의 허용 origin·method·header 구성을 확인한다. ASM 문서는 `assistedservicewebservices`의 별도 CORS 설정도 안내한다. 발췌(Configuring CORS 절): "The assistedservicewebservices extension requires CORS configuration." [S10][s10]
 - 7-6. **데이터와 업무 로직:** 기존 CMS 콘텐츠가 새 프런트엔드의 컴포넌트와 맞는지, 기존 서비스·파사드의 커스텀 로직이 OCC 호출에서도 실행되는지 조사한다. 엑스텐션 활성만으로 확인되는 사항이 아니다.
 - 7-7. **빌드·DB·CCv2:** 빌드는 `1-2-2.`, 데이터 변경은 `1-2-3.`, CCv2의 manifest 및 webapp 노출은 후속 항목에서 다룬다. 이 문서는 실제 빌드·DB 업데이트·배포 명령을 실행하지 않았다.
 
@@ -251,7 +251,7 @@ ant extgen -Dinput.template=yocc -Dinput.name=mocc -Dinput.package=com.example.m
 | [S07][s07] | OAuth Replacement | Commerce Cloud 2211 JDK 21 업데이트의 OAuth 교체와 password·implicit flow 미지원. |
 | [S08][s08] | OCC Extension-Based Architecture | Commerce Cloud 2211. commercewebservices와 OCC 확장의 의존·Web 컨텍스트 통합 구조. |
 | [S09][s09] | WCMS Module Architecture | Commerce Cloud 2211. cmsocc·cmsfacades·cmswebservices의 역할 구분. |
-| [S10][s10] | Assisted Service Module | Composable Storefront 2211 가이드. ASM의 assistedservicewebservices 요구, JDK 21 인증 및 CORS, 사용 CMS endpoint. |
+| [S10][s10] | Assisted Service Module | Composable Storefront 2211 가이드. ASM의 assistedservicewebservices 요구, JDK 21 인증 및 CORS, 사용 CMS endpoint.<br>발췌(Requirements 절): "ASM in composable storefront requires the following SAP Commerce Cloud extensions:" 다음 목록에 "assistedservicewebservices extension" 하나만 있음. 발췌(Configuring CORS 절): "The assistedservicewebservices extension requires CORS configuration." `assistedservicefacades`, `assistedservicestorefront`와 현행 ASM 사용 여부의 판정 방법은 이 페이지에 나오지 않음(2026-12-18 확인) |
 | [S11][s11] | acceleratorocc Extension | Accelerator 2211. Core Accelerator 기능의 OCC 노출 역할. |
 | [S12][s12] | Commerce Webservices API | Commerce 2211 API. SOP 결제·merchant callback 설명과 acceleratorocc의 연결. 인증 예제를 JDK 21 OAuth 구성 근거로 사용하지 않음. |
 | [S13][s13] | Customer Service | Composable Storefront 2211 가이드. Customer Service 사용 시 customerticketingocc 및 의존성 필요. |
