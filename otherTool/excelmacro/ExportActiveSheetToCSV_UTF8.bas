@@ -157,7 +157,7 @@ Private Function CsvField(ByVal v As Variant) As String
 
     ' RFC4180 quoting
     If (InStr(s, ",") > 0) Or (InStr(s, """") > 0) Or (InStr(s, vbCr) > 0) Or (InStr(s, vbLf) > 0) Then
-        s = Replace$(s, """", """""""") ' escape quotes by doubling them
+        s = Replace$(s, """", """""") ' escape quotes by doubling them
         s = """" & s & """"
     End If
 
