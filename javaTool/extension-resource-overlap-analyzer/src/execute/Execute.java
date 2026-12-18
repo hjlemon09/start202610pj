@@ -13,7 +13,7 @@ import java.util.Set;
  * <p>
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument they are all ignored:
- * <pre>Execute [--dependency-tree-report &lt;csv|dir&gt;] [--resource-report &lt;csv|dir&gt;]
+ * <pre>Execute [--dependency-tree-report &lt;csv|dir&gt;] [--resource-report &lt;csv|dir&gt;] [--extension-report &lt;csv|dir&gt;]
  *         [--scope bin/custom|bin/modules|bin/platform]... [--exclude-name &lt;file name&gt;]...
  *         [--exclude-dir &lt;folder name&gt;]... [--exclude-generated] [--out &lt;dir&gt;]
  *         [extension-name ...]</pre>
@@ -24,6 +24,9 @@ public final class Execute {
     static final String DEPENDENCY_TREE_REPORT = "../extension-dependency-tree-analyzer/reports";
                                                                              // route-ends.csv, 결과 폴더, 또는
                                                                              //   reports 폴더(최신 결과 자동 선택)
+    static final String EXTENSION_REPORT = "../extension-analyzer/reports";  // extension-analyzer의 extension-activation.csv,
+                                                                             //   결과 폴더, 또는 reports 폴더(selection_status).
+                                                                             //   찾지 못하면 resource-files.csv의 값을 씀
     static final String RESOURCE_REPORT = "../extension-resource-analyzer/reports";
                                                                              // resource-files.csv, 결과 폴더, 또는
                                                                              //   reports 폴더(최신 결과 자동 선택)
@@ -65,7 +68,7 @@ public final class Execute {
     private static int run(String[] args) throws Exception {
         ResourceOverlap.Options options;
         if (args.length == 0) {
-            options = new ResourceOverlap.Options(Path.of(DEPENDENCY_TREE_REPORT), Path.of(RESOURCE_REPORT),
+            options = new ResourceOverlap.Options(Path.of(DEPENDENCY_TREE_REPORT), Path.of(RESOURCE_REPORT), Path.of(EXTENSION_REPORT),
                     List.of(TARGET_EXTENSIONS), new LinkedHashSet<>(List.of(TARGET_SCOPES)),
                     new LinkedHashSet<>(List.of(EXCLUDED_FILE_NAMES)), new LinkedHashSet<>(List.of(EXCLUDED_DIRS)),
                     INCLUDE_GENERATED_SOURCES, Path.of(OUT_DIR));
@@ -73,6 +76,7 @@ public final class Execute {
         } else {
             Path tree = Path.of("../extension-dependency-tree-analyzer/reports");
             Path resource = Path.of("../extension-resource-analyzer/reports");
+            Path extension = Path.of("../extension-analyzer/reports");
             Path out = Path.of("reports");
             List<String> names = new ArrayList<>();
             Set<String> scopes = new LinkedHashSet<>();
@@ -82,6 +86,7 @@ public final class Execute {
                 switch (args[i]) {
                     case "--dependency-tree-report" -> tree = Path.of(value(args, ++i, "--dependency-tree-report"));
                     case "--resource-report" -> resource = Path.of(value(args, ++i, "--resource-report"));
+                    case "--extension-report" -> extension = Path.of(value(args, ++i, "--extension-report"));
                     case "--scope" -> scopes.add(value(args, ++i, "--scope"));
                     case "--exclude-name" -> excludedNames.add(value(args, ++i, "--exclude-name"));
                     case "--exclude-dir" -> excludedDirs.add(value(args, ++i, "--exclude-dir"));
@@ -97,11 +102,12 @@ public final class Execute {
                     }
                 }
             }
-            options = new ResourceOverlap.Options(tree, resource, names, scopes, excludedNames, excludedDirs,
+            options = new ResourceOverlap.Options(tree, resource, extension, names, scopes, excludedNames, excludedDirs,
                     generated, out);
         }
         System.err.println("[info]   dependency-tree-report=" + abs(options.dependencyTree())
                 + ", resource-report=" + abs(options.resourceReport())
+                + ", extension-report=" + abs(options.extensionReport())
                 + ", names=" + (options.names().isEmpty() ? "(any)" : options.names())
                 + ", scopes=" + (options.scopes().isEmpty() ? "(any)" : options.scopes())
                 + ", excluded-names=" + options.excludedNames()
@@ -112,6 +118,7 @@ public final class Execute {
         for (String w : r.warnings()) System.err.println("[warn] " + w);
         System.out.println("routes             : " + r.routesCsv());
         System.out.println("resource-files.csv : " + r.resourceCsv());
+        System.out.println("extension-activation.csv : " + (r.activationCsv() == null ? "(not found: selection_status of resource-files.csv)" : r.activationCsv()));
         System.out.println("target extensions: " + r.targets().size()
                 + ", with overlaps: " + r.targets().stream().filter(t -> t.overlapRows() > 0).count()
                 + ", matched rows: " + r.matched() + ", overlaps.csv rows: " + r.overlaps().size());
@@ -132,7 +139,7 @@ public final class Execute {
 
     private static void usage() {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
-        System.err.println("       run.cmd [--dependency-tree-report <csv|dir>] [--resource-report <csv|dir>]"
+        System.err.println("       run.cmd [--dependency-tree-report <csv|dir>] [--resource-report <csv|dir>] [--extension-report <csv|dir>]"
                 + " [--scope bin/custom|bin/modules|bin/platform]... [--exclude-name <file name>]..."
                 + " [--exclude-dir <folder name>]... [--exclude-generated] [--out <reports dir>]"
                 + " [extension-name ...]");

@@ -31,12 +31,16 @@ public final class ResourceOverlap {
     public static final String DIRECT = "DIRECT", INDIRECT = "INDIRECT";
     public static final String ROUTE_SEPARATOR = " > ";
     static final String ROUTE_ENDS_CSV = "route-ends.csv", ROUTES_CSV = "dependency-routes.csv";
-    static final String TREE_TOOL = "extension-dependency-tree-analyzer", RESOURCE_TOOL = "extension-resource-analyzer";
+    static final String TREE_TOOL = "extension-dependency-tree-analyzer", RESOURCE_TOOL = "extension-resource-analyzer",
+            EXTENSION_TOOL = "extension-analyzer";
     private static final Pattern LABEL = Pattern.compile("\\s*\\([^()]*\\)\\s*$");
 
     /**
      * @param dependencyTree   route-ends.csv (or dependency-routes.csv), a result folder, or the reports folder
      * @param resourceReport   resource-files.csv, a result folder, or the reports folder
+     * @param extensionReport  extension-analyzer extension-activation.csv, a result folder, or its reports folder
+     *                         (selection_status of each extension); null or not found: the selection_status column of
+     *                         resource-files.csv is used
      * @param names            target extensions by name; empty = no name condition
      * @param scopes           targets whose relative path is under one of {@link #SCOPES}; empty = no folder condition
      * @param excludedNames    file names never compared (case ignored), e.g. extensioninfo.xml
@@ -45,7 +49,7 @@ public final class ResourceOverlap {
      *                         generated_source=TRUE); false: leave them out
      * @param outRoot          parent of the result folder
      */
-    public record Options(Path dependencyTree, Path resourceReport, List<String> names, Set<String> scopes,
+    public record Options(Path dependencyTree, Path resourceReport, Path extensionReport, List<String> names, Set<String> scopes,
                           Set<String> excludedNames, Set<String> excludedDirs, boolean includeGenerated, Path outRoot) {
         public Options {
             names = List.copyOf(new LinkedHashSet<>(names.stream().map(String::trim).filter(s -> !s.isEmpty()).toList()));
@@ -84,6 +88,8 @@ public final class ResourceOverlap {
     /** Files of one extension (in its absolute folder), by lower case file name. */
     static final class ExtensionFiles {
         String relativeDir = "";
+        /** selection_status column of resource-files.csv (copied there from extension-analyzer). */
+        String selection = "";
         final Map<String, List<FileEntry>> byName = new LinkedHashMap<>();
         /** Every file in its folder, compared or not (kept for the targets only). */
         final List<FileEntry> all = new ArrayList<>();
@@ -103,8 +109,14 @@ public final class ResourceOverlap {
                          List<String> dependenciesWithoutFiles) {
     }
 
-    public record Result(Path reportDir, Path routesCsv, Path resourceCsv, List<Target> targets, List<Overlap> overlaps,
-                         long otherFolderFiles, List<String> warnings, boolean inputsComplete) {
+    public record Result(Path reportDir, Path routesCsv, Path resourceCsv, Path activationCsv, List<Target> targets,
+                         List<Overlap> overlaps, Map<String, String> selectionStatus, long otherFolderFiles,
+                         List<String> warnings, boolean inputsComplete) {
+        /** selection_status of an extension (extension-analyzer), "" when unknown. */
+        public String selection(String extension) {
+            return extension == null ? "" : selectionStatus.getOrDefault(key(extension), "");
+        }
+
         /** Rows of overlaps.csv with a match (match = TRUE). */
         public long matched() {
             return overlaps.stream().filter(v -> v.dependency() != null).count();
@@ -221,6 +233,7 @@ public final class ResourceOverlap {
                     continue;
                 }
                 if (f.relativeDir.isEmpty()) f.relativeDir = get(r, h, "extension_relative_dir");
+                if (f.selection.isEmpty()) f.selection = get(r, h, "selection_status");
                 f.files++;
                 String rel = get(r, h, "relative_path").replace('\\', '/');
                 String name = get(r, h, "file_name");
@@ -255,6 +268,51 @@ public final class ResourceOverlap {
         if (!unchecked.isEmpty())
             warnings.add("absolute folder unknown in " + routesCsv.getFileName() + " (run " + TREE_TOOL + " again for the"
                     + " level paths), compared by name only: " + String.join(";", unchecked));
+
+        // selection_status of the targets and their dependencies (extension-analyzer)
+        Map<String, String> selection = new LinkedHashMap<>();
+        Path activationCsv = null;
+        if (o.extensionReport() != null) {
+            try {
+                activationCsv = ReportLocator.locate(o.extensionReport(), "extension-activation.csv", EXTENSION_TOOL);
+            } catch (IOException e) {
+                warnings.add(e.getMessage() + ": selection_status is taken from " + resourceCsv.getFileName());
+            }
+        }
+        if (activationCsv != null) {
+            Map<String, List<String[]>> rows = new LinkedHashMap<>(); // name -> {selection_status, folder}
+            try (Csv.Reader reader = Csv.open(activationCsv)) {
+                Map<String, Integer> h = header(reader, activationCsv, "extension", "selection_status");
+                List<String> r;
+                while ((r = reader.next()) != null) {
+                    if (Csv.blank(r)) continue;
+                    String ext = key(get(r, h, "extension"));
+                    if (!needed.contains(ext)) continue;
+                    String xml = get(r, h, "xml_path").replace('\\', '/');
+                    String folder = xml.contains("/") ? xml.substring(0, xml.lastIndexOf('/')) : "";
+                    rows.computeIfAbsent(ext, k -> new ArrayList<>()).add(new String[]{get(r, h, "selection_status"), folder});
+                }
+            }
+            List<String> ambiguous = new ArrayList<>();
+            for (Map.Entry<String, List<String[]>> e : rows.entrySet()) {
+                List<String[]> list = e.getValue();
+                String folder = folders.get(e.getKey());
+                String[] chosen = null;
+                if (folder != null)
+                    for (String[] row : list) if (!row[1].isEmpty() && normalize(row[1]).equals(normalize(folder))) chosen = row;
+                if (chosen == null) {
+                    chosen = list.get(0);
+                    if (list.size() > 1) ambiguous.add(e.getKey());
+                }
+                selection.put(e.getKey(), chosen[0]);
+            }
+            if (!ambiguous.isEmpty())
+                warnings.add("several extensions of the same name in " + activationCsv.getFileName() + " and none in the folder"
+                        + " of " + TREE_TOOL + ": selection_status of the first one is used for " + String.join(";", ambiguous));
+        } else {
+            for (Map.Entry<String, ExtensionFiles> e : files.entrySet())
+                if (!e.getValue().selection.isEmpty()) selection.put(e.getKey(), e.getValue().selection);
+        }
 
         // 4) overlaps
         List<Target> result = new ArrayList<>();
@@ -304,9 +362,11 @@ public final class ResourceOverlap {
                     overlapNames.size(), rows, withoutFiles));
         }
 
-        Result r = new Result(null, routesCsv, resourceCsv, result, overlaps, otherFolderFiles, warnings, inputsComplete);
+        Result r = new Result(null, routesCsv, resourceCsv, activationCsv, result, overlaps, selection, otherFolderFiles,
+                warnings, inputsComplete);
         Path dir = write(r, o);
-        return new Result(dir, routesCsv, resourceCsv, result, overlaps, otherFolderFiles, warnings, inputsComplete);
+        return new Result(dir, routesCsv, resourceCsv, activationCsv, result, overlaps, selection, otherFolderFiles,
+                warnings, inputsComplete);
     }
 
     /** Whether the file is under the folder (separators and case ignored). */
@@ -431,29 +491,31 @@ public final class ResourceOverlap {
         try (BufferedWriter out = Csv.writer(dir.resolve("overlaps.csv"))) {
             Csv.row(out, "overlap_file_name", "file_extension", "match", "compare_status", "target_extension",
                     "target_extension_relative_dir",
-                    "target_extension_absolute_path", "target_relative_path", "target_file_path", "dependency_extension",
-                    "dependency_extension_relative_dir", "dependency_extension_absolute_path", "dependency_relative_path",
+                    "target_extension_absolute_path", "target_selection_status", "target_relative_path", "target_file_path",
+                    "dependency_extension", "dependency_extension_relative_dir", "dependency_extension_absolute_path",
+                    "dependency_selection_status", "dependency_relative_path",
                     "dependency_file_path", "dependency_type", "depth", "route");
             for (Overlap v : r.overlaps())
                 Csv.row(out, v.targetFile().name(), v.targetFile().fileExtension(), v.dependency() == null ? "FALSE" : "TRUE",
                         v.targetFile().status(), v.target(), v.targetDir(),
-                        v.targetAbsolute(), v.targetFile().relativePath(), v.targetFile().filePath(), v.dependency(),
-                        v.dependencyDir(), v.dependencyAbsolute(),
+                        v.targetAbsolute(), r.selection(v.target()), v.targetFile().relativePath(), v.targetFile().filePath(),
+                        v.dependency(), v.dependencyDir(), v.dependencyAbsolute(), r.selection(v.dependency()),
                         v.dependencyFile() == null ? "" : v.dependencyFile().relativePath(),
                         v.dependencyFile() == null ? "" : v.dependencyFile().filePath(), v.type(),
                         v.dependency() == null ? "" : v.depth(), v.route());
         }
         try (BufferedWriter out = Csv.writer(dir.resolve("targets.csv"))) {
-            Csv.row(out, "target_extension", "relative_dir", "absolute_path", "status", "dependencies",
+            Csv.row(out, "target_extension", "relative_dir", "absolute_path", "selection_status", "status", "dependencies",
                     "dependencies_with_overlaps", "overlap_file_names", "overlap_rows", "dependencies_without_files");
             for (Target t : r.targets())
-                Csv.row(out, t.name(), t.relativeDir(), t.absolutePath(), t.status(), t.dependencies(), t.dependenciesWithOverlaps(),
+                Csv.row(out, t.name(), t.relativeDir(), t.absolutePath(), r.selection(t.name()), t.status(), t.dependencies(), t.dependenciesWithOverlaps(),
                         t.overlapFileNames(), t.overlapRows(), String.join(";", t.dependenciesWithoutFiles()));
         }
         try (BufferedWriter out = Csv.writer(dir.resolve("summary.csv"))) {
             Csv.row(out, "metric", "value");
             Csv.row(out, "routes_csv", r.routesCsv());
             Csv.row(out, "resource_files_csv", r.resourceCsv());
+            Csv.row(out, "extension_activation_csv", r.activationCsv() == null ? "" : r.activationCsv());
             Csv.row(out, "condition_names", String.join(";", o.names()));
             Csv.row(out, "condition_scopes", String.join(";", o.scopes()));
             Csv.row(out, "excluded_file_names", String.join(";", o.excludedNames()));
