@@ -26,6 +26,7 @@ public final class ExtensionDeprecationTest {
         StringBuilder routes = new StringBuilder("\uFEFF").append(line(header));
         routes.append(line(route("1", "shop (custom)", "LEAF", "shopfacades (custom, deprecated)", "commerceservices (standard)", "core (standard)")));
         routes.append(line(route("1", "shop (custom)", "NOT_FOUND", "ghost")));
+        routes.append(line(route("1", "shop (custom)", "LEAF", "commerceservices (standard)", "core (standard)")));
         routes.append(line(route("2", "lonely (custom)", "LEAF")));
         routes.append(line(route("3", "b2bext (standard, deprecated)", "LEAF", "b2bcommerce (standard)")));
         Files.writeString(latest.resolve("dependency-routes.csv"), routes.toString(), StandardCharsets.UTF_8);
@@ -54,16 +55,16 @@ public final class ExtensionDeprecationTest {
         check(r.inputRows() == 5 && r.complete(), "rows " + r.inputRows());
         check(r.targets().stream().map(ExtensionDeprecation.Target::name).toList().equals(List.of("shop", "lonely", "b2bext")),
                 "targets " + r.targets());
-        String head = "\uFEFF\"Investigation target extension\",\"Deprecated Component\",\"Module\",\"Announced deprecation with\","
+        String head = "\uFEFF\"Investigation target extension\",\"route\",\"Deprecated Component\",\"Module\",\"Announced deprecation with\","
                 + "\"Planned deletion\",\"Reason for deprecation\",\"Mitigation plan\"\r\n";
         String shop = Files.readString(r.reportDir().resolve("shop.csv"), StandardCharsets.UTF_8);
         check(shop.equals(head
-                + "\"shop\",\"commerceservices\",\"Commerce\",\"2211.20\",\"2211.40\",\"replaced, see \"\"new\"\"\",\"use X\"\r\n"
-                + "\"shop\",\"Ghost\",\"Core\",\"2211.20\",\"2211.40\",\"unused\",\"remove\"\r\n"
-                + "\"shop\",\"commerceservices\",\"Commerce\",\"2211.40\",\"2211.60\",\"second row\",\"use Y\"\r\n"), "shop:\n" + shop);
+                + "\"shop\",\"shop > commerceservices\",\"commerceservices\",\"Commerce\",\"2211.20\",\"2211.40\",\"replaced, see \"\"new\"\"\",\"use X\"\r\n"
+                + "\"shop\",\"shop > ghost\",\"Ghost\",\"Core\",\"2211.20\",\"2211.40\",\"unused\",\"remove\"\r\n"
+                + "\"shop\",\"shop > commerceservices\",\"commerceservices\",\"Commerce\",\"2211.40\",\"2211.60\",\"second row\",\"use Y\"\r\n"), "shop:\n" + shop);
         check(Files.readString(r.reportDir().resolve("lonely.csv"), StandardCharsets.UTF_8).equals(head), "lonely: header only");
         String b2b = Files.readString(r.reportDir().resolve("b2bext.csv"), StandardCharsets.UTF_8);
-        check(b2b.equals(head + "\"b2bext\",\"b2bcommerce\",\"B2B\",\"2211.30\",\"2211.50\",\"\u65E7\u6A5F\u80FD\",\"\u79FB\u884C\"\r\n"),
+        check(b2b.equals(head + "\"b2bext\",\"b2bext > b2bcommerce\",\"b2bcommerce\",\"B2B\",\"2211.30\",\"2211.50\",\"\u65E7\u6A5F\u80FD\",\"\u79FB\u884C\"\r\n"),
                 "b2bext:\n" + b2b);
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"shop\",\"FOUND\",\"4\",\"3\",\"commerceservices;Ghost\",\"shop.csv\""), "targets.csv:\n" + targets);
@@ -75,7 +76,7 @@ public final class ExtensionDeprecationTest {
         check(r.targets().get(0).status().equals("NOT_IN_REPORT") && r.targets().get(0).matchedRows() == 2,
                 "commerceservices " + r.targets().get(0));
         check(r.targets().get(1).name().equals("shop") && r.targets().get(1).matchedRows() == 3, "shop " + r.targets().get(1));
-        check(Files.readString(r.reportDir().resolve("ghost.csv"), StandardCharsets.UTF_8).contains("\"ghost\",\"Ghost\""), "ghost");
+        check(Files.readString(r.reportDir().resolve("ghost.csv"), StandardCharsets.UTF_8).contains("\"ghost\",\"ghost\",\"Ghost\""), "ghost");
 
         // 3. Errors: two CSVs in the input folder, a missing column.
         Files.writeString(input.resolve("other.csv"), "Deprecated Component,Module\r\nx,y\r\n");

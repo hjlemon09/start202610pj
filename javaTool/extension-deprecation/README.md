@@ -1,6 +1,6 @@
 # extension-deprecation
 
-조사 대상 extension마다, 그 extension 자신과 `requires-extension` 경로(route)에 나오는 extension이 **deprecation 목록**의 `Deprecated Component`와 일치하는 행을 모아 CSV 리포트를 1개씩 만듭니다.
+조사 대상 extension마다, 그 extension 자신과 `requires-extension` 경로(route)에 나오는 extension이 **deprecation 목록**의 `Deprecated Component`와 일치하는 행을, 거기까지의 경로(route)와 함께 모아 CSV 리포트를 1개씩 만듭니다.
 
 ```text
 extension-analyzer ──▶ extension-dependency-tree-analyzer ──(dependency-routes.csv)──▶ extension-deprecation
@@ -31,6 +31,9 @@ extension-analyzer ──▶ extension-dependency-tree-analyzer ──(dependenc
 3. deprecation 목록의 각 행에 대해 `Deprecated Component`가 2.의 extension 이름 중 하나와 **일치**하면 리포트에 씁니다.
    - 일치는 앞뒤 공백을 떼고 **대소문자를 무시한 완전 일치**입니다. 부분 일치(예: `commerceservices`와 `commerceservices extension`)는 일치로 보지 않습니다.
    - 같은 행은 경로의 여러 extension과 일치해도 한 번만 씁니다. 행 순서는 input 파일의 순서입니다.
+4. 일치한 행의 `route` 열에, 대상 extension에서 그 `Deprecated Component`까지의 경로를 씁니다.
+   - 형식은 `shop > shopfacades > commerceservices`처럼 extension 이름을 ` > `로 잇습니다(표시 ` (custom)` 등은 뗌). 대상 extension 자신이 일치하면 `shop`처럼 자신만 씁니다.
+   - 같은 extension에 이르는 경로가 여러 개면 **가장 짧은 경로** 하나를 씁니다. 길이가 같으면 `dependency-routes.csv`에서 먼저 나온 경로입니다.
 
 지정한 이름이 `dependency-routes.csv`의 시작 extension에 없으면, 그 이름 자신만 비교해서 리포트를 만들고 `targets.csv`에 `NOT_IN_REPORT`로 표시합니다(종료 코드 1).
 
@@ -88,6 +91,7 @@ JVM 옵션은 `EXTENSION_DEPRECATION_OPTS`로 넘깁니다.
 | 열 | 내용 |
 |---|---|
 | `Investigation target extension` | 항상 조사 대상 extension 자신 |
+| `route` | 대상 extension에서 `Deprecated Component`까지의 가장 짧은 경로(위 「조사 방법」 4.) |
 | `Deprecated Component` … `Mitigation plan` | 일치한 input 행의 같은 이름 열의 값 그대로 |
 
 일치하는 행이 없으면 헤더만 있는 파일이 됩니다. 파일 이름에 쓸 수 없는 문자는 `_`로 바꿉니다.

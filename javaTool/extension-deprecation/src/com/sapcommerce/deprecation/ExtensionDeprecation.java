@@ -27,6 +27,10 @@ public final class ExtensionDeprecation {
     public static final List<String> INPUT_COLUMNS = List.of("Deprecated Component", "Module",
             "Announced deprecation with", "Planned deletion", "Reason for deprecation", "Mitigation plan");
     public static final String TARGET_COLUMN = "Investigation target extension";
+    /** Column after TARGET_COLUMN: the route from the target to the Deprecated Component. */
+    public static final String ROUTE_COLUMN = "route";
+    /** Separator of the extensions in the route column. */
+    public static final String ROUTE_SEPARATOR = " > ";
     static final String ROUTES_CSV = "dependency-routes.csv";
     static final String ROUTES_TOOL = "extension-dependency-tree-analyzer";
     /** " (custom)", " (standard, deprecated)" ... that extension-dependency-tree-analyzer puts after a name. */
@@ -72,11 +76,11 @@ public final class ExtensionDeprecation {
             warnings.add(ROUTES_TOOL + " summary.csv: routes_DEPTH_LIMIT=" + depthLimit
                     + " (extensions below level30 were not followed)");
 
-        // start extension (key: lower case) -> its name and every extension on its routes, itself included
-        Map<String, Set<String>> routes = readRoutes(routesCsv);
+        // start extension (key: lower case) -> every extension on its routes (itself first) with the shortest route
+        Map<String, Map<String, Reach>> routes = readRoutes(routesCsv);
         Map<String, String> displayNames = new LinkedHashMap<>();
-        for (Set<String> names : routes.values()) {
-            String first = names.iterator().next();
+        for (Map<String, Reach> reaches : routes.values()) {
+            String first = reaches.values().iterator().next().route();
             displayNames.put(key(first), first);
         }
 
@@ -98,30 +102,31 @@ public final class ExtensionDeprecation {
         List<Target> targets = new ArrayList<>();
         Set<String> usedFiles = new LinkedHashSet<>();
         for (String name : targetNames) {
-            Set<String> onRoutes = routes.get(key(name));
+            Map<String, Reach> onRoutes = routes.get(key(name));
             String status = "FOUND";
             if (onRoutes == null) {
                 status = "NOT_IN_REPORT";
-                onRoutes = new LinkedHashSet<>(List.of(name));
+                onRoutes = Map.of(key(name), new Reach(0, name));
                 warnings.add("'" + name + "' is not a start extension of " + ROUTES_CSV
                         + ": only the name itself was compared");
             } else {
                 name = displayNames.get(key(name));
             }
-            Set<String> keys = new LinkedHashSet<>();
-            for (String e : onRoutes) keys.add(key(e));
             String file = fileName(name, usedFiles);
             List<String> matched = new ArrayList<>();
             int rows = 0;
             try (BufferedWriter out = Csv.writer(reportDir.resolve(file))) {
                 List<Object> header = new ArrayList<>();
                 header.add(TARGET_COLUMN);
+                header.add(ROUTE_COLUMN);
                 header.addAll(INPUT_COLUMNS);
                 Csv.row(out, header.toArray());
                 for (List<String> d : deprecations) {
-                    if (!keys.contains(key(d.get(0)))) continue;
+                    Reach reach = onRoutes.get(key(d.get(0)));
+                    if (reach == null) continue;
                     List<Object> row = new ArrayList<>();
                     row.add(name);
+                    row.add(reach.route());
                     row.addAll(d);
                     Csv.row(out, row.toArray());
                     rows++;
@@ -193,32 +198,44 @@ public final class ExtensionDeprecation {
         return rows;
     }
 
-    /** Start extension -> names on its routes (the start extension first). Labels such as " (custom)" removed. */
-    static Map<String, Set<String>> readRoutes(Path csv) throws IOException {
-        Map<String, Map<String, String>> routes = new LinkedHashMap<>(); // start key -> (key -> name)
+    /** Shortest route found to an extension: number of levels, and the names from the start extension joined. */
+    record Reach(int depth, String route) {
+    }
+
+    /**
+     * Start extension -> every extension on its routes (key: lower case name; the start extension first, depth 0)
+     * with the shortest route to it (the first one in the file among those of that length). Labels such as
+     * " (custom)" are removed.
+     */
+    static Map<String, Map<String, Reach>> readRoutes(Path csv) throws IOException {
+        Map<String, Map<String, Reach>> routes = new LinkedHashMap<>();
         try (Csv.Reader reader = Csv.open(csv)) {
             List<String> header = reader.next();
             if (header == null) throw new IOException("Empty CSV: " + csv);
             int extension = header.indexOf("extension");
             if (extension < 0) throw new IOException("Column 'extension' missing in " + csv);
             List<Integer> levels = new ArrayList<>();
-            for (int i = 0; i < header.size(); i++) if (header.get(i).matches("level\\d+")) levels.add(i);
+            for (int i = 1; header.contains("level" + i); i++) levels.add(header.indexOf("level" + i));
             List<String> record;
             while ((record = reader.next()) != null) {
                 if (Csv.blank(record) || extension >= record.size()) continue;
                 String start = name(record.get(extension));
                 if (start.isEmpty()) continue;
-                Map<String, String> names = routes.computeIfAbsent(key(start), k -> new LinkedHashMap<>(Map.of(k, start)));
+                Map<String, Reach> reaches = routes.computeIfAbsent(key(start),
+                        k -> new LinkedHashMap<>(Map.of(k, new Reach(0, start))));
+                StringBuilder route = new StringBuilder(start);
+                int depth = 0;
                 for (int i : levels) {
-                    if (i >= record.size()) break;
-                    String n = name(record.get(i));
-                    if (!n.isEmpty()) names.putIfAbsent(key(n), n);
+                    String n = i < record.size() ? name(record.get(i)) : "";
+                    if (n.isEmpty()) break;
+                    depth++;
+                    route.append(ROUTE_SEPARATOR).append(n);
+                    Reach old = reaches.get(key(n));
+                    if (old == null || depth < old.depth()) reaches.put(key(n), new Reach(depth, route.toString()));
                 }
             }
         }
-        Map<String, Set<String>> result = new LinkedHashMap<>();
-        routes.forEach((k, names) -> result.put(k, new LinkedHashSet<>(names.values())));
-        return result;
+        return routes;
     }
 
     /** Extension name without the label of extension-dependency-tree-analyzer. */
