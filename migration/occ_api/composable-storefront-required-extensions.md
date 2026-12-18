@@ -113,7 +113,7 @@ SAP 공식 샘플 저장소 `SAP-samples/cloud-commerce-sample-setup`은 cx reci
 
 `cmsfacades`, `cmswebservices`, `cmsocc`는 별개의 엑스텐션이다. SAP WCMS 아키텍처는 `cmsocc`를 CMS 페이지·컴포넌트 조회용 OCC로, `cmsfacades`를 CMS 관련 로직으로, `cmswebservices`를 CMS 관련 REST 계층으로 설명한다. Composable Storefront는 CMS 콘텐츠를 백엔드에서 조회한다. [S01][s01] [S09][s09]
 
-따라서 `2-36-4.cmsfacades`와 `2-36-5.cmswebservices`가 활성 목록에 있다는 사실만으로 **표준 Storefront용 CMS OCC API가 이미 활성화됐다고 판정할 수 없다.** `cmsocc`의 최종 로딩과 실제 `/cms/pages`, `/cms/components` 계열 API를 확인한다. 위 경로는 기본 OCC 경로와 사이트 식별자 뒤에 붙는 API 경로를 뜻한다. [S03][s03] [S10][s10]
+따라서 `2-36-4.cmsfacades`와 `2-36-5.cmswebservices`가 활성 목록에 있다는 사실만으로 **표준 Storefront용 CMS OCC API가 이미 활성화됐다고 판정할 수 없다.** `cmsocc`의 최종 로딩과 실제 `/cms/pages`, `/cms/components` 계열 API를 확인한다. 위 경로는 기본 OCC 경로와 사이트 식별자 뒤에 붙는 API 경로를 뜻한다. [S03][s03]
 
 ### 4-3. 기능을 사용하는 경우 추가할 API
 
