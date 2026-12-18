@@ -1,0 +1,111 @@
+# extension-deprecation
+
+조사 대상 extension마다, 그 extension 자신과 `requires-extension` 경로(route)에 나오는 extension이 **deprecation 목록**의 `Deprecated Component`와 일치하는 행을 모아 CSV 리포트를 1개씩 만듭니다.
+
+```text
+extension-analyzer ──▶ extension-dependency-tree-analyzer ──(dependency-routes.csv)──▶ extension-deprecation
+                                                     input/*.csv (deprecation 목록) ──▶
+```
+
+- Java 21 표준 라이브러리만 씁니다. 실행 클래스는 이 저장소의 규칙대로 `execute.Execute`입니다.
+
+| 입력 | 쓰는 것 |
+|---|---|
+| `input/` 폴더의 CSV(1개) | deprecation 목록. 헤더 `Deprecated Component`, `Module`, `Announced deprecation with`, `Planned deletion`, `Reason for deprecation`, `Mitigation plan` |
+| extension-dependency-tree-analyzer의 `dependency-routes.csv` | 시작 extension(`extension` 열)과 경로의 extension(`level1` … `level30` 열) |
+| 같은 폴더의 `summary.csv` | 있으면 `inputs_complete=false`, `routes_DEPTH_LIMIT`이 0이 아닐 때 경고 |
+
+### deprecation 목록(input) CSV
+
+- 프로젝트 바로 아래 `input/` 폴더에 CSV를 **1개만** 둡니다. 0개이거나 2개 이상이면 오류입니다(파일을 직접 지정할 수도 있음).
+- 문자 코드는 UTF-8(BOM 있음/없음)과 Windows 일본어(MS932)를 자동 판별합니다. Excel에서 저장한 CSV도 그대로 읽습니다.
+- 열은 **헤더 이름**으로 찾습니다(앞뒤 공백, 대소문자 무시). 열 순서는 상관없고, 다른 열이 더 있어도 무시합니다. 6개 헤더 중 하나라도 없으면 오류입니다.
+- 모든 값이 빈 행은 건너뜁니다.
+
+## 조사 방법
+
+1. 조사 대상 extension을 정합니다. `TARGET_EXTENSIONS`(또는 명령행의 이름)에 지정한 extension, 지정이 없으면 `dependency-routes.csv`의 시작 extension 전체(나온 순서).
+2. 대상 extension마다, `dependency-routes.csv`에서 그 extension이 시작인 모든 행의 `level1` … `level30`에 나오는 extension을 모읍니다. 대상 extension 자신도 포함합니다.
+   - extension-dependency-tree-analyzer가 이름 뒤에 붙인 표시(` (custom)`, ` (standard, deprecated)` 등)는 떼고 비교합니다.
+   - 찾지 못한 의존(`NOT_FOUND`)의 이름도 경로에 있으므로 비교 대상입니다.
+3. deprecation 목록의 각 행에 대해 `Deprecated Component`가 2.의 extension 이름 중 하나와 **일치**하면 리포트에 씁니다.
+   - 일치는 앞뒤 공백을 떼고 **대소문자를 무시한 완전 일치**입니다. 부분 일치(예: `commerceservices`와 `commerceservices extension`)는 일치로 보지 않습니다.
+   - 같은 행은 경로의 여러 extension과 일치해도 한 번만 씁니다. 행 순서는 input 파일의 순서입니다.
+
+지정한 이름이 `dependency-routes.csv`의 시작 extension에 없으면, 그 이름 자신만 비교해서 리포트를 만들고 `targets.csv`에 `NOT_IN_REPORT`로 표시합니다(종료 코드 1).
+
+## 실행
+
+### 1. 소스 안의 설정값으로 실행 (인자 없음, 이클립스 기본)
+
+`src/execute/Execute.java` 앞부분의 `EDIT HERE` 블록을 고친 다음 인자 없이 실행합니다.
+
+```java
+static final String INPUT = "input";                 // deprecation 목록 CSV, 또는 그 CSV가 하나만 있는 폴더
+static final String DEPENDENCY_TREE_REPORT = "../extension-dependency-tree-analyzer/reports";
+                                                     // dependency-routes.csv, 결과 폴더, 또는 reports 폴더(최신 결과 자동 선택)
+static final String[] TARGET_EXTENSIONS = {          // 조사 대상 extension. 비워 두면({}) report의 extension 전체
+        "mmmcore", "mmmocc",
+};
+static final String OUT_DIR = "reports";
+```
+
+```powershell
+.\run.cmd
+```
+
+### 2. 명령행 인자로 실행
+
+인자를 하나라도 주면 `EDIT HERE` 설정은 **모두 무시**됩니다.
+
+```powershell
+.\run.cmd mmmcore mmmocc
+```
+
+| 인자 | 설명 |
+|---|---|
+| `--input <csv\|폴더>` | 생략하면 `input` |
+| `--dependency-tree-report <csv\|폴더>` | 생략하면 `../extension-dependency-tree-analyzer/reports` |
+| `--out <폴더>` | 생략하면 `reports` |
+| `extension-name ...` | 조사 대상 extension 이름. 생략하면 report의 extension 전체 |
+
+JVM 옵션은 `EXTENSION_DEPRECATION_OPTS`로 넘깁니다.
+
+### 종료 코드
+
+| 코드 | 의미 |
+|---|---|
+| `0` | 정상 |
+| `1` | 지정한 이름이 `dependency-routes.csv`에 없음, 또는 실행 오류(input CSV가 없거나 여러 개, 헤더 부족 등) |
+| `2` | 인자 오류 |
+
+## 결과 파일
+
+실행마다 `reports/yyyyMMdd_HHmmss_고유값/` 폴더에 만듭니다. CSV는 UTF-8(BOM), CRLF, 모든 값에 따옴표를 붙입니다.
+
+### `<조사 대상 extension>.csv` (대상마다 1개)
+
+| 열 | 내용 |
+|---|---|
+| `Investigation target extension` | 항상 조사 대상 extension 자신 |
+| `Deprecated Component` … `Mitigation plan` | 일치한 input 행의 같은 이름 열의 값 그대로 |
+
+일치하는 행이 없으면 헤더만 있는 파일이 됩니다. 파일 이름에 쓸 수 없는 문자는 `_`로 바꿉니다.
+
+### `targets.csv`, `summary.csv`
+
+| 파일 | 내용 |
+|---|---|
+| `targets.csv` | 대상마다 `status`(`FOUND`/`NOT_IN_REPORT`), 경로의 extension 수(자신 제외), 일치 행 수, 일치한 `Deprecated Component`(`;` 구분), 리포트 파일 이름 |
+| `summary.csv` | 사용한 input(문자 코드, 행 수), `dependency-routes.csv`, 대상 조건, 대상 수, 일치가 있는 대상 수, 전체 일치 행 수, `complete`, 경고 |
+
+## 테스트
+
+```powershell
+.\test.cmd
+```
+
+## 한계
+
+- `Deprecated Component`는 extension 이름과의 완전 일치만 봅니다. 클래스명, 기능명, 여러 이름을 한 칸에 적은 행은 일치하지 않습니다.
+- extension-dependency-tree-analyzer가 `level30`보다 깊이 따라가지 않은 extension(`DEPTH_LIMIT`)은 비교되지 않습니다(`summary.csv`에 경고).

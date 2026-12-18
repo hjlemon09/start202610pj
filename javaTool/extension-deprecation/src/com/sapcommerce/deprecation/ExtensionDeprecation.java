@@ -1,0 +1,268 @@
+package com.sapcommerce.deprecation;
+
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * For each investigation target extension, writes one CSV with the rows of the deprecation list whose
+ * "Deprecated Component" is the target itself or an extension on one of its requires-extension routes
+ * (dependency-routes.csv of extension-dependency-tree-analyzer).
+ */
+public final class ExtensionDeprecation {
+    /** Columns of the deprecation list, in the order they are written. */
+    public static final List<String> INPUT_COLUMNS = List.of("Deprecated Component", "Module",
+            "Announced deprecation with", "Planned deletion", "Reason for deprecation", "Mitigation plan");
+    public static final String TARGET_COLUMN = "Investigation target extension";
+    static final String ROUTES_CSV = "dependency-routes.csv";
+    static final String ROUTES_TOOL = "extension-dependency-tree-analyzer";
+    /** " (custom)", " (standard, deprecated)" ... that extension-dependency-tree-analyzer puts after a name. */
+    private static final Pattern LABEL = Pattern.compile("\\s*\\([^()]*\\)\\s*$");
+
+    private ExtensionDeprecation() {
+    }
+
+    /**
+     * @param input           the deprecation list CSV, or a folder that holds exactly one CSV
+     * @param dependencyTree  dependency-routes.csv, a result folder, or the reports folder (latest result)
+     * @param names           investigation target extensions; empty: every start extension of dependency-routes.csv
+     * @param outRoot         parent of the result folder
+     */
+    public record Options(Path input, Path dependencyTree, List<String> names, Path outRoot) {
+    }
+
+    /** One investigation target. status: FOUND, or NOT_IN_REPORT (only the name itself was compared). */
+    public record Target(String name, String status, int routeExtensions, int matchedRows, String reportFile,
+                         List<String> matchedComponents) {
+    }
+
+    public record Result(Path inputCsv, Charset inputCharset, int inputRows, Path routesCsv, List<Target> targets,
+                         Path reportDir, List<String> warnings) {
+        /** False when a named target is not in dependency-routes.csv. */
+        public boolean complete() {
+            return targets.stream().allMatch(t -> t.status().equals("FOUND"));
+        }
+    }
+
+    public static Result run(Options options) throws IOException {
+        List<String> warnings = new ArrayList<>();
+        Path inputCsv = inputFile(options.input());
+        Charset[] charset = new Charset[1];
+        List<List<String>> deprecations = readDeprecations(inputCsv, charset, warnings);
+        Path routesCsv = ReportLocator.locate(options.dependencyTree(), ROUTES_CSV, ROUTES_TOOL);
+        Map<String, String> treeSummary = ReportLocator.summary(routesCsv.getParent());
+        if ("false".equalsIgnoreCase(treeSummary.get("inputs_complete")))
+            warnings.add(ROUTES_TOOL + " summary.csv: inputs_complete=false (its extension-analyzer result is"
+                    + " incomplete, some dependencies may be missing)");
+        String depthLimit = treeSummary.get("routes_DEPTH_LIMIT");
+        if (depthLimit != null && !depthLimit.equals("0"))
+            warnings.add(ROUTES_TOOL + " summary.csv: routes_DEPTH_LIMIT=" + depthLimit
+                    + " (extensions below level30 were not followed)");
+
+        // start extension (key: lower case) -> its name and every extension on its routes, itself included
+        Map<String, Set<String>> routes = readRoutes(routesCsv);
+        Map<String, String> displayNames = new LinkedHashMap<>();
+        for (Set<String> names : routes.values()) {
+            String first = names.iterator().next();
+            displayNames.put(key(first), first);
+        }
+
+        List<String> targetNames = new ArrayList<>();
+        if (options.names().isEmpty()) {
+            targetNames.addAll(displayNames.values());
+        } else {
+            Set<String> seen = new LinkedHashSet<>();
+            for (String n : options.names()) {
+                String name = n.trim();
+                if (!name.isEmpty() && seen.add(key(name))) targetNames.add(name);
+            }
+        }
+        if (targetNames.isEmpty()) warnings.add("no investigation target extension");
+
+        Files.createDirectories(options.outRoot());
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+        Path reportDir = Files.createTempDirectory(options.outRoot(), timestamp + "_").toAbsolutePath().normalize();
+        List<Target> targets = new ArrayList<>();
+        Set<String> usedFiles = new LinkedHashSet<>();
+        for (String name : targetNames) {
+            Set<String> onRoutes = routes.get(key(name));
+            String status = "FOUND";
+            if (onRoutes == null) {
+                status = "NOT_IN_REPORT";
+                onRoutes = new LinkedHashSet<>(List.of(name));
+                warnings.add("'" + name + "' is not a start extension of " + ROUTES_CSV
+                        + ": only the name itself was compared");
+            } else {
+                name = displayNames.get(key(name));
+            }
+            Set<String> keys = new LinkedHashSet<>();
+            for (String e : onRoutes) keys.add(key(e));
+            String file = fileName(name, usedFiles);
+            List<String> matched = new ArrayList<>();
+            int rows = 0;
+            try (BufferedWriter out = Csv.writer(reportDir.resolve(file))) {
+                List<Object> header = new ArrayList<>();
+                header.add(TARGET_COLUMN);
+                header.addAll(INPUT_COLUMNS);
+                Csv.row(out, header.toArray());
+                for (List<String> d : deprecations) {
+                    if (!keys.contains(key(d.get(0)))) continue;
+                    List<Object> row = new ArrayList<>();
+                    row.add(name);
+                    row.addAll(d);
+                    Csv.row(out, row.toArray());
+                    rows++;
+                    if (!matched.contains(d.get(0).trim())) matched.add(d.get(0).trim());
+                }
+            }
+            targets.add(new Target(name, status, onRoutes.size() - 1, rows, file, matched));
+        }
+
+        Result result = new Result(inputCsv, charset[0], deprecations.size(), routesCsv, targets, reportDir, warnings);
+        writeTargets(result);
+        writeSummary(result, options);
+        return result;
+    }
+
+    /** The CSV itself, or the only CSV of the folder. */
+    static Path inputFile(Path input) throws IOException {
+        if (Files.isRegularFile(input)) return input.toAbsolutePath().normalize();
+        if (!Files.isDirectory(input))
+            throw new IOException("input not found: " + input.toAbsolutePath().normalize());
+        List<Path> csvs = new ArrayList<>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(input, Files::isRegularFile)) {
+            for (Path f : files)
+                if (f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".csv")) csvs.add(f);
+        }
+        if (csvs.size() != 1)
+            throw new IOException((csvs.isEmpty() ? "no CSV file" : csvs.size() + " CSV files " + csvs) + " in "
+                    + input.toAbsolutePath().normalize() + ": put exactly one, or give the file itself");
+        return csvs.get(0).toAbsolutePath().normalize();
+    }
+
+    /**
+     * Rows of the deprecation list, each with the values of {@link #INPUT_COLUMNS} in that order. Columns are found by
+     * header name (spaces around it and case ignored), so their order and other columns in the file do not matter.
+     */
+    static List<List<String>> readDeprecations(Path csv, Charset[] charset, List<String> warnings) throws IOException {
+        List<List<String>> rows = new ArrayList<>();
+        try (Csv.Reader reader = Csv.openDetected(csv)) {
+            charset[0] = reader.charset();
+            List<String> header = reader.next();
+            while (header != null && Csv.blank(header)) header = reader.next();
+            if (header == null) throw new IOException("Empty CSV: " + csv);
+            int[] index = new int[INPUT_COLUMNS.size()];
+            List<String> missing = new ArrayList<>();
+            for (int i = 0; i < index.length; i++) {
+                index[i] = -1;
+                for (int j = 0; j < header.size(); j++) {
+                    if (header.get(j).trim().equalsIgnoreCase(INPUT_COLUMNS.get(i))) {
+                        index[i] = j;
+                        break;
+                    }
+                }
+                if (index[i] < 0) missing.add(INPUT_COLUMNS.get(i));
+            }
+            if (!missing.isEmpty())
+                throw new IOException("Column(s) " + missing + " missing in " + csv + " (header: " + header + ")");
+            List<String> record;
+            int line = 1;
+            while ((record = reader.next()) != null) {
+                line++;
+                if (Csv.blank(record)) continue;
+                List<String> values = new ArrayList<>();
+                for (int i : index) values.add(i < record.size() ? record.get(i) : "");
+                if (values.get(0).trim().isEmpty())
+                    warnings.add(csv.getFileName() + " record " + line + ": empty Deprecated Component, never matches");
+                rows.add(values);
+            }
+        }
+        return rows;
+    }
+
+    /** Start extension -> names on its routes (the start extension first). Labels such as " (custom)" removed. */
+    static Map<String, Set<String>> readRoutes(Path csv) throws IOException {
+        Map<String, Map<String, String>> routes = new LinkedHashMap<>(); // start key -> (key -> name)
+        try (Csv.Reader reader = Csv.open(csv)) {
+            List<String> header = reader.next();
+            if (header == null) throw new IOException("Empty CSV: " + csv);
+            int extension = header.indexOf("extension");
+            if (extension < 0) throw new IOException("Column 'extension' missing in " + csv);
+            List<Integer> levels = new ArrayList<>();
+            for (int i = 0; i < header.size(); i++) if (header.get(i).matches("level\\d+")) levels.add(i);
+            List<String> record;
+            while ((record = reader.next()) != null) {
+                if (Csv.blank(record) || extension >= record.size()) continue;
+                String start = name(record.get(extension));
+                if (start.isEmpty()) continue;
+                Map<String, String> names = routes.computeIfAbsent(key(start), k -> new LinkedHashMap<>(Map.of(k, start)));
+                for (int i : levels) {
+                    if (i >= record.size()) break;
+                    String n = name(record.get(i));
+                    if (!n.isEmpty()) names.putIfAbsent(key(n), n);
+                }
+            }
+        }
+        Map<String, Set<String>> result = new LinkedHashMap<>();
+        routes.forEach((k, names) -> result.put(k, new LinkedHashSet<>(names.values())));
+        return result;
+    }
+
+    /** Extension name without the label of extension-dependency-tree-analyzer. */
+    static String name(String labelled) {
+        return LABEL.matcher(labelled.trim()).replaceFirst("").trim();
+    }
+
+    private static String key(String name) {
+        return name.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** extension name + ".csv"; characters not allowed in Windows file names become '_'. */
+    private static String fileName(String name, Set<String> used) {
+        String base = name.replaceAll("[\\\\/:*?\"<>|\\s]", "_");
+        if (base.isEmpty() || base.equalsIgnoreCase("targets") || base.equalsIgnoreCase("summary")) base = "_" + base;
+        String file = base + ".csv";
+        for (int i = 2; !used.add(file.toLowerCase(Locale.ROOT)); i++) file = base + "_" + i + ".csv";
+        return file;
+    }
+
+    private static void writeTargets(Result r) throws IOException {
+        try (BufferedWriter out = Csv.writer(r.reportDir().resolve("targets.csv"))) {
+            Csv.row(out, "investigation_target_extension", "status", "route_extensions", "matched_rows",
+                    "matched_components", "report_file");
+            for (Target t : r.targets())
+                Csv.row(out, t.name(), t.status(), t.routeExtensions(), t.matchedRows(),
+                        String.join(";", t.matchedComponents()), t.reportFile());
+        }
+    }
+
+    private static void writeSummary(Result r, Options o) throws IOException {
+        try (BufferedWriter out = Csv.writer(r.reportDir().resolve("summary.csv"))) {
+            Csv.row(out, "metric", "value");
+            Csv.row(out, "input_csv", r.inputCsv());
+            Csv.row(out, "input_charset", r.inputCharset().name());
+            Csv.row(out, "input_rows", r.inputRows());
+            Csv.row(out, "dependency_routes_csv", r.routesCsv());
+            Csv.row(out, "condition_names", String.join(";", o.names()));
+            Csv.row(out, "target_extensions", r.targets().size());
+            Csv.row(out, "targets_not_in_report", r.targets().stream().filter(t -> !t.status().equals("FOUND")).count());
+            Csv.row(out, "targets_with_matches", r.targets().stream().filter(t -> t.matchedRows() > 0).count());
+            Csv.row(out, "matched_rows", r.targets().stream().mapToInt(Target::matchedRows).sum());
+            Csv.row(out, "complete", r.complete());
+            for (String w : r.warnings()) Csv.row(out, "warning", w);
+        }
+    }
+}
