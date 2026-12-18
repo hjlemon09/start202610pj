@@ -135,6 +135,18 @@ static final String OUT_DIR = "reports";
 | `depth` | 채운 `level` 수. 의존이 없는 extension은 `0`(행 하나, `level`은 모두 빈 값) |
 | `end_reason` | 위 「따라가는 방법」 |
 
+### `route-ends.csv`
+
+`dependency-routes.csv`와 같은 경로를 같은 순서로, 경로 하나당 한 행씩 씁니다. 경로를 한 칸에 이어 쓰고 경로의 맨 끝 extension을 따로 적으므로, 조사 대상 extension이 결국 어디에 닿는지 바로 볼 수 있습니다. 형식(UTF-8 BOM, CRLF, 모든 값에 따옴표)은 같습니다.
+
+| 열 | 내용 |
+|---|---|
+| `extension_no` | 시작 extension의 번호(`dependency-routes.csv`와 같음) |
+| `extension` | 조사 대상(시작) extension(이름 뒤에 표시) |
+| `route` | 시작 extension부터 경로의 맨 끝까지를 ` > `로 이은 것. 예: `shop (custom) > commerceservices (standard) > core (standard)` |
+| `route_end` | 경로의 맨 끝 extension(`route`의 마지막 이름). 의존이 없는 extension은 자기 자신 |
+| `end_reason` | 경로가 끝난 이유(`dependency-routes.csv`와 같음). `NOT_FOUND`이면 맨 끝은 찾지 못한 이름, `CYCLE`이면 다시 나온 이름, `DEPTH_LIMIT`이면 `level30`의 extension |
+
 ### `targets.csv`, `summary.csv`
 
 | 파일 | 내용 |

@@ -32,8 +32,10 @@ public final class ExtensionDependencyTree {
     /** Why a route ends. */
     public static final String LEAF = "LEAF", NOT_FOUND = "NOT_FOUND", CYCLE = "CYCLE", DEPTH_LIMIT = "DEPTH_LIMIT";
 
-    public static final List<String> FILES = List.of("dependency-tree.txt", "dependency-routes.csv", "targets.csv",
-            "summary.csv");
+    public static final List<String> FILES = List.of("dependency-tree.txt", "dependency-routes.csv", "route-ends.csv",
+            "targets.csv", "summary.csv");
+    /** Joins the extensions of a route in route-ends.csv. */
+    public static final String ROUTE_SEPARATOR = " > ";
 
     /**
      * @param extensionReport extension-analyzer extension-activation.csv, a result folder, or its reports folder
@@ -134,16 +136,18 @@ public final class ExtensionDependencyTree {
     private final Map<String, Extension> extensions;
     private final BufferedWriter tree;
     private final BufferedWriter routes;
+    private final BufferedWriter ends;
     private final String[] levels = new String[MAX_LEVELS];
     private final Set<String> onPath = new HashSet<>();
     private Target current;
 
     private ExtensionDependencyTree(Map<String, List<Dependency>> graph, Map<String, Extension> extensions,
-            BufferedWriter tree, BufferedWriter routes) {
+            BufferedWriter tree, BufferedWriter routes, BufferedWriter ends) {
         this.graph = graph;
         this.extensions = extensions;
         this.tree = tree;
         this.routes = routes;
+        this.ends = ends;
     }
 
     public static Result run(Options options) throws IOException {
@@ -195,13 +199,15 @@ public final class ExtensionDependencyTree {
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
         Path reportDir = Files.createTempDirectory(options.outRoot(), timestamp + "_").toAbsolutePath().normalize();
         try (BufferedWriter tree = Files.newBufferedWriter(reportDir.resolve(FILES.get(0)), StandardCharsets.UTF_8);
-             BufferedWriter routes = Csv.writer(reportDir.resolve(FILES.get(1)))) {
+             BufferedWriter routes = Csv.writer(reportDir.resolve(FILES.get(1)));
+             BufferedWriter ends = Csv.writer(reportDir.resolve(FILES.get(2)))) {
             List<Object> header = new ArrayList<>(List.of("extension_no", "extension", "relative_path", "absolute_path"));
             for (int i = 1; i <= MAX_LEVELS; i++) header.add("level" + i);
             header.add("depth");
             header.add("end_reason");
             Csv.row(routes, header.toArray());
-            ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes);
+            Csv.row(ends, "extension_no", "extension", "route", "route_end", "end_reason");
+            ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends);
             int done = 0;
             for (Target t : targets) {
                 if (!t.status().equals("FOUND")) continue;
@@ -280,6 +286,9 @@ public final class ExtensionDependencyTree {
         row[4 + MAX_LEVELS] = depth;
         row[5 + MAX_LEVELS] = reason;
         Csv.row(routes, row);
+        StringBuilder path = new StringBuilder(e.display());
+        for (int i = 0; i < depth; i++) path.append(ROUTE_SEPARATOR).append(levels[i]);
+        Csv.row(ends, current.number, e.display(), path, depth == 0 ? e.display() : levels[depth - 1], reason);
         current.routes++;
         current.maxDepth = Math.max(current.maxDepth, depth);
         switch (reason) {

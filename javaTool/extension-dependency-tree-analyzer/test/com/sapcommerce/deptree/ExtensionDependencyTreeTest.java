@@ -67,6 +67,14 @@ public final class ExtensionDependencyTreeTest {
                 .findFirst().orElseThrow();
         check(header.startsWith("\uFEFF\"extension_no\",\"extension\",\"relative_path\",\"absolute_path\",\"level1\",\"level2\"")
                 && header.endsWith("\"level30\",\"depth\",\"end_reason\""), "header: " + header);
+        // route-ends.csv: one row per route, in the same order, with the start, the whole route and its last extension.
+        List<String> ends = Csv.read(r.reportDir().resolve("route-ends.csv"), "extension_no", "extension", "route", "route_end",
+                "end_reason").stream().map(m -> m.get("extension_no") + "|" + m.get("extension") + "|" + m.get("route") + "|"
+                + m.get("route_end") + "|" + m.get("end_reason")).toList();
+        check(ends.equals(List.of(
+                "1|shop (custom)|shop (custom) > shopfacades (custom, deprecated) > commerceservices (standard) > core (standard)|core (standard)|LEAF",
+                "1|shop (custom)|shop (custom) > commerceservices (standard) > core (standard)|core (standard)|LEAF",
+                "1|shop (custom)|shop (custom) > ghost|ghost|NOT_FOUND")), "route-ends: " + ends);
 
         // 2. Scope bin/custom (written without "bin/"), active only: unsel is left out; cycles and the depth limit.
         r = ExtensionDependencyTree.run(new ExtensionDependencyTree.Options(reports, List.of(), Set.of("custom"), true, out));
@@ -107,6 +115,9 @@ public final class ExtensionDependencyTreeTest {
         routes = Csv.read(r.reportDir().resolve("dependency-routes.csv"), "extension", "level1", "level30", "depth", "end_reason");
         check(routes.size() == 1 && routes.get(0).get("level1").isEmpty() && routes.get(0).get("end_reason").equals("LEAF"),
                 "no dependencies: " + routes);
+        Map<String, String> end = Csv.read(r.reportDir().resolve("route-ends.csv"), "route", "route_end").get(0);
+        check(end.get("route").equals("core (standard)") && end.get("route_end").equals("core (standard)"),
+                "route-ends without dependencies: " + end);
         Map<String, String> summary = Csv.read(r.reportDir().resolve("summary.csv"), "metric", "value").stream()
                 .filter(m -> !m.get("metric").equals("warning")).collect(Collectors.toMap(m -> m.get("metric"), m -> m.get("value")));
         check(summary.get("routes").equals("1") && summary.get("condition_scopes").equals("bin/platform"), "summary: " + summary);
