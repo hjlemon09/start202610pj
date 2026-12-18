@@ -4,13 +4,13 @@
 
 - 조사일: 2026-12-18
 - 대상: SAP Commerce **2211**(Composable Storefront 2211 가이드)
-- 질문: mstorefront(JSP Storefront)를 mocc(OCC) 기반으로 이행할 때, mstorefront가 의존하는 deprecated 엑스텐션 5개를 SAP의 Mitigation plan에서 찾아보면 어떤 엑스텐션이 그 기능을 대신하는지 알 수 있는가
+- 질문: mstorefront(JSP Storefront)를 mocc(OCC) 기반으로 이행할 때, mstorefront가 의존하는 deprecated 엑스텐션 5개에 대해 SAP가 어떤 migration plan(이전 계획)을 상정하는지 찾아보면 어떤 엑스텐션이 그 기능을 대신하는지 알 수 있는가
 - 대상 엑스텐션: `acceleratorstorefrontcommons`, `addonsupport`, `assistedservicestorefront`, `commerceorgaddon`, `selectivecartsplitlistaddon`
 - 관련 문서: [Composable Storefront 사용을 위한 localextensions.xml 구성 조사](composable-storefront-required-extensions.md)
 
 ## 1. 결론
 
-- **Mitigation plan만으로는 대신할 엑스텐션을 알 수 없다.** 5개 모두 같은 문구이고, 엑스텐션 이름 없이 이전 계획을 권하는 안내와 두 문서 링크만 있다. [D01][d01] [D02][d02] [D03][d03]
+- **Deprecation Status의 Mitigation plan 열만으로는 대신할 엑스텐션을 알 수 없다.** 5개 모두 같은 문구이고, 엑스텐션 이름 없이 이전 계획을 권하는 안내와 두 문서 링크만 있다. [D01][d01] [D02][d02] [D03][d03]
 - SAP는 "엑스텐션 A → 엑스텐션 B" 형식의 1:1 대응표를 제공하지 않는다. **대응은 Composable Storefront의 기능 단위로, 각 기능 페이지의 Requirements가 요구하는 백엔드 엑스텐션으로 찾는다.** [D02][d02] [D04][d04]
 - 기능 페이지로 찾은 결과(현행 엑스텐션과 기능의 짝짓기는 이름과 Module 기준의 판단, 3절 참조):
   - `assistedservicestorefront`: 대응 기능(ASM)을 이름·Module로 고르면, 그 기능이 요구하는 `assistedservicewebservices`가 공식 문서로 확인된다.
