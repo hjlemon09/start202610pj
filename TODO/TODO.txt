@@ -6,5 +6,6 @@
 - 예를들어 overlap_file_name이 xxxForm.java 인경우 이것은 반드시 다른 방법을 찾아야만함.
   - Filter, Controller, ControllerHandler, xxxHandler, xxxComponentController, Interceptor도 마찬가지.
 - 또한 전부의 파일에 대해 안에서 session을 다루고 있는지 검사함.
+- addon에 대해서 조사가 필요한 이유-> mstorefront엑스텐션에 빌드시 java가 그대로 복사되어 들어오기 때문에
 
 extension-resource-overlap-analyzer를 이용하여 영향범위에 있는 bin/modules의 엑스텐션찾는 자바툴만들기
