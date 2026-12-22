@@ -238,7 +238,10 @@ public final class InvestigationTotalList {
         return new Result(dir, routesCsv, deprecationCsv, acceleratorCsv, result, impacts, warnings);
     }
 
-    /** Rows of one extension-deprecation-by-sap report file, grouped by the extension at the end of the route. */
+    /**
+     * Rows of one extension-deprecation-by-sap report file, grouped by the extension at the end of the route. Rows with
+     * in_route = FALSE (not on a route of the target) are left out; older reports have no such column and no such rows.
+     */
     static void readDeprecationRows(Path file, Map<String, List<List<String>>> rows, Map<String, String> routes)
             throws IOException {
         if (!Files.isRegularFile(file)) throw new IOException(DEPRECATION_TOOL + " report file not found: " + file);
@@ -249,6 +252,7 @@ public final class InvestigationTotalList {
             List<String> r;
             while ((r = reader.next()) != null) {
                 if (Csv.blank(r)) continue;
+                if (get(r, h, "in_route").equalsIgnoreCase("FALSE")) continue;
                 String route = get(r, h, "route");
                 String[] parts = route.split(Pattern.quote(ROUTE_SEPARATOR.trim()));
                 String ext = key(parts[parts.length - 1]);

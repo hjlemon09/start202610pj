@@ -18,9 +18,10 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * For each investigation target extension, writes one CSV with the rows of the deprecation list whose
+ * For each investigation target extension, writes one CSV with every row of the deprecation list and whether its
  * "Deprecated Component" is the target itself or an extension on one of its requires-extension routes
- * (route-ends.csv of extension-dependency-tree-analyzer; dependency-routes.csv for a result without it).
+ * (route-ends.csv of extension-dependency-tree-analyzer; dependency-routes.csv for a result without it), and whether
+ * that extension is active in the installation (extension-activation.csv of extension-analyzer).
  */
 public final class ExtensionDeprecation {
     /** Columns of the deprecation list, in the order they are written. */
@@ -31,13 +32,21 @@ public final class ExtensionDeprecation {
     /** Columns after "Reason for deprecation" and "Mitigation plan": their Japanese translation. */
     public static final String REASON_JA_COLUMN = "Reason for deprecation (ja)", PLAN_JA_COLUMN = "Mitigation plan (ja)";
     public static final String TARGET_COLUMN = "Investigation target extension";
-    /** Column after TARGET_COLUMN: the route from the target to the Deprecated Component. */
+    /** Column after TARGET_COLUMN: TRUE when the Deprecated Component is on a route of the target (or is the target). */
+    public static final String IN_ROUTE_COLUMN = "in_route";
+    /** Column after IN_ROUTE_COLUMN (empty when it is FALSE): the route from the target to the Deprecated Component. */
     public static final String ROUTE_COLUMN = "route";
-    /** Column after ROUTE_COLUMN: number of levels from the target to the Deprecated Component (the target itself = 0). */
+    /** Column after ROUTE_COLUMN: number of levels from the target to the Deprecated Component (the target itself = 0; empty when not on a route). */
     public static final String DEPTH_COLUMN = "depth";
     /** Column before "Deprecated Component": what kind of component it is, see {@link #componentType}. */
     public static final String TYPE_COLUMN = "Deprecated Component Type";
     public static final String TYPE_EXTENSION = "EXTENSION", TYPE_API_ENDPOINT = "API_ENDPOINT";
+    /** Column after TYPE_COLUMN: state of the extension in the installation, see {@link #extensionStatus}. */
+    public static final String STATUS_COLUMN = "extension_status";
+    public static final String ACTIVE = "ACTIVE", INACTIVE = "INACTIVE", NOT_FOUND = "NOT_FOUND", UNKNOWN = "UNKNOWN";
+    /** selection_status of extension-analyzer that means active. */
+    private static final Set<String> SELECTED = Set.of("EXPLICIT", "AUTOLOAD", "PLATFORM", "DEPENDENCY");
+    static final String ACTIVATION_CSV = "extension-activation.csv", EXTENSION_TOOL = "extension-analyzer";
     /** "GET /{baseSiteId}/vouchers/{code}": an HTTP method and a path. */
     private static final Pattern ENDPOINT = Pattern.compile("(?i)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\\s+/.*");
     /** " (legacy)" that SAP's Deprecation Status page puts after some extension names: "promotions (legacy)". */
@@ -61,18 +70,23 @@ public final class ExtensionDeprecation {
      * @param input           the deprecation list CSV, or a folder that holds exactly one CSV
      * @param dependencyTree  route-ends.csv (or dependency-routes.csv), a result folder, or the reports folder (latest
      *                        result)
+     * @param extensionReport extension-activation.csv, a result folder, or the reports folder (latest result)
      * @param names           investigation target extensions; empty: every start extension of the routes CSV
      * @param outRoot         parent of the result folder
      */
-    public record Options(Path input, Path dependencyTree, List<String> names, Path outRoot) {
+    public record Options(Path input, Path dependencyTree, Path extensionReport, List<String> names, Path outRoot) {
     }
 
-    /** One investigation target. status: FOUND, or NOT_IN_REPORT (only the name itself was compared). */
+    /**
+     * One investigation target. status: FOUND, or NOT_IN_REPORT (only the name itself was compared). matchedRows and
+     * matchedComponents: only the rows with in_route = TRUE.
+     */
     public record Target(String name, String status, int routeExtensions, int matchedRows, String reportFile,
                          List<String> matchedComponents) {
     }
 
-    public record Result(Path inputCsv, Charset inputCharset, int inputRows, Path routesCsv, List<Target> targets,
+    public record Result(Path inputCsv, Charset inputCharset, int inputRows, Path routesCsv, Path activationCsv,
+                         List<Target> targets,
                          Path reportDir, List<String> warnings) {
         /** False when a named target is not in the routes CSV. */
         public boolean complete() {
@@ -97,6 +111,16 @@ public final class ExtensionDeprecation {
         if (depthLimit != null && !depthLimit.equals("0"))
             warnings.add(ROUTES_TOOL + " summary.csv: routes_DEPTH_LIMIT=" + depthLimit
                     + " (extensions below level30 were not followed)");
+
+        Path activationCsv = ReportLocator.locate(options.extensionReport(), ACTIVATION_CSV, EXTENSION_TOOL);
+        String treeActivation = treeSummary.get("extension_activation_csv");
+        if (treeActivation != null && !samePath(treeActivation, activationCsv))
+            warnings.add(ROUTES_TOOL + " used another " + EXTENSION_TOOL + " result (" + treeActivation
+                    + "): routes and " + STATUS_COLUMN + " may differ");
+        if ("false".equalsIgnoreCase(ReportLocator.summary(activationCsv.getParent()).get("scan_complete")))
+            warnings.add(EXTENSION_TOOL + " summary.csv: scan_complete=false (an extension with " + STATUS_COLUMN + "="
+                    + NOT_FOUND + " may exist)");
+        Map<String, String> statuses = readStatuses(activationCsv);
 
         warnUntranslated(deprecations, warnings);
 
@@ -127,9 +151,11 @@ public final class ExtensionDeprecation {
         Set<String> usedFiles = new LinkedHashSet<>();
         List<Object> header = new ArrayList<>();
         header.add(TARGET_COLUMN);
+        header.add(IN_ROUTE_COLUMN);
         header.add(ROUTE_COLUMN);
         header.add(DEPTH_COLUMN);
         header.add(TYPE_COLUMN);
+        header.add(STATUS_COLUMN);
         header.addAll(withJapanese(INPUT_COLUMNS, REASON_JA_COLUMN, PLAN_JA_COLUMN));
         try (BufferedWriter agg = Csv.writer(reportDir.resolve(AGG_RESULT))) {
             Csv.row(agg, header.toArray());
@@ -151,16 +177,18 @@ public final class ExtensionDeprecation {
                     Csv.row(out, header.toArray());
                     for (List<String> d : deprecations) {
                         Reach reach = onRoutes.get(componentKey(d.get(0)));
-                        if (reach == null) continue;
                         List<Object> row = new ArrayList<>();
                         row.add(name);
-                        row.add(reach.route());
-                        row.add(reach.depth());
+                        row.add(reach == null ? "FALSE" : "TRUE");
+                        row.add(reach == null ? "" : reach.route());
+                        row.add(reach == null ? "" : reach.depth());
                         row.add(componentType(d.get(0)));
+                        row.add(extensionStatus(d.get(0), statuses));
                         row.addAll(withJapanese(d, JapaneseTranslations.reason(d.get(REASON)),
                                 JapaneseTranslations.plan(d.get(PLAN))));
                         Csv.row(out, row.toArray());
                         Csv.row(agg, row.toArray());
+                        if (reach == null) continue;
                         rows++;
                         if (!matched.contains(d.get(0).trim())) matched.add(d.get(0).trim());
                     }
@@ -169,7 +197,7 @@ public final class ExtensionDeprecation {
             }
         }
 
-        Result result = new Result(inputCsv, charset[0], deprecations.size(), routesCsv, targets, reportDir, warnings);
+        Result result = new Result(inputCsv, charset[0], deprecations.size(), routesCsv, activationCsv, targets, reportDir, warnings);
         writeTargets(result);
         writeSummary(result, options);
         return result;
@@ -252,6 +280,44 @@ public final class ExtensionDeprecation {
             }
         }
         return rows;
+    }
+
+    /** extension-activation.csv: extension (key: lower case) -> ACTIVE, INACTIVE or UNKNOWN. */
+    static Map<String, String> readStatuses(Path csv) throws IOException {
+        Map<String, String> statuses = new LinkedHashMap<>();
+        try (Csv.Reader reader = Csv.open(csv)) {
+            List<String> header = reader.next();
+            if (header == null) throw new IOException("Empty CSV: " + csv);
+            int extension = header.indexOf("extension"), selection = header.indexOf("selection_status");
+            if (extension < 0 || selection < 0)
+                throw new IOException("Column 'extension' or 'selection_status' missing in " + csv);
+            List<String> record;
+            while ((record = reader.next()) != null) {
+                if (Csv.blank(record) || extension >= record.size()) continue;
+                String s = selection < record.size() ? record.get(selection).trim() : "";
+                String status = SELECTED.contains(s) ? ACTIVE : s.equals("NOT_SELECTED") ? INACTIVE : UNKNOWN;
+                statuses.putIfAbsent(key(record.get(extension)), status);
+            }
+        }
+        return statuses;
+    }
+
+    /**
+     * State of the extension of a "Deprecated Component" in the installation: ACTIVE, INACTIVE (its folder exists but it
+     * is not selected), NOT_FOUND (no such extension), or UNKNOWN (extension-analyzer could not decide). Empty for an
+     * API endpoint, which is not an extension.
+     */
+    static String extensionStatus(String component, Map<String, String> statuses) {
+        if (component.isBlank() || componentType(component).equals(TYPE_API_ENDPOINT)) return "";
+        return statuses.getOrDefault(componentKey(component), NOT_FOUND);
+    }
+
+    private static boolean samePath(String a, Path b) {
+        try {
+            return Path.of(a).toAbsolutePath().normalize().equals(b);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** Shortest route found to an extension: number of levels, and the names from the start extension joined. */
@@ -355,6 +421,7 @@ public final class ExtensionDeprecation {
             Csv.row(out, "input_charset", r.inputCharset().name());
             Csv.row(out, "input_rows", r.inputRows());
             Csv.row(out, "routes_csv", r.routesCsv());
+            Csv.row(out, "extension_activation_csv", r.activationCsv());
             Csv.row(out, "condition_names", String.join(";", o.names()));
             Csv.row(out, "target_extensions", r.targets().size());
             Csv.row(out, "targets_not_in_report", r.targets().stream().filter(t -> !t.status().equals("FOUND")).count());

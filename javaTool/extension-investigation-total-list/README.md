@@ -19,7 +19,7 @@ accelerator-extension-classifier ──(accelerator-extensions.csv)────�
 | extension-dependency-tree-analyzer `route-ends.csv`(없으면 `dependency-routes.csv`) | 대상 extension의 경로. 같은 extension에 이르는 경로가 여러 개면 가장 짧은 것(같은 길이면 먼저 나온 것). 이름 뒤의 표시 ` (custom)` 등은 뗌 |
 | 같은 폴더의 `targets.csv` | 대상 extension의 `relative_path`(폴더 조건과 결과에 씀). 없으면 `dependency-routes.csv`의 `relative_path` |
 | 같은 폴더의 `summary.csv` | `inputs_complete=false`, `routes_DEPTH_LIMIT`이 0이 아니면 경고 |
-| extension-deprecation-by-sap `targets.csv`와 대상별 리포트(`report_file`) | 대상마다 일치한 deprecation 행. 행의 `route` 맨 끝 extension에 붙임 |
+| extension-deprecation-by-sap `targets.csv`와 대상별 리포트(`report_file`) | 대상마다 일치한 deprecation 행(`in_route`가 `FALSE`인 행은 쓰지 않음). 행의 `route` 맨 끝 extension에 붙임 |
 | 같은 폴더의 `summary.csv` | `routes_csv`가 위 경로 CSV와 다르면 경고(다른 결과로 만든 것) |
 | accelerator-extension-classifier `accelerator-extensions.csv` | extension마다 `accelerator_label`, `reason_codes`. 옆의 `summary.csv`가 `complete=false`면 경고 |
 

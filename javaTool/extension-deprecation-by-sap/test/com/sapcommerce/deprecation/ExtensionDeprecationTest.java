@@ -64,33 +64,45 @@ public final class ExtensionDeprecationTest {
         Files.write(input.resolve("deprecations.csv"), list.getBytes(Csv.MS932));
         Path out = root.resolve("out");
 
+        // extension-analyzer: ghost is not in it.
+        Path activation = root.resolve("extension-analyzer/reports");
+        Path act = activation.resolve("20261218_090000_1");
+        Files.createDirectories(act);
+        Files.writeString(act.resolve("extension-activation.csv"), "\uFEFF" + line(List.of("extension", "selection_status", "reason"))
+                + line(List.of("shop", "EXPLICIT", "")) + line(List.of("CommerceServices", "DEPENDENCY", ""))
+                + line(List.of("b2bcommerce", "NOT_SELECTED", "")) + line(List.of("core", "UNKNOWN", ""))
+                + line(List.of("a", "AUTOLOAD", "")) + line(List.of("p", "PLATFORM", "")), StandardCharsets.UTF_8);
+        Files.writeString(act.resolve("summary.csv"), line(List.of("metric", "value")) + line(List.of("scan_complete", "true")));
+        Files.writeString(newest.resolve("summary.csv"), line(List.of("metric", "value"))
+                + line(List.of("extension_activation_csv", act.resolve("extension-activation.csv").toString())));
+
         // 1. No names: every start extension of the latest report (route-ends.csv).
-        ExtensionDeprecation.Result r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, reports, List.of(), out));
+        ExtensionDeprecation.Result r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, reports, activation, List.of(), out));
         check(r.routesCsv().equals(newest.resolve("route-ends.csv").toAbsolutePath().normalize()), "latest report " + r.routesCsv());
         check(r.warnings().stream().noneMatch(w -> w.contains("older")), "no fallback warning " + r.warnings());
         check(r.inputCharset().name().equals("windows-31j"), "charset " + r.inputCharset());
         check(r.inputRows() == 5 && r.complete(), "rows " + r.inputRows());
         check(r.targets().stream().map(ExtensionDeprecation.Target::name).toList().equals(List.of("shop", "lonely", "b2bext")),
                 "targets " + r.targets());
-        String head = "\uFEFF\"Investigation target extension\",\"route\",\"depth\",\"Deprecated Component Type\",\"Deprecated Component\",\"Module\",\"Announced deprecation with\","
+        String head = "\uFEFF\"Investigation target extension\",\"in_route\",\"route\",\"depth\",\"Deprecated Component Type\",\"extension_status\",\"Deprecated Component\",\"Module\",\"Announced deprecation with\","
                 + "\"Planned deletion\",\"Reason for deprecation\",\"Reason for deprecation (ja)\",\"Mitigation plan\",\"Mitigation plan (ja)\"\r\n";
         String shop = Files.readString(r.reportDir().resolve("shop.csv"), StandardCharsets.UTF_8);
-        check(shop.equals(head
-                + "\"shop\",\"shop > commerceservices\",\"1\",\"EXTENSION\",\"commerceservices\",\"Commerce\",\"2211.20\",\"2211.40\",\"replaced, see \"\"new\"\"\",\"(\u672A\u7FFB\u8A33)\",\"use X\",\"(\u672A\u7FFB\u8A33)\"\r\n"
-                + "\"shop\",\"shop > ghost\",\"1\",\"EXTENSION\",\"Ghost\",\"Core\",\"2211.20\",\"2211.40\",\"unused\",\"(\u672A\u7FFB\u8A33)\",\"remove\",\"(\u672A\u7FFB\u8A33)\"\r\n"
-                + "\"shop\",\"shop > commerceservices\",\"1\",\"EXTENSION\",\"commerceservices\",\"Commerce\",\"2211.40\",\"2211.60\",\"second row\",\"(\u672A\u7FFB\u8A33)\",\"use Y\",\"(\u672A\u7FFB\u8A33)\"\r\n"), "shop:\n" + shop);
-        check(Files.readString(r.reportDir().resolve("lonely.csv"), StandardCharsets.UTF_8).equals(head), "lonely: header only");
+        check(shop.equals(head + rows("shop", "shop > commerceservices", "shop > ghost", "")), "shop:\n" + shop);
+        String lonely = Files.readString(r.reportDir().resolve("lonely.csv"), StandardCharsets.UTF_8);
+        check(lonely.equals(head + rows("lonely", "", "", "")), "lonely: nothing on its route\n" + lonely);
         String b2b = Files.readString(r.reportDir().resolve("b2bext.csv"), StandardCharsets.UTF_8);
-        check(b2b.equals(head + "\"b2bext\",\"b2bext > b2bcommerce\",\"1\",\"EXTENSION\",\"b2bcommerce\",\"B2B\",\"2211.30\",\"2211.50\",\"\u65E7\u6A5F\u80FD\",\"(\u672A\u7FFB\u8A33)\",\"\u79FB\u884C\",\"(\u672A\u7FFB\u8A33)\"\r\n"),
-                "b2bext:\n" + b2b);
+        check(b2b.equals(head + rows("b2bext", "", "", "b2bext > b2bcommerce")), "b2bext:\n" + b2b);
+        check(r.activationCsv().equals(act.resolve("extension-activation.csv").toAbsolutePath().normalize()), "activation " + r.activationCsv());
+        check(r.warnings().stream().noneMatch(w -> w.contains("another extension-analyzer") || w.contains("scan_complete")),
+                "activation warnings " + r.warnings());
         // agg_result.csv: the rows of every target's report in one file, in the order of the targets.
         String agg = Files.readString(r.reportDir().resolve("agg_result.csv"), StandardCharsets.UTF_8);
-        check(agg.equals(shop + b2b.substring(head.length())), "agg_result:\n" + agg);
+        check(agg.equals(shop + lonely.substring(head.length()) + b2b.substring(head.length())), "agg_result:\n" + agg);
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"shop\",\"FOUND\",\"4\",\"3\",\"commerceservices;Ghost\",\"shop.csv\""), "targets.csv:\n" + targets);
 
         // 1b. A result folder without route-ends.csv (older version): dependency-routes.csv gives the same reports.
-        ExtensionDeprecation.Result old = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, latest, List.of(), out));
+        ExtensionDeprecation.Result old = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, latest, activation, List.of(), out));
         check(old.routesCsv().getFileName().toString().equals("dependency-routes.csv")
                 && old.warnings().stream().anyMatch(w -> w.contains("has no route-ends.csv")), "fallback " + old.warnings());
         for (String f : List.of("shop.csv", "lonely.csv", "b2bext.csv", "targets.csv"))
@@ -99,12 +111,12 @@ public final class ExtensionDeprecationTest {
 
         // 2. Names: the target itself matches; a name that is not in the report is compared by itself.
         r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input.resolve("deprecations.csv"),
-                newest.resolve("route-ends.csv"), List.of("COMMERCESERVICES", "Shop", "ghost"), out));
+                newest.resolve("route-ends.csv"), activation, List.of("COMMERCESERVICES", "Shop", "ghost"), out));
         check(!r.complete(), "not complete");
         check(r.targets().get(0).status().equals("NOT_IN_REPORT") && r.targets().get(0).matchedRows() == 2,
                 "commerceservices " + r.targets().get(0));
         check(r.targets().get(1).name().equals("shop") && r.targets().get(1).matchedRows() == 3, "shop " + r.targets().get(1));
-        check(Files.readString(r.reportDir().resolve("ghost.csv"), StandardCharsets.UTF_8).contains("\"ghost\",\"ghost\",\"0\",\"EXTENSION\",\"Ghost\""), "ghost");
+        check(Files.readString(r.reportDir().resolve("ghost.csv"), StandardCharsets.UTF_8).contains("\"ghost\",\"TRUE\",\"ghost\",\"0\",\"EXTENSION\",\"NOT_FOUND\",\"Ghost\""), "ghost");
 
         // 2b. "(legacy)" after the name is ignored when comparing, but written as it is; other labels still differ.
         Path legacy = root.resolve("legacy.csv");
@@ -113,17 +125,36 @@ public final class ExtensionDeprecationTest {
                 "core (legacy),base-commerce,2211-jdk21.18,TBD,The extension might NO longer\u00A0be  supported.,Please use POST /{baseSiteId}/x/{userId} instead.",
                 "commerceservices (other),x,1,2,r,m",
                 "GET /core,x,1,2,r,m", ""));
-        r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(legacy, newest, List.of("shop"), out));
+        r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(legacy, newest, act, List.of("shop"), out));
         String legacyShop = Files.readString(r.reportDir().resolve("shop.csv"), StandardCharsets.UTF_8);
-        check(legacyShop.equals(head + "\"shop\",\"shop > commerceservices > core\",\"2\",\"EXTENSION\",\"core (legacy)\","
+        String[] legacyRows = legacyShop.substring(head.length()).split("\r\n");
+        check(legacyRows.length == 3 && legacyRows[0].equals("\"shop\",\"TRUE\",\"shop > commerceservices > core\",\"2\",\"EXTENSION\",\"UNKNOWN\",\"core (legacy)\","
                 + "\"base-commerce\",\"2211-jdk21.18\",\"TBD\",\"The extension might NO longer\u00A0be  supported.\",\""
                 + JapaneseTranslations.REASONS.get(5).japanese() + "\",\"Please use POST /{baseSiteId}/x/{userId} instead.\",\""
-                + JapaneseTranslations.USE_ENDPOINT.formatted("POST /{baseSiteId}/x/{userId}") + "\"\r\n"), "legacy:\n" + legacyShop);
+                + JapaneseTranslations.USE_ENDPOINT.formatted("POST /{baseSiteId}/x/{userId}") + "\""), "legacy:\n" + legacyShop);
+        check(legacyRows[1].startsWith("\"shop\",\"FALSE\",\"\",\"\",\"EXTENSION\",\"NOT_FOUND\",\"commerceservices (other)\""), "other label " + legacyRows[1]);
+        check(legacyRows[2].startsWith("\"shop\",\"FALSE\",\"\",\"\",\"API_ENDPOINT\",\"\",\"GET /core\""), "endpoint row " + legacyRows[2]);
+        check(r.targets().get(0).matchedRows() == 1 && r.targets().get(0).matchedComponents().equals(List.of("core (legacy)")),
+                "only in_route rows are counted " + r.targets());
+
+        // 2c. selection_status -> extension_status; another or an incomplete extension-analyzer result is warned about.
+        java.util.Map<String, String> statuses = ExtensionDeprecation.readStatuses(act.resolve("extension-activation.csv"));
+        check(statuses.equals(java.util.Map.of("shop", "ACTIVE", "commerceservices", "ACTIVE", "b2bcommerce", "INACTIVE",
+                "core", "UNKNOWN", "a", "ACTIVE", "p", "ACTIVE")), "statuses " + statuses);
+        Path act2 = root.resolve("act2");
+        Files.createDirectories(act2);
+        Files.copy(act.resolve("extension-activation.csv"), act2.resolve("extension-activation.csv"));
+        Files.writeString(act2.resolve("summary.csv"), line(List.of("metric", "value")) + line(List.of("scan_complete", "false")));
+        r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(legacy, newest, act2, List.of("shop"), out));
+        check(r.warnings().stream().anyMatch(w -> w.contains("another extension-analyzer"))
+                && r.warnings().stream().anyMatch(w -> w.contains("scan_complete=false")), "warnings " + r.warnings());
+        expectFailure(() -> ExtensionDeprecation.run(new ExtensionDeprecation.Options(legacy, newest, root.resolve("none"), List.of(), out)),
+                "extension-activation.csv not found");
 
         // 3. Errors: two CSVs in the input folder, a missing column.
         Files.writeString(input.resolve("other.csv"), "Deprecated Component,Module\r\nx,y\r\n");
-        expectFailure(() -> ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, latest, List.of(), out)), "2 CSV files");
-        expectFailure(() -> ExtensionDeprecation.run(new ExtensionDeprecation.Options(input.resolve("other.csv"), latest, List.of(), out)),
+        expectFailure(() -> ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, latest, activation, List.of(), out)), "2 CSV files");
+        expectFailure(() -> ExtensionDeprecation.run(new ExtensionDeprecation.Options(input.resolve("other.csv"), latest, activation, List.of(), out)),
                 "missing");
 
         check(ExtensionDeprecation.name("oldaddon (standard, deprecated)").equals("oldaddon"), "label");
@@ -156,6 +187,22 @@ public final class ExtensionDeprecationTest {
     private static String sample(JapaneseTranslations.Block b, int extra) {
         String text = String.join(" ", b.keywords());
         return text + " " + "x".repeat(b.length() + extra - JapaneseTranslations.length(text));
+    }
+
+    /** Expected rows of a target for the 5 rows of the test list; an empty route means that it is not on a route. */
+    private static String rows(String target, String commerceservices, String ghost, String b2bcommerce) {
+        return row(target, commerceservices, "ACTIVE", "commerceservices", "Commerce", "2211.20", "2211.40", "replaced, see \"new\"", "use X")
+                + row(target, ghost, "NOT_FOUND", "Ghost", "Core", "2211.20", "2211.40", "unused", "remove")
+                + row(target, "", "NOT_FOUND", "somethingelse", "Core", "2211.20", "2211.40", "other", "none")
+                + row(target, b2bcommerce, "INACTIVE", "b2bcommerce", "B2B", "2211.30", "2211.50", "\u65E7\u6A5F\u80FD", "\u79FB\u884C")
+                + row(target, commerceservices, "ACTIVE", "commerceservices", "Commerce", "2211.40", "2211.60", "second row", "use Y");
+    }
+
+    private static String row(String target, String route, String status, String component, String module, String announced,
+                              String deletion, String reason, String plan) {
+        String untranslated = "(\u672A\u7FFB\u8A33)";
+        return line(List.of(target, route.isEmpty() ? "FALSE" : "TRUE", route, route.isEmpty() ? "" : "1", "EXTENSION", status,
+                component, module, announced, deletion, reason, untranslated, plan, untranslated));
     }
 
     private interface Action {

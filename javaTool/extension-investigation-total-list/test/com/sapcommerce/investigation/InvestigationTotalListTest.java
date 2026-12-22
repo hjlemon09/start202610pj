@@ -42,7 +42,10 @@ public final class InvestigationTotalListTest {
                 List.of("shop", "shop > commerceservices", "commerceservices", "Commerce", "2211.20", "2211.40", "r1", "m1"),
                 List.of("shop", "shop > ghost", "Ghost", "Core", "2211.20", "2211.40", "r2", "m2"),
                 List.of("shop", "shop > commerceservices", "commerceservices", "Commerce", "2211.40", "2211.60", "r3", "m3")));
-        write(dep.resolve("lonely.csv"), List.of(depHeader));
+        // in_route = FALSE: a row of the deprecation list that is not on a route of the target, must be ignored.
+        write(dep.resolve("lonely.csv"), List.of(List.of("Investigation target extension", "in_route", "route", "Deprecated Component",
+                        "Module", "Announced deprecation with", "Planned deletion", "Reason for deprecation", "Mitigation plan"),
+                List.of("lonely", "FALSE", "", "commerceservices", "Commerce", "2211.20", "2211.40", "r1", "m1")));
         write(dep.resolve("nothere.csv"), List.of(depHeader));
         write(dep.resolve("summary.csv"), List.of(List.of("metric", "value"),
                 List.of("routes_csv", tree.resolve("route-ends.csv").toString())));

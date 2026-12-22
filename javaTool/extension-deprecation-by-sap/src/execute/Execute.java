@@ -11,7 +11,8 @@ import java.util.List;
  * <p>
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument they are all ignored:
- * <pre>Execute [--input &lt;csv|dir&gt;] [--dependency-tree-report &lt;csv|dir&gt;] [--out &lt;reports dir&gt;] [extension-name ...]</pre>
+ * <pre>Execute [--input &lt;csv|dir&gt;] [--dependency-tree-report &lt;csv|dir&gt;] [--extension-report &lt;csv|dir&gt;]
+ * [--out &lt;reports dir&gt;] [extension-name ...]</pre>
  * Relative paths are relative to the working directory (in Eclipse: this project's folder).
  */
 public final class Execute {
@@ -20,6 +21,8 @@ public final class Execute {
                                                                              //   하나만 있는 폴더
     static final String DEPENDENCY_TREE_REPORT = "../extension-dependency-tree-analyzer/reports";
                                                                              // route-ends.csv, 결과 폴더, 또는
+                                                                             //   reports 폴더(최신 결과 자동 선택)
+    static final String EXTENSION_REPORT = "../extension-analyzer/reports";  // extension-activation.csv, 결과 폴더, 또는
                                                                              //   reports 폴더(최신 결과 자동 선택)
     static final String[] TARGET_EXTENSIONS = {                              // 조사 대상 extension.
             // "mmmcore", "mmmfacades", "mmmocc",                            //   비워 두면({}) report의 extension 전체
@@ -46,18 +49,20 @@ public final class Execute {
     private static int run(String[] args) throws Exception {
         ExtensionDeprecation.Options options;
         if (args.length == 0) {
-            options = new ExtensionDeprecation.Options(Path.of(INPUT), Path.of(DEPENDENCY_TREE_REPORT),
+            options = new ExtensionDeprecation.Options(Path.of(INPUT), Path.of(DEPENDENCY_TREE_REPORT), Path.of(EXTENSION_REPORT),
                     List.of(TARGET_EXTENSIONS), Path.of(OUT_DIR));
             System.err.println("[info] no program arguments: using the EDIT HERE settings of execute/Execute.java");
         } else {
             Path input = Path.of("input");
             Path report = Path.of("../extension-dependency-tree-analyzer/reports");
+            Path extension = Path.of("../extension-analyzer/reports");
             Path out = Path.of("reports");
             List<String> names = new ArrayList<>();
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
                     case "--input" -> input = Path.of(value(args, ++i, "--input"));
                     case "--dependency-tree-report" -> report = Path.of(value(args, ++i, "--dependency-tree-report"));
+                    case "--extension-report" -> extension = Path.of(value(args, ++i, "--extension-report"));
                     case "--out" -> out = Path.of(value(args, ++i, "--out"));
                     case "-h", "--help" -> {
                         usage();
@@ -69,10 +74,11 @@ public final class Execute {
                     }
                 }
             }
-            options = new ExtensionDeprecation.Options(input, report, names, out);
+            options = new ExtensionDeprecation.Options(input, report, extension, names, out);
         }
         System.err.println("[info]   input=" + options.input().toAbsolutePath().normalize()
                 + ", dependency-tree-report=" + options.dependencyTree().toAbsolutePath().normalize()
+                + ", extension-report=" + options.extensionReport().toAbsolutePath().normalize()
                 + ", names=" + (options.names().isEmpty() ? "(all in report)" : options.names())
                 + ", out=" + options.outRoot().toAbsolutePath().normalize());
 
@@ -81,9 +87,10 @@ public final class Execute {
         System.out.println("input                 : " + r.inputCsv() + " (" + r.inputCharset().name() + ", "
                 + r.inputRows() + " rows)");
         System.out.println("routes                : " + r.routesCsv());
+        System.out.println("extension status      : " + r.activationCsv());
         System.out.println("target extensions: " + r.targets().size()
                 + ", with deprecated components: " + r.targets().stream().filter(t -> t.matchedRows() > 0).count()
-                + ", matched rows: " + r.targets().stream().mapToInt(ExtensionDeprecation.Target::matchedRows).sum());
+                + ", matched rows (in_route=TRUE): " + r.targets().stream().mapToInt(ExtensionDeprecation.Target::matchedRows).sum());
         System.out.println("report: " + r.reportDir());
         if (!r.complete()) System.out.println("[WARN] Some names are not start extensions of " + r.routesCsv().getFileName() + ";"
                 + " see targets.csv.");
@@ -97,8 +104,8 @@ public final class Execute {
 
     private static void usage() {
         System.err.println("usage: run.cmd   (no arguments: EDIT HERE settings of execute/Execute.java)");
-        System.err.println("       run.cmd [--input <csv|dir>] [--dependency-tree-report <csv|dir>] [--out <reports dir>]"
-                + " [extension-name ...]");
+        System.err.println("       run.cmd [--input <csv|dir>] [--dependency-tree-report <csv|dir>] [--extension-report <csv|dir>]"
+                + " [--out <reports dir>] [extension-name ...]");
         System.err.println("       no extension-name: every start extension in route-ends.csv (dependency-routes.csv)");
     }
 }
