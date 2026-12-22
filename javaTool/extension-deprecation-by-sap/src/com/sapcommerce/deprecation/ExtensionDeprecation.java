@@ -282,7 +282,7 @@ public final class ExtensionDeprecation {
         return rows;
     }
 
-    /** extension-activation.csv: extension (key: lower case) -> ACTIVE, INACTIVE or UNKNOWN. */
+    /** extension-activation.csv: extension (key: lower case) -> "ACTIVE (selection_status)", INACTIVE or UNKNOWN. */
     static Map<String, String> readStatuses(Path csv) throws IOException {
         Map<String, String> statuses = new LinkedHashMap<>();
         try (Csv.Reader reader = Csv.open(csv)) {
@@ -295,7 +295,7 @@ public final class ExtensionDeprecation {
             while ((record = reader.next()) != null) {
                 if (Csv.blank(record) || extension >= record.size()) continue;
                 String s = selection < record.size() ? record.get(selection).trim() : "";
-                String status = SELECTED.contains(s) ? ACTIVE : s.equals("NOT_SELECTED") ? INACTIVE : UNKNOWN;
+                String status = SELECTED.contains(s) ? ACTIVE + " (" + s + ")" : s.equals("NOT_SELECTED") ? INACTIVE : UNKNOWN;
                 statuses.putIfAbsent(key(record.get(extension)), status);
             }
         }
@@ -303,8 +303,8 @@ public final class ExtensionDeprecation {
     }
 
     /**
-     * State of the extension of a "Deprecated Component" in the installation: ACTIVE, INACTIVE (its folder exists but it
-     * is not selected), NOT_FOUND (no such extension), or UNKNOWN (extension-analyzer could not decide). Empty for an
+     * State of the extension of a "Deprecated Component" in the installation: ACTIVE with its selection_status, such as
+     * "ACTIVE (EXPLICIT)", INACTIVE (its folder exists but it is not selected), NOT_FOUND (no such extension), or UNKNOWN (extension-analyzer could not decide). Empty for an
      * API endpoint, which is not an extension.
      */
     static String extensionStatus(String component, Map<String, String> statuses) {

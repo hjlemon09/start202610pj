@@ -133,7 +133,10 @@ extension-analyzer의 `extension-activation.csv`에서 같은 이름(대소문�
 
 | 값 | 의미 | `selection_status` |
 |---|---|---|
-| `ACTIVE` | 활성 | `EXPLICIT`, `AUTOLOAD`, `PLATFORM`, `DEPENDENCY` |
+| `ACTIVE (EXPLICIT)` | 활성. `localextensions.xml`에서 직접 지정됨 | `EXPLICIT` |
+| `ACTIVE (AUTOLOAD)` | 활성. `<path autoload="true">`로 포함됨 | `AUTOLOAD` |
+| `ACTIVE (PLATFORM)` | 활성. `bin/platform/ext`의 기본 자동 로드 | `PLATFORM` |
+| `ACTIVE (DEPENDENCY)` | 활성. 선택된 extension의 `requires-extension`으로 포함됨 | `DEPENDENCY` |
 | `INACTIVE` | 비활성(extension은 있지만 선택되지 않음) | `NOT_SELECTED` |
 | `NOT_FOUND` | extension 자체를 찾을 수 없음 | (행이 없음) |
 | `UNKNOWN` | extension은 있지만 활성인지 판단할 수 없음 | `UNKNOWN` |

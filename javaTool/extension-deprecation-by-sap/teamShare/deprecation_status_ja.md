@@ -10,7 +10,11 @@ SAP 公式の非推奨一覧「Deprecation Status」の各項目について、�
 | `Mitigation plan`(対応方針) | `Mitigation plan (ja)` | M1〜M6 |
 
 - `in_route`: 調査対象の extension 自身、またはその依存先に含まれるもの(影響があるもの)は `TRUE`、それ以外は `FALSE`
-- `extension_status`: 現行環境での状態。`ACTIVE`(有効)、`INACTIVE`(無効。extension は存在する)、`NOT_FOUND`(extension が見つからない)、`UNKNOWN`(判断できない)。API エンドポイントは空
+- `extension_status`: 現行環境での状態。`ACTIVE (…)`(有効。括弧内は有効になった理由)、`INACTIVE`(無効。extension は存在する)、`NOT_FOUND`(extension が見つからない)、`UNKNOWN`(判断できない)。API エンドポイントは空
+  - `ACTIVE (EXPLICIT)`: `localextensions.xml` で直接指定
+  - `ACTIVE (AUTOLOAD)`: `<path autoload="true">` の検索範囲内で見つかった
+  - `ACTIVE (PLATFORM)`: `bin/platform/ext` 配下の標準の自動ロード
+  - `ACTIVE (DEPENDENCY)`: 有効な extension の `requires-extension` をたどって含まれた
 - 対象: SAP Commerce Cloud 2211 の [Deprecation Status](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bb15ed586691014a948d1553f4947cf.html?version=v2211)(2026-12-22 時点、112 件)
 - SAP の公式訳ではなく、内容を伝えるための参考訳です。正確な内容は英語の原文で確認してください。
 - 訳の列が `(未翻訳)` の行は、上記の時点より後に追加・変更された文言です。英語の列を確認してください。

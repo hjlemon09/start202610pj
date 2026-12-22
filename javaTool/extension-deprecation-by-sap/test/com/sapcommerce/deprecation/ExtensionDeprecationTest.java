@@ -139,8 +139,8 @@ public final class ExtensionDeprecationTest {
 
         // 2c. selection_status -> extension_status; another or an incomplete extension-analyzer result is warned about.
         java.util.Map<String, String> statuses = ExtensionDeprecation.readStatuses(act.resolve("extension-activation.csv"));
-        check(statuses.equals(java.util.Map.of("shop", "ACTIVE", "commerceservices", "ACTIVE", "b2bcommerce", "INACTIVE",
-                "core", "UNKNOWN", "a", "ACTIVE", "p", "ACTIVE")), "statuses " + statuses);
+        check(statuses.equals(java.util.Map.of("shop", "ACTIVE (EXPLICIT)", "commerceservices", "ACTIVE (DEPENDENCY)", "b2bcommerce", "INACTIVE",
+                "core", "UNKNOWN", "a", "ACTIVE (AUTOLOAD)", "p", "ACTIVE (PLATFORM)")), "statuses " + statuses);
         Path act2 = root.resolve("act2");
         Files.createDirectories(act2);
         Files.copy(act.resolve("extension-activation.csv"), act2.resolve("extension-activation.csv"));
@@ -191,11 +191,11 @@ public final class ExtensionDeprecationTest {
 
     /** Expected rows of a target for the 5 rows of the test list; an empty route means that it is not on a route. */
     private static String rows(String target, String commerceservices, String ghost, String b2bcommerce) {
-        return row(target, commerceservices, "ACTIVE", "commerceservices", "Commerce", "2211.20", "2211.40", "replaced, see \"new\"", "use X")
+        return row(target, commerceservices, "ACTIVE (DEPENDENCY)", "commerceservices", "Commerce", "2211.20", "2211.40", "replaced, see \"new\"", "use X")
                 + row(target, ghost, "NOT_FOUND", "Ghost", "Core", "2211.20", "2211.40", "unused", "remove")
                 + row(target, "", "NOT_FOUND", "somethingelse", "Core", "2211.20", "2211.40", "other", "none")
                 + row(target, b2bcommerce, "INACTIVE", "b2bcommerce", "B2B", "2211.30", "2211.50", "\u65E7\u6A5F\u80FD", "\u79FB\u884C")
-                + row(target, commerceservices, "ACTIVE", "commerceservices", "Commerce", "2211.40", "2211.60", "second row", "use Y");
+                + row(target, commerceservices, "ACTIVE (DEPENDENCY)", "commerceservices", "Commerce", "2211.40", "2211.60", "second row", "use Y");
     }
 
     private static String row(String target, String route, String status, String component, String module, String announced,
