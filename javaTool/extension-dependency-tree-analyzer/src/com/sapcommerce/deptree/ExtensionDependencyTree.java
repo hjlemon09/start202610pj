@@ -229,7 +229,7 @@ public final class ExtensionDependencyTree {
                     "route_end_relative_path", "route_end_absolute_path", "end_reason");
             Csv.row(related, "extension_no", "extension", "relative_path", "absolute_path", "route", "route_end",
                     "route_end_relative_path", "route_end_absolute_path", "end_reason", "is-related-to",
-                    "is-related-to_relative_path", "is-related-to_absolute_path");
+                    "related_extension", "related_extension_relative_path", "related_extension_absolute_path");
             ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends, related);
             int done = 0;
             for (Target t : targets) {
@@ -300,9 +300,10 @@ public final class ExtensionDependencyTree {
         }
     }
 
-    private void relatedRow(List<Object> route, String name, String relativePath, String absolutePath) throws IOException {
+    private void relatedRow(List<Object> route, String isRelated, String name, String relativePath, String absolutePath)
+            throws IOException {
         List<Object> row = new ArrayList<>(route);
-        row.addAll(List.of(name, relativePath, absolutePath));
+        row.addAll(List.of(isRelated, name, relativePath, absolutePath));
         Csv.row(related, row.toArray());
     }
 
@@ -329,13 +330,13 @@ public final class ExtensionDependencyTree {
                 depth == 0 ? e.display() : levels[depth - 1], end == null ? "" : end.relativeDir(),
                 end == null ? "" : end.absolutePath(), reason);
         Csv.row(ends, endRow.toArray());
-        // One row per bin/custom extension on the route (start included, each once); one row with empty values without any.
+        // One row per bin/custom extension on the route other than the start (each once): TRUE; one FALSE row without any.
         Set<Extension> customs = new LinkedHashSet<>();
-        if (e.isCustom()) customs.add(e);
         for (int i = 0; i < depth; i++)
-            if (levelExtensions[i] != null && levelExtensions[i].isCustom()) customs.add(levelExtensions[i]);
-        if (customs.isEmpty()) relatedRow(endRow, "", "", "");
-        for (Extension c : customs) relatedRow(endRow, c.name(), c.relativeDir(), c.absolutePath());
+            if (levelExtensions[i] != null && levelExtensions[i].isCustom() && !levelExtensions[i].name().equals(e.name()))
+                customs.add(levelExtensions[i]);
+        if (customs.isEmpty()) relatedRow(endRow, "FALSE", "", "", "");
+        for (Extension c : customs) relatedRow(endRow, "TRUE", c.name(), c.relativeDir(), c.absolutePath());
         current.routes++;
         current.maxDepth = Math.max(current.maxDepth, depth);
         switch (reason) {

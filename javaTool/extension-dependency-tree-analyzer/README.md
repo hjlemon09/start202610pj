@@ -152,20 +152,21 @@ static final String OUT_DIR = "reports";
 
 ### `route-related-custom.csv`
 
-경로에 나오는 `bin/custom`의 extension을 `is-related-to`에 적습니다. **경로 하나 × 그 경로에 나오는 `bin/custom` extension 하나**가 한 행입니다. 형식(UTF-8 BOM, CRLF, 모든 값에 따옴표)은 같습니다.
+경로에 시작 extension **자신 이외의** `bin/custom` extension이 나오는지를 `is-related-to`에 적습니다. **경로 하나 × 그 경로에 나오는 다른 `bin/custom` extension 하나**가 한 행입니다. 형식(UTF-8 BOM, CRLF, 모든 값에 따옴표)은 같습니다.
 
 | 열 | 내용 |
 |---|---|
 | `extension_no` … `end_reason` | 경로 정보. `route-ends.csv`의 열과 같음(같은 순서, 같은 값) |
-| `is-related-to` | 경로에 나오는 `bin/custom` extension의 이름(표시 없이 이름만) |
-| `is-related-to_relative_path`, `is-related-to_absolute_path` | 그 extension의 폴더와 절대 경로 폴더 |
+| `is-related-to` | 경로에 자신 이외의 `bin/custom` extension이 있으면 `TRUE`, 없으면 `FALSE` |
+| `related_extension` | 그 `bin/custom` extension의 이름(표시 없이 이름만). `FALSE`면 빈 값 |
+| `related_extension_relative_path`, `related_extension_absolute_path` | 그 extension의 폴더와 절대 경로 폴더. `FALSE`면 빈 값 |
 
 - `bin/custom`인지는 표시 `(custom)`과 같은 기준(절대 경로)으로 봅니다.
-- 시작 extension도 경로에 포함됩니다. 따라서 시작 extension이 `bin/custom`에 있으면 그 자신도 `is-related-to`에 나옵니다.
-- `bin/custom` extension이 여러 개면 경로에 나온 순서대로 행이 나뉩니다. 순환(`CYCLE`)으로 같은 extension이 다시 나와도 한 번만 씁니다.
-- `bin/custom` extension이 하나도 없는 경로는 `is-related-to` 열들이 빈 값인 한 행으로 씁니다.
+- 시작 extension은 `bin/custom`에 있어도 세지 않습니다. 순환(`CYCLE`)으로 경로 끝에 다시 나와도 마찬가지입니다.
+- 해당하는 extension이 여러 개면 경로에 나온 순서대로 행이 나뉩니다. 같은 extension은 한 번만 씁니다.
+- 해당하는 extension이 없는 경로는 `FALSE`인 한 행으로 씁니다.
 
-예: `shop (custom) > shopfacades (custom) > core (standard)`는 `is-related-to`가 `shop`인 행과 `shopfacades`인 행, 두 행이 됩니다.
+예: `shop (custom) > shopfacades (custom) > core (standard)`는 `TRUE`, `shopfacades`인 한 행, `shop (custom) > core (standard)`는 `FALSE`인 한 행이 됩니다.
 
 ### `targets.csv`, `summary.csv`
 
