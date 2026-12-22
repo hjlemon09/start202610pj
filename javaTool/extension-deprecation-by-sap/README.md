@@ -37,6 +37,7 @@ extension-analyzer ──▶ extension-dependency-tree-analyzer ──(route-end
    - 찾지 못한 의존(`NOT_FOUND`)의 이름도 경로에 있으므로 비교 대상입니다.
 3. deprecation 목록의 각 행에 대해 `Deprecated Component`가 2.의 extension 이름 중 하나와 **일치**하면 리포트에 씁니다.
    - 일치는 앞뒤 공백을 떼고 **대소문자를 무시한 완전 일치**입니다. 부분 일치(예: `commerceservices`와 `commerceservices extension`)는 일치로 보지 않습니다.
+   - 단, `Deprecated Component` 끝의 ` (legacy)`는 떼고 비교합니다(예: `promotions (legacy)`는 extension `promotions`와 일치). SAP 공식 목록이 일부 extension 이름에 붙이는 표시이기 때문입니다. 리포트에는 목록의 값 그대로 씁니다.
    - 같은 행은 경로의 여러 extension과 일치해도 한 번만 씁니다. 행 순서는 input 파일의 순서입니다.
 4. 일치한 행의 `route` 열에, 대상 extension에서 그 `Deprecated Component`까지의 경로를 씁니다.
    - 형식은 `shop > shopfacades > commerceservices`처럼 extension 이름을 ` > `로 잇습니다(표시 ` (custom)` 등은 뗌). 대상 extension 자신이 일치하면 `shop`처럼 자신만 씁니다.
@@ -100,13 +101,25 @@ JVM 옵션은 `EXTENSION_DEPRECATION_BY_SAP_OPTS`로 넘깁니다.
 | `Investigation target extension` | 항상 조사 대상 extension 자신 |
 | `route` | 대상 extension에서 `Deprecated Component`까지의 가장 짧은 경로(위 「조사 방법」 4.) |
 | `depth` | 그 경로의 단계 수. 대상 extension 자신이 일치하면 `0`, 직접 의존이면 `1` |
+| `Deprecated Component Type` | `Deprecated Component`의 구분(아래 「`Deprecated Component Type`의 값」) |
 | `Deprecated Component` … `Mitigation plan` | 일치한 input 행의 같은 이름 열의 값 그대로 |
 
 일치하는 행이 없으면 헤더만 있는 파일이 됩니다. 파일 이름에 쓸 수 없는 문자는 `_`로 바꿉니다. 대상 이름이 `targets`, `summary`, `agg_result`이면 앞에 `_`를 붙입니다.
 
+#### `Deprecated Component Type`의 값
+
+SAP 공식 문서 [Deprecation Status](https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bb15ed586691014a948d1553f4947cf.html?version=v2211)(2211)의 `Deprecated Component`는 두 종류입니다.
+
+| 값 | 조건 | 예 |
+|---|---|---|
+| `API_ENDPOINT` | HTTP 메서드(`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) 뒤에 공백과 `/`로 시작하는 경로가 옴(대소문자 무시) | `GET /{baseSiteId}/vouchers/{code}` |
+| `EXTENSION` | 그 밖의 모든 값(extension, AddOn) | `addonsupport`, `promotions (legacy)` |
+
+리포트에는 extension 이름과 일치한 행만 나오므로, 보통은 `EXTENSION`만 나옵니다(아래 「한계」).
+
 ### `agg_result.csv` (모든 대상의 취합)
 
-모든 조사 대상의 `<조사 대상 extension>.csv`의 행을 한 파일에 모은 것입니다. 열은 대상별 파일과 같고(`Investigation target extension`, `route`, `depth`, `Deprecated Component` … `Mitigation plan`), 행 순서는 대상의 순서(`targets.csv`와 같음), 대상 안에서는 input 파일의 순서입니다. 일치하는 행이 없는 대상은 행이 없습니다(헤더만 있는 경우도 있음).
+모든 조사 대상의 `<조사 대상 extension>.csv`의 행을 한 파일에 모은 것입니다. 열은 대상별 파일과 같고(`Investigation target extension`, `route`, `depth`, `Deprecated Component Type`, `Deprecated Component` … `Mitigation plan`), 행 순서는 대상의 순서(`targets.csv`와 같음), 대상 안에서는 input 파일의 순서입니다. 일치하는 행이 없는 대상은 행이 없습니다(헤더만 있는 경우도 있음).
 
 ### `targets.csv`, `summary.csv`
 
@@ -123,5 +136,5 @@ JVM 옵션은 `EXTENSION_DEPRECATION_BY_SAP_OPTS`로 넘깁니다.
 
 ## 한계
 
-- `Deprecated Component`는 extension 이름과의 완전 일치만 봅니다. 클래스명, 기능명, 여러 이름을 한 칸에 적은 행은 일치하지 않습니다.
+- `Deprecated Component`는 extension 이름과의 완전 일치(끝의 ` (legacy)`는 제외)만 봅니다. 클래스명, 기능명, 여러 이름을 한 칸에 적은 행은 일치하지 않습니다. API 엔드포인트(`API_ENDPOINT`) 행도 일치하지 않습니다.
 - extension-dependency-tree-analyzer가 `level30`보다 깊이 따라가지 않은 extension(`DEPTH_LIMIT`)은 비교되지 않습니다(`summary.csv`에 경고).

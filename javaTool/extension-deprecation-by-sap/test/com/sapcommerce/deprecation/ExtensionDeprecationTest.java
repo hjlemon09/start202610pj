@@ -72,16 +72,16 @@ public final class ExtensionDeprecationTest {
         check(r.inputRows() == 5 && r.complete(), "rows " + r.inputRows());
         check(r.targets().stream().map(ExtensionDeprecation.Target::name).toList().equals(List.of("shop", "lonely", "b2bext")),
                 "targets " + r.targets());
-        String head = "\uFEFF\"Investigation target extension\",\"route\",\"depth\",\"Deprecated Component\",\"Module\",\"Announced deprecation with\","
+        String head = "\uFEFF\"Investigation target extension\",\"route\",\"depth\",\"Deprecated Component Type\",\"Deprecated Component\",\"Module\",\"Announced deprecation with\","
                 + "\"Planned deletion\",\"Reason for deprecation\",\"Mitigation plan\"\r\n";
         String shop = Files.readString(r.reportDir().resolve("shop.csv"), StandardCharsets.UTF_8);
         check(shop.equals(head
-                + "\"shop\",\"shop > commerceservices\",\"1\",\"commerceservices\",\"Commerce\",\"2211.20\",\"2211.40\",\"replaced, see \"\"new\"\"\",\"use X\"\r\n"
-                + "\"shop\",\"shop > ghost\",\"1\",\"Ghost\",\"Core\",\"2211.20\",\"2211.40\",\"unused\",\"remove\"\r\n"
-                + "\"shop\",\"shop > commerceservices\",\"1\",\"commerceservices\",\"Commerce\",\"2211.40\",\"2211.60\",\"second row\",\"use Y\"\r\n"), "shop:\n" + shop);
+                + "\"shop\",\"shop > commerceservices\",\"1\",\"EXTENSION\",\"commerceservices\",\"Commerce\",\"2211.20\",\"2211.40\",\"replaced, see \"\"new\"\"\",\"use X\"\r\n"
+                + "\"shop\",\"shop > ghost\",\"1\",\"EXTENSION\",\"Ghost\",\"Core\",\"2211.20\",\"2211.40\",\"unused\",\"remove\"\r\n"
+                + "\"shop\",\"shop > commerceservices\",\"1\",\"EXTENSION\",\"commerceservices\",\"Commerce\",\"2211.40\",\"2211.60\",\"second row\",\"use Y\"\r\n"), "shop:\n" + shop);
         check(Files.readString(r.reportDir().resolve("lonely.csv"), StandardCharsets.UTF_8).equals(head), "lonely: header only");
         String b2b = Files.readString(r.reportDir().resolve("b2bext.csv"), StandardCharsets.UTF_8);
-        check(b2b.equals(head + "\"b2bext\",\"b2bext > b2bcommerce\",\"1\",\"b2bcommerce\",\"B2B\",\"2211.30\",\"2211.50\",\"\u65E7\u6A5F\u80FD\",\"\u79FB\u884C\"\r\n"),
+        check(b2b.equals(head + "\"b2bext\",\"b2bext > b2bcommerce\",\"1\",\"EXTENSION\",\"b2bcommerce\",\"B2B\",\"2211.30\",\"2211.50\",\"\u65E7\u6A5F\u80FD\",\"\u79FB\u884C\"\r\n"),
                 "b2bext:\n" + b2b);
         // agg_result.csv: the rows of every target's report in one file, in the order of the targets.
         String agg = Files.readString(r.reportDir().resolve("agg_result.csv"), StandardCharsets.UTF_8);
@@ -104,7 +104,19 @@ public final class ExtensionDeprecationTest {
         check(r.targets().get(0).status().equals("NOT_IN_REPORT") && r.targets().get(0).matchedRows() == 2,
                 "commerceservices " + r.targets().get(0));
         check(r.targets().get(1).name().equals("shop") && r.targets().get(1).matchedRows() == 3, "shop " + r.targets().get(1));
-        check(Files.readString(r.reportDir().resolve("ghost.csv"), StandardCharsets.UTF_8).contains("\"ghost\",\"ghost\",\"0\",\"Ghost\""), "ghost");
+        check(Files.readString(r.reportDir().resolve("ghost.csv"), StandardCharsets.UTF_8).contains("\"ghost\",\"ghost\",\"0\",\"EXTENSION\",\"Ghost\""), "ghost");
+
+        // 2b. "(legacy)" after the name is ignored when comparing, but written as it is; other labels still differ.
+        Path legacy = root.resolve("legacy.csv");
+        Files.writeString(legacy, String.join("\r\n",
+                "Deprecated Component,Module,Announced deprecation with,Planned deletion,Reason for deprecation,Mitigation plan",
+                "core (legacy),base-commerce,2211-jdk21.18,TBD,r,m",
+                "commerceservices (other),x,1,2,r,m",
+                "GET /core,x,1,2,r,m", ""));
+        r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(legacy, newest, List.of("shop"), out));
+        String legacyShop = Files.readString(r.reportDir().resolve("shop.csv"), StandardCharsets.UTF_8);
+        check(legacyShop.equals(head + "\"shop\",\"shop > commerceservices > core\",\"2\",\"EXTENSION\",\"core (legacy)\","
+                + "\"base-commerce\",\"2211-jdk21.18\",\"TBD\",\"r\",\"m\"\r\n"), "legacy:\n" + legacyShop);
 
         // 3. Errors: two CSVs in the input folder, a missing column.
         Files.writeString(input.resolve("other.csv"), "Deprecated Component,Module\r\nx,y\r\n");
@@ -113,6 +125,11 @@ public final class ExtensionDeprecationTest {
                 "missing");
 
         check(ExtensionDeprecation.name("oldaddon (standard, deprecated)").equals("oldaddon"), "label");
+        for (String c : List.of("GET /{baseSiteId}/vouchers/{code}", " delete  /{baseSiteId}/users/{userId}/mobilenumber ",
+                "PATCH /{baseSiteId}/users/{userId}/carts/{cartId}/save"))
+            check(ExtensionDeprecation.componentType(c).equals("API_ENDPOINT"), "endpoint " + c);
+        for (String c : List.of("addonsupport", "promotions (legacy)", "getextension", "y2ysync"))
+            check(ExtensionDeprecation.componentType(c).equals("EXTENSION"), "extension " + c);
         System.out.println("OK");
     }
 

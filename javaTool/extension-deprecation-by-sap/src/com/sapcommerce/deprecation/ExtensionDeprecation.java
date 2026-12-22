@@ -31,6 +31,13 @@ public final class ExtensionDeprecation {
     public static final String ROUTE_COLUMN = "route";
     /** Column after ROUTE_COLUMN: number of levels from the target to the Deprecated Component (the target itself = 0). */
     public static final String DEPTH_COLUMN = "depth";
+    /** Column before "Deprecated Component": what kind of component it is, see {@link #componentType}. */
+    public static final String TYPE_COLUMN = "Deprecated Component Type";
+    public static final String TYPE_EXTENSION = "EXTENSION", TYPE_API_ENDPOINT = "API_ENDPOINT";
+    /** "GET /{baseSiteId}/vouchers/{code}": an HTTP method and a path. */
+    private static final Pattern ENDPOINT = Pattern.compile("(?i)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\\s+/.*");
+    /** " (legacy)" that SAP's Deprecation Status page puts after some extension names: "promotions (legacy)". */
+    private static final Pattern LEGACY = Pattern.compile("(?i)\\s*\\(legacy\\)\\s*$");
     /** Rows of every target's report in one file (same columns), in the order of the targets. */
     public static final String AGG_RESULT = "agg_result.csv";
     /** Separator of the extensions in the route column. */
@@ -116,6 +123,7 @@ public final class ExtensionDeprecation {
         header.add(TARGET_COLUMN);
         header.add(ROUTE_COLUMN);
         header.add(DEPTH_COLUMN);
+        header.add(TYPE_COLUMN);
         header.addAll(INPUT_COLUMNS);
         try (BufferedWriter agg = Csv.writer(reportDir.resolve(AGG_RESULT))) {
             Csv.row(agg, header.toArray());
@@ -136,12 +144,13 @@ public final class ExtensionDeprecation {
                 try (BufferedWriter out = Csv.writer(reportDir.resolve(file))) {
                     Csv.row(out, header.toArray());
                     for (List<String> d : deprecations) {
-                        Reach reach = onRoutes.get(key(d.get(0)));
+                        Reach reach = onRoutes.get(componentKey(d.get(0)));
                         if (reach == null) continue;
                         List<Object> row = new ArrayList<>();
                         row.add(name);
                         row.add(reach.route());
                         row.add(reach.depth());
+                        row.add(componentType(d.get(0)));
                         row.addAll(d);
                         Csv.row(out, row.toArray());
                         Csv.row(agg, row.toArray());
@@ -267,9 +276,22 @@ public final class ExtensionDeprecation {
         return routes;
     }
 
+    /**
+     * Kind of a "Deprecated Component" of SAP's Deprecation Status page: API_ENDPOINT for an HTTP method followed by a
+     * path, EXTENSION for everything else (the page lists only extensions and AddOns besides the endpoints).
+     */
+    static String componentType(String component) {
+        return ENDPOINT.matcher(component.trim()).matches() ? TYPE_API_ENDPOINT : TYPE_EXTENSION;
+    }
+
     /** Extension name without the label of extension-dependency-tree-analyzer. */
     static String name(String labelled) {
         return LABEL.matcher(labelled.trim()).replaceFirst("").trim();
+    }
+
+    /** Key that a "Deprecated Component" is compared by: without " (legacy)". */
+    private static String componentKey(String component) {
+        return key(LEGACY.matcher(component).replaceFirst(""));
     }
 
     private static String key(String name) {
