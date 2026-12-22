@@ -112,12 +112,13 @@ yacceleratorstorefront.additionalWebSpringConfigs.acceleratorstorefrontcommons=c
 
 ### SAP 공식 문서
 
-- **acceleratorstorefrontcommons AddOn** (Accelerators, Version 2205) — `commonweb Folder`, `Installation` 절
-  https://help.sap.com/docs/SAP_COMMERCE/4c33bf189ab9409e84e589295c36d96e/8abe0978866910149e909bc3753ba6ef.html?locale=en-US
+- **acceleratorstorefrontcommons AddOn** (Accelerators, Version 2211) — `commonweb Folder`, `Installation` 절
+  https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/7e47d40a176d48ba914b50957d003804/8abe0978866910149e909bc3753ba6ef.html?locale=en-US&version=v2211
+  (목차에서는 B2C Accelerator 아래에 있지만 B2B 등 여러 Accelerator가 함께 쓰는 공통 AddOn의 페이지이며, B2B 전용 페이지는 따로 없음)
 - **Extensions and AddOns** (확장 목록: acceleratorstorefrontcommons의 설명과 deprecated 버전 2205)
-  https://help.sap.com/docs/SAP_COMMERCE/c5613bd3cc9942efb74d017b40eb0892/8bc0c14886691014a0d4f274a720596f.html
+  https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bc0c14886691014a0d4f274a720596f.html?version=v2211
 - **Deprecation Status**
-  https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bb15ed586691014a948d1553f4947cf.html
+  https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bb15ed586691014a948d1553f4947cf.html?version=v2211
 
 ### 참고 (비공식)
 
