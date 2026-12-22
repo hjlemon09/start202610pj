@@ -102,10 +102,10 @@ public final class ExtensionDependencyTreeTest {
         List<String> relatedLines = Files.readAllLines(r.reportDir().resolve("route-related-custom.csv"), StandardCharsets.UTF_8);
         check(relatedLines.get(0).equals("\uFEFF\"extension_no\",\"extension\",\"relative_path\",\"absolute_path\",\"selection_status\","
                 + "\"is-related-to-custom(per original extension)\",\"route\",\"route_end\",\"route_end_relative_path\",\"route_end_absolute_path\","
-                + "\"end_reason\",\"related_extension\",\"related_extension_relative_path\",\"related_extension_absolute_path\""),
+                + "\"end_reason\",\"related_extension\",\"related_route\",\"related_extension_relative_path\",\"related_extension_absolute_path\""),
                 "route-related-custom header: " + relatedLines.get(0));
         check(relatedLines.get(1).contains("shop\",\"EXPLICIT\",\"TRUE\",\"shop (custom) > ")
-                && relatedLines.get(3).endsWith(",\"NOT_FOUND\",\"\",\"\",\"\""), "route-related-custom rows: " + relatedLines);
+                && relatedLines.get(3).endsWith(",\"NOT_FOUND\",\"\",\"\",\"\",\"\""), "route-related-custom rows: " + relatedLines);
         // The other columns are those of route-ends.csv.
         List<Map<String, String>> endRows = Csv.read(r.reportDir().resolve("route-ends.csv"));
         List<Map<String, String>> relatedRows = Csv.read(r.reportDir().resolve("route-related-custom.csv"));
@@ -137,6 +137,15 @@ public final class ExtensionDependencyTreeTest {
         // The start extension that appears again at the end of a cycle is not a related one.
         check(related(r).stream().filter(l -> l.startsWith("cyc1 ")).toList().equals(List.of(
                 "cyc1 (custom) > cyc2 (custom) > cyc1 (custom)|CYCLE|TRUE|cyc2|bin/custom/cyc2")), "related cycle");
+        // related_route: the route cut after related_extension; several rows of one route get longer ones.
+        List<Map<String, String>> deep29 = Csv.read(r.reportDir().resolve("route-related-custom.csv")).stream()
+                .filter(m -> m.get("extension").equals("deep29 (custom)")).toList();
+        check(deep29.stream().map(m -> m.get("route") + "|" + m.get("related_extension") + "|" + m.get("related_route")).toList().equals(List.of(
+                "deep29 (custom) > deep30 (custom) > deep31 (custom)|deep30|deep29 (custom) > deep30 (custom)",
+                "deep29 (custom) > deep30 (custom) > deep31 (custom)|deep31|deep29 (custom) > deep30 (custom) > deep31 (custom)")),
+                "related_route: " + deep29);
+        check(Csv.read(r.reportDir().resolve("route-related-custom.csv")).stream().allMatch(m -> m.get("related_extension").isEmpty()
+                ? m.get("related_route").isEmpty() : m.get("route").startsWith(m.get("related_route"))), "related_route is the start of route");
         // is-related-to-custom: one value per start extension, TRUE exactly when one of its rows has a related_extension.
         Map<String, Set<String>> values = new java.util.HashMap<>();
         Set<String> withRelated = new java.util.HashSet<>(), starts = new java.util.HashSet<>();

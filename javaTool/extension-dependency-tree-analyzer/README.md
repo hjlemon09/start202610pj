@@ -161,6 +161,7 @@ static final String OUT_DIR = "reports";
 | `is-related-to-custom(per original extension)` | **시작 extension마다 하나의 값**(그 extension의 모든 행이 같음). 자신 이외의 `bin/custom` extension이 나오는 경로가 하나라도 있으면 `TRUE`, 전혀 없으면 `FALSE` |
 | `route`, `route_end`, `route_end_relative_path`, `route_end_absolute_path`, `end_reason` | 경로 정보. `route-ends.csv`와 같음 |
 | `related_extension` | **그 행의 경로**에 나오는, 자신 이외의 `bin/custom` extension의 이름(표시 없이 이름만). 그 경로에 없으면 빈 값 |
+| `related_route` | `route` 중 시작 extension부터 `related_extension`까지의 부분(` > `로 이음, 이름 뒤에 표시). `related_extension`이 없으면 빈 값 |
 | `related_extension_relative_path`, `related_extension_absolute_path` | `related_extension`의 폴더와 절대 경로 폴더. 없으면 빈 값 |
 
 - `bin/custom`인지는 표시 `(custom)`과 같은 기준(절대 경로)으로 봅니다.
@@ -170,11 +171,11 @@ static final String OUT_DIR = "reports";
 
 예:
 
-| `route` | `is-related-to-custom(per original extension)` | `related_extension` |
-|---|---|---|
-| `shop (custom) > shopfacades (custom) > core (standard)` | `TRUE` | `shopfacades` |
-| `shop (custom) > core (standard)` | `TRUE` | (빈 값) |
-| `shopfacades (custom) > core (standard)` | `FALSE` | (빈 값) |
+| `route` | `is-related-to-custom(per original extension)` | `related_extension` | `related_route` |
+|---|---|---|---|
+| `shop (custom) > shopfacades (custom) > core (standard)` | `TRUE` | `shopfacades` | `shop (custom) > shopfacades (custom)` |
+| `shop (custom) > core (standard)` | `TRUE` | (빈 값) | (빈 값) |
+| `shopfacades (custom) > core (standard)` | `FALSE` | (빈 값) | (빈 값) |
 
 ### `targets.csv`, `summary.csv`
 
