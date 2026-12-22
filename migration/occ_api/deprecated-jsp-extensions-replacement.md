@@ -3,7 +3,7 @@
 ## 문서 정보
 
 - 조사일: 2026-12-18
-- 갱신일: 2026-12-22(`commerceorgaddon`, `selectivecartsplitlistaddon`의 짝지은 근거와 판정을 [D09][d09], [D11][d11], [D12][d12]로 보완하고, `commerceorgaddon`의 백엔드를 [D13][d13]으로 확인. `selectivecartaddon`으로 이행할 이유가 없다는 점과, 이 AddOn 없이 활성화하는 방법에 대한 Joule의 답변([D14][d14])을 추가)
+- 갱신일: 2026-12-22(`commerceorgaddon`, `selectivecartsplitlistaddon`의 짝지은 근거와 판정을 [D09][d09], [D11][d11], [D12][d12]로 보완하고, `commerceorgaddon`의 백엔드를 [D13][d13]으로 확인. `selectivecartaddon`으로 이행할 이유가 없다는 점을 추가)
 - 대상: SAP Commerce **2211**(Composable Storefront 2211 가이드)
 - 질문: mstorefront(JSP Storefront)를 mocc(OCC) 기반으로 이행할 때, mstorefront가 의존하는 deprecated 엑스텐션 5개에 대해 SAP가 어떤 migration plan(이전 계획)을 상정하는지 찾아보면 어떤 엑스텐션이 그 기능을 대신하는지 알 수 있는가
 - 대상 엑스텐션: `acceleratorstorefrontcommons`, `addonsupport`, `assistedservicestorefront`, `commerceorgaddon`, `selectivecartsplitlistaddon`
@@ -68,14 +68,12 @@
 | `addonsupport` | 해당 기능 없음 | **추론.** 특정 기능에 속하지 않는 AddOn 설치 구조의 기반이므로 Matrix에서 짝을 찾지 않았다. | 없음 | **이행 후 불필요(추론).** JSP Storefront에 AddOn을 설치하는 구조의 기반이다. OCC는 AddOn이 아닌 extension 기반 구조로 Web 컨텍스트에 통합된다. [D10][d10] |
 
 - "추론"으로 표시한 행은 공식 문서에 대체 관계가 적혀 있지 않고, 엑스텐션의 역할과 OCC 구조에서 판단한 것이다.
-- `Selective Cart`가 JSP용 AddOn인 `selectivecartaddon`을 요구한다는 점은 문서에 적힌 그대로다. 그러나 이 AddOn도 deprecated이므로 이행 대상으로 삼지 않는다. 기능이 필요하면 이 AddOn 없이 CMS 컴포넌트 데이터와 cart 설정만으로 동작하는지 검증하고, 동작하지 않으면 커스텀 OCC API로 구현하는 방법을 검토한다.
-  - SAP 공식 AI인 Joule은 Composable Storefront(버전 5 기준)의 Selective Cart가 `selectivecartaddon` 없이도 CMS 컴포넌트 데이터와 cart 설정으로 활성화된다고 답변했다. 참조 페이지는 [D14][d14]이다.
-  - 그 페이지에서 CMS 컴포넌트 데이터와 cart 설정으로 활성화한다는 점은 확인된다. 그러나 Requirements에는 `selectivecartaddon`도 필요하다고 적혀 있다(버전 5.0, 2211 모두. [D14][d14] [D07][d07]). 「없이도」라는 부분은 공식 문서로 확인되지 않으므로, 실제 환경에서 검증한 후 채택한다.
+- `Selective Cart`가 JSP용 AddOn인 `selectivecartaddon`을 요구한다는 점은 문서에 적힌 그대로다. 그러나 이 AddOn도 deprecated이므로 이행 대상으로 삼지 않는다. 기능이 필요하면 이 AddOn 없이 동작하는지 검증하고, 동작하지 않으면 커스텀 OCC API로 구현하는 방법을 검토한다.
 - mocc가 이 엑스텐션들에 `requires-extension`으로 의존하고 있으면, 위 대응과 별도로 그 의존을 끊어야 이행이 끝난다. 의존 경로는 extension-dependency-tree-analyzer의 결과로 확인한다.
 
 ## 4. 출처
 
-모두 SAP Help Portal이며 2026-12-18에 확인했다. [D11][d11]~[D14][d14]와 [D09][d09]의 엑스텐션 역할은 2026-12-22에 확인했다.
+모두 SAP Help Portal이며 2026-12-18에 확인했다. [D11][d11]~[D13][d13]과 [D09][d09]의 엑스텐션 역할은 2026-12-22에 확인했다.
 
 | ID | 문서 | 확인 내용 |
 |---|---|---|
@@ -92,7 +90,6 @@
 | [D11][d11] | selectivecartsplitlistaddon AddOn | Commerce Cloud 2211 Accelerators. 장바구니 페이지에 나중에 구매할 상품 영역을 추가. `selectivecartaddon`과의 동시 설치 금지 |
 | [D12][d12] | Schematics | Composable Storefront 가이드. `@spartacus/organization`이 B2B Commerce Organization에 필요한 기능을 포함 |
 | [D13][d13] | de.hybris.platform.b2bocc.v2.controllers (Javadoc) | Commerce 2211. `OrgUnitsController`, `OrgCustomerManagementController`, `OrgUnitUserGroupsController`, `BudgetManagementController`, `B2BCostCentersController`, `OrderApprovalPermissionsController` |
-| [D14][d14] | Selective Cart(버전 5.0) | Composable Storefront 5.0 가이드(Storefront Development Guide > Storefront Features). CMS 컴포넌트 데이터와 cart 설정으로 활성화. Requirements는 [D07][d07]과 같이 `selectivecartaddon`을 요구 |
 
 [d01]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bb15ed586691014a948d1553f4947cf.html?version=v2211
 [d02]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/1f1c6885781a4267a99c5d619d1f1edd.html?version=v2211
@@ -107,4 +104,3 @@
 [d11]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/7e47d40a176d48ba914b50957d003804/8a563cf7d503410c9c9e2ac3806c01d6.html?version=v2211
 [d12]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/cfcf687ce2544bba9799aa6c8314ecd0/e38d45609de04412920a7fc9c13d41e3.html?locale=en-US
 [d13]: https://help.sap.com/doc/9fef7037b3304324b8891e84f19f2bf3/2211/en-US/de/hybris/platform/b2bocc/v2/controllers/package-summary.html
-[d14]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/eaef8c61b6d9477daf75bff9ac1b7eb4/c202453f2e7e4499930689dc65a1ecbd.html?version=5.0
