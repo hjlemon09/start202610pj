@@ -150,6 +150,23 @@ static final String OUT_DIR = "reports";
 | `route_end_relative_path`, `route_end_absolute_path` | 맨 끝 extension의 폴더와 절대 경로 폴더. 찾지 못한 extension(`NOT_FOUND`)은 빈 값 |
 | `end_reason` | 경로가 끝난 이유(`dependency-routes.csv`와 같음). `NOT_FOUND`이면 맨 끝은 찾지 못한 이름, `CYCLE`이면 다시 나온 이름, `DEPTH_LIMIT`이면 `level30`의 extension |
 
+### `route-related-custom.csv`
+
+경로에 나오는 `bin/custom`의 extension을 `is-related-to`에 적습니다. **경로 하나 × 그 경로에 나오는 `bin/custom` extension 하나**가 한 행입니다. 형식(UTF-8 BOM, CRLF, 모든 값에 따옴표)은 같습니다.
+
+| 열 | 내용 |
+|---|---|
+| `extension_no` … `end_reason` | 경로 정보. `route-ends.csv`의 열과 같음(같은 순서, 같은 값) |
+| `is-related-to` | 경로에 나오는 `bin/custom` extension의 이름(표시 없이 이름만) |
+| `is-related-to_relative_path`, `is-related-to_absolute_path` | 그 extension의 폴더와 절대 경로 폴더 |
+
+- `bin/custom`인지는 표시 `(custom)`과 같은 기준(절대 경로)으로 봅니다.
+- 시작 extension도 경로에 포함됩니다. 따라서 시작 extension이 `bin/custom`에 있으면 그 자신도 `is-related-to`에 나옵니다.
+- `bin/custom` extension이 여러 개면 경로에 나온 순서대로 행이 나뉩니다. 순환(`CYCLE`)으로 같은 extension이 다시 나와도 한 번만 씁니다.
+- `bin/custom` extension이 하나도 없는 경로는 `is-related-to` 열들이 빈 값인 한 행으로 씁니다.
+
+예: `shop (custom) > shopfacades (custom) > core (standard)`는 `is-related-to`가 `shop`인 행과 `shopfacades`인 행, 두 행이 됩니다.
+
 ### `targets.csv`, `summary.csv`
 
 | 파일 | 내용 |
@@ -169,7 +186,7 @@ static final String OUT_DIR = "reports";
 .\test.cmd
 ```
 
-임시 폴더에 가짜 extension-analyzer 결과를 만들어 확인합니다: 최신 결과 폴더 선택, 표시(`custom`, `standard`, `deprecated`, Windows 구분자, 대소문자), 이름 조건, 폴더 조건(`bin/` 생략 포함), 두 조건을 함께 쓸 때, 활성 extension만, 트리 텍스트, 경로별 행(`LEAF`, `NOT_FOUND`, `CYCLE`, 30계층의 `DEPTH_LIMIT`), 중복 의존, 의존이 없는 extension, 경로 열, 헤더, summary, 알 수 없는 폴더 조건.
+임시 폴더에 가짜 extension-analyzer 결과를 만들어 확인합니다: 최신 결과 폴더 선택, 표시(`custom`, `standard`, `deprecated`, Windows 구분자, 대소문자), 이름 조건, 폴더 조건(`bin/` 생략 포함), 두 조건을 함께 쓸 때, 활성 extension만, 트리 텍스트, 경로별 행(`LEAF`, `NOT_FOUND`, `CYCLE`, 30계층의 `DEPTH_LIMIT`), 중복 의존, 의존이 없는 extension, 경로 열, 경로별 `bin/custom` extension(`route-related-custom.csv`), 헤더, summary, 알 수 없는 폴더 조건.
 
 ## 소스 구조
 

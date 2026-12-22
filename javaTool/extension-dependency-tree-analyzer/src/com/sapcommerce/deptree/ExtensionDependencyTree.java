@@ -33,7 +33,7 @@ public final class ExtensionDependencyTree {
     public static final String LEAF = "LEAF", NOT_FOUND = "NOT_FOUND", CYCLE = "CYCLE", DEPTH_LIMIT = "DEPTH_LIMIT";
 
     public static final List<String> FILES = List.of("dependency-tree.txt", "dependency-routes.csv", "route-ends.csv",
-            "targets.csv", "summary.csv");
+            "route-related-custom.csv", "targets.csv", "summary.csv");
     /** Joins the extensions of a route in route-ends.csv. */
     public static final String ROUTE_SEPARATOR = " > ";
 
@@ -68,12 +68,22 @@ public final class ExtensionDependencyTree {
          * {@code deprecated} when the absolute path contains "deprecated" (case-insensitive). Empty when none applies.
          */
         public String label() {
-            String p = absolutePath.replace('\\', '/').toLowerCase(Locale.ROOT);
+            String p = normalizedPath();
             List<String> parts = new ArrayList<>();
-            if (p.contains("bin/custom/") || p.endsWith("bin/custom")) parts.add("custom");
+            if (isCustom()) parts.add("custom");
             else if (p.contains("bin/modules/") || p.contains("bin/platform/")) parts.add("standard");
             if (p.contains("deprecated")) parts.add("deprecated");
             return String.join(", ", parts);
+        }
+
+        /** True when the absolute path contains bin/custom. */
+        public boolean isCustom() {
+            String p = normalizedPath();
+            return p.contains("bin/custom/") || p.endsWith("bin/custom");
+        }
+
+        private String normalizedPath() {
+            return absolutePath.replace('\\', '/').toLowerCase(Locale.ROOT);
         }
 
         /** The name with the label in parentheses, e.g. {@code mmmcore (custom)}. */
@@ -137,6 +147,7 @@ public final class ExtensionDependencyTree {
     private final BufferedWriter tree;
     private final BufferedWriter routes;
     private final BufferedWriter ends;
+    private final BufferedWriter related;
     private final String[] levels = new String[MAX_LEVELS];
     /** The extension of each level; null for a dependency that extension-analyzer did not find. */
     private final Extension[] levelExtensions = new Extension[MAX_LEVELS];
@@ -144,12 +155,13 @@ public final class ExtensionDependencyTree {
     private Target current;
 
     private ExtensionDependencyTree(Map<String, List<Dependency>> graph, Map<String, Extension> extensions,
-            BufferedWriter tree, BufferedWriter routes, BufferedWriter ends) {
+            BufferedWriter tree, BufferedWriter routes, BufferedWriter ends, BufferedWriter related) {
         this.graph = graph;
         this.extensions = extensions;
         this.tree = tree;
         this.routes = routes;
         this.ends = ends;
+        this.related = related;
     }
 
     public static Result run(Options options) throws IOException {
@@ -202,7 +214,8 @@ public final class ExtensionDependencyTree {
         Path reportDir = Files.createTempDirectory(options.outRoot(), timestamp + "_").toAbsolutePath().normalize();
         try (BufferedWriter tree = Files.newBufferedWriter(reportDir.resolve(FILES.get(0)), StandardCharsets.UTF_8);
              BufferedWriter routes = Csv.writer(reportDir.resolve(FILES.get(1)));
-             BufferedWriter ends = Csv.writer(reportDir.resolve(FILES.get(2)))) {
+             BufferedWriter ends = Csv.writer(reportDir.resolve(FILES.get(2)));
+             BufferedWriter related = Csv.writer(reportDir.resolve(FILES.get(3)))) {
             List<Object> header = new ArrayList<>(List.of("extension_no", "extension", "relative_path", "absolute_path"));
             for (int i = 1; i <= MAX_LEVELS; i++) {
                 header.add("level" + i);
@@ -214,7 +227,10 @@ public final class ExtensionDependencyTree {
             Csv.row(routes, header.toArray());
             Csv.row(ends, "extension_no", "extension", "relative_path", "absolute_path", "route", "route_end",
                     "route_end_relative_path", "route_end_absolute_path", "end_reason");
-            ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends);
+            Csv.row(related, "extension_no", "extension", "relative_path", "absolute_path", "route", "route_end",
+                    "route_end_relative_path", "route_end_absolute_path", "end_reason", "is-related-to",
+                    "is-related-to_relative_path", "is-related-to_absolute_path");
+            ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends, related);
             int done = 0;
             for (Target t : targets) {
                 if (!t.status().equals("FOUND")) continue;
@@ -284,6 +300,12 @@ public final class ExtensionDependencyTree {
         }
     }
 
+    private void relatedRow(List<Object> route, String name, String relativePath, String absolutePath) throws IOException {
+        List<Object> row = new ArrayList<>(route);
+        row.addAll(List.of(name, relativePath, absolutePath));
+        Csv.row(related, row.toArray());
+    }
+
     private void route(int depth, String reason) throws IOException {
         Extension e = current.extension;
         Object[] row = new Object[4 + 3 * MAX_LEVELS + 2];
@@ -303,9 +325,17 @@ public final class ExtensionDependencyTree {
         StringBuilder path = new StringBuilder(e.display());
         for (int i = 0; i < depth; i++) path.append(ROUTE_SEPARATOR).append(levels[i]);
         Extension end = depth == 0 ? e : levelExtensions[depth - 1];
-        Csv.row(ends, current.number, e.display(), e.relativeDir(), e.absolutePath(), path,
+        List<Object> endRow = List.of(current.number, e.display(), e.relativeDir(), e.absolutePath(), path,
                 depth == 0 ? e.display() : levels[depth - 1], end == null ? "" : end.relativeDir(),
                 end == null ? "" : end.absolutePath(), reason);
+        Csv.row(ends, endRow.toArray());
+        // One row per bin/custom extension on the route (start included, each once); one row with empty values without any.
+        Set<Extension> customs = new LinkedHashSet<>();
+        if (e.isCustom()) customs.add(e);
+        for (int i = 0; i < depth; i++)
+            if (levelExtensions[i] != null && levelExtensions[i].isCustom()) customs.add(levelExtensions[i]);
+        if (customs.isEmpty()) relatedRow(endRow, "", "", "");
+        for (Extension c : customs) relatedRow(endRow, c.name(), c.relativeDir(), c.absolutePath());
         current.routes++;
         current.maxDepth = Math.max(current.maxDepth, depth);
         switch (reason) {
