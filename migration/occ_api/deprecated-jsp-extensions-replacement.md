@@ -3,19 +3,20 @@
 ## 문서 정보
 
 - 조사일: 2026-12-18
+- 갱신일: 2026-12-22(`commerceorgaddon`, `selectivecartsplitlistaddon`의 짝지은 근거와 판정을 [D09][d09], [D11][d11], [D12][d12]로 보완)
 - 대상: SAP Commerce **2211**(Composable Storefront 2211 가이드)
 - 질문: mstorefront(JSP Storefront)를 mocc(OCC) 기반으로 이행할 때, mstorefront가 의존하는 deprecated 엑스텐션 5개에 대해 SAP가 어떤 migration plan(이전 계획)을 상정하는지 찾아보면 어떤 엑스텐션이 그 기능을 대신하는지 알 수 있는가
 - 대상 엑스텐션: `acceleratorstorefrontcommons`, `addonsupport`, `assistedservicestorefront`, `commerceorgaddon`, `selectivecartsplitlistaddon`
-- 관련 문서: [Composable Storefront 사용을 위한 localextensions.xml 구성 조사](composable-storefront-required-extensions.md)
+- 관련 문서: [Composable Storefront 사용을 위한 localextensions.xml 구성 조사](composable-storefront-required-extensions.md), [1.1.9. 조사내용](../teamTask/1.1.9.md)
 
 ## 1. 결론
 
 - **Deprecation Status의 Mitigation plan 열만으로는 대신할 엑스텐션을 알 수 없다.** 5개 모두 같은 문구이고, 엑스텐션 이름 없이 이전 계획을 권하는 안내와 두 문서 링크만 있다. [D01][d01] [D02][d02] [D03][d03]
 - SAP는 "엑스텐션 A → 엑스텐션 B" 형식의 1:1 대응표를 제공하지 않는다. **대응은 Composable Storefront의 기능 단위로, 각 기능 페이지의 Requirements가 요구하는 백엔드 엑스텐션으로 찾는다.** [D02][d02] [D04][d04]
-- 기능 페이지로 찾은 결과(현행 엑스텐션과 기능의 짝짓기는 이름과 Module 기준의 판단, 3절 참조):
+- 기능 페이지로 찾은 결과(현행 엑스텐션과 기능의 짝짓기는 이름, Module, 공식 문서에 적힌 역할 기준의 판단, 3절 참조):
   - `assistedservicestorefront`: 대응 기능(ASM)을 이름·Module로 고르면, 그 기능이 요구하는 `assistedservicewebservices`가 공식 문서로 확인된다.
-  - `commerceorgaddon`: 대응 기능(B2B Commerce Organization)은 이름의 유사성으로만 골랐고, 그 페이지에도 프런트엔드 라이브러리만 나와 백엔드 엑스텐션은 확정되지 않는다.
-  - `selectivecartsplitlistaddon`: 대신할 OCC 엑스텐션이 문서에 없다.
+  - `commerceorgaddon`: 대응 기능은 B2B Commerce Organization이다. 둘 다 B2B 조직 관리 기능이라는 점이 공식 문서로 확인된다. 다만 기능 페이지에 프런트엔드 라이브러리만 나와 백엔드 엑스텐션은 확정되지 않는다.
+  - `selectivecartsplitlistaddon`: 대응 기능은 Selective Cart다. 둘 다 「나중에 구매」(save for later) 기능이다. 다만 그 기능이 요구하는 `selectivecartaddon`은 `selectivecartsplitlistaddon`과 동시에 설치할 수 없고, 대신할 OCC 엑스텐션은 문서에 없다.
   - `acceleratorstorefrontcommons`, `addonsupport`: 대신할 것이 없고, 이행하면 역할이 없어진다(추론).
 
 ## 2. Deprecation Status의 내용
@@ -55,24 +56,24 @@
 
 ## 3. 대응표
 
-- **현행 엑스텐션과 기능의 짝짓기는 SAP 공식 대응이 아니다.** SAP는 엑스텐션별 대체표를 제공하지 않으므로([D01][d01] [D02][d02] [D03][d03]), 엑스텐션 이름과 Deprecation Status의 Module 열을 보고 Feature Compatibility Matrix([D04][d04])에서 가장 가까운 기능을 골랐다(조사자의 판단). 각 행의 근거는 「짝지은 근거」 열에 적었다.
+- **현행 엑스텐션과 기능의 짝짓기는 SAP 공식 대응이 아니다.** SAP는 엑스텐션별 대체표를 제공하지 않으므로([D01][d01] [D02][d02] [D03][d03]), 엑스텐션 이름, Deprecation Status의 Module 열, 공식 문서에 적힌 엑스텐션의 역할([D09][d09] [D11][d11])을 보고 Feature Compatibility Matrix([D04][d04])에서 가장 가까운 기능을 골랐다(조사자의 판단). 각 행의 근거는 「짝지은 근거」 열에 적었다.
 - 기능을 정한 뒤, 그 기능 페이지의 Requirements(또는 Prerequisites)를 확인했다. 「기능 페이지가 요구하는 백엔드 엑스텐션」 열은 공식 문서에 적힌 내용이다.
 
 | 현행 엑스텐션 | 대응하는 Composable Storefront 기능 (Matrix의 CS 버전 / Commerce 버전) | 짝지은 근거 | 기능 페이지가 요구하는 백엔드 엑스텐션 | 판정 |
 |---|---|---|---|---|
 | `assistedservicestorefront` | Assisted Service Module (1.3 / 2105) | **이름·Module 일치(판단).** Module이 `assisted-services`이고([D01][d01]), 이름의 assistedservice가 기능 이름 Assisted Service와 같다. 이 짝을 직접 적은 공식 문서는 없다. | `assistedservicewebservices`. Requirements 목록에 이것 하나만 있다. [D05][d05] | **공식 근거 있음.** `assistedservicewebservices`를 추가한다. |
-| `commerceorgaddon` | B2B Commerce Organization (3.0 / 2105) | **이름의 유사성만(판단, 가장 약함).** 이름의 commerceorg가 기능 이름 Commerce Organization과 비슷하고, Module이 `b2b-accelerator`다([D01][d01]). 이 짝을 보여 주는 문서는 확인하지 않았다. | Prerequisites에는 프런트엔드의 Organization feature library만 있고, 백엔드 엑스텐션 이름은 없다. [D06][d06] | **백엔드 미확정.** 현행에 이미 활성인 `b2bocc`(B2B 기능의 OCC 노출, [D09][d09])가 담당하는 것으로 보이지만 이 페이지로는 확인되지 않는다. 조직 관리 API가 실제로 응답하는지 검증한다. |
-| `selectivecartsplitlistaddon` | Selective Cart (1.5 / 2105) | **모듈 단위는 공식, 기능 단위는 판단.** Module이 `selective-cart`이고([D01][d01]), Selective Cart Architecture에 Selective Cart 모듈의 구성 엑스텐션으로 나온다([D08][d08]). 다만 [D08][d08]은 Accelerator 문서이며, Composable Storefront의 Selective Cart 기능이 이 엑스텐션의 split list 화면까지 대신한다는 근거는 아니다. | Requirements는 Commerce 1905.11 이상과 `selectivecartaddon` AddOn을 요구한다. `selectivecartsplitlistaddon`은 언급이 없다. [D07][d07] | **대체 OCC 엑스텐션 없음.** Selective Cart 모듈은 `selectivecartaddon`, `selectivecartfacades`, `selectivecartservices`, `selectivecartsplitlistaddon`으로 구성되고 OCC 엑스텐션은 없다. `selectivecartsplitlistaddon`은 장바구니 페이지의 split list 표시 UI를 제공한다. [D08][d08] 이 화면에 해당하는 Composable Storefront 기능은 Matrix에서 찾지 못했다. |
+| `commerceorgaddon` | B2B Commerce Organization (3.0 / 2105) | **역할 일치(판단).** 이 AddOn은 B2B Accelerator 사이트에 조직 관리 기능을 제공하고([D09][d09]), 기능 페이지도 B2B 조직(예산, 비용 센터, 구매 한도, 부서, 사용자, 사용자 그룹)의 관리를 다룬다([D06][d06]). 이 짝을 직접 적은 공식 문서는 없다. | Prerequisites에는 프런트엔드의 Organization feature library(`@spartacus/organization`, [D12][d12])만 있고, 백엔드 엑스텐션 이름은 없다. [D06][d06] | **백엔드 미확정.** 현행에 이미 활성인 `b2bocc`(B2B 기능의 OCC 노출, [D09][d09])가 담당하는 것으로 보이지만 이 페이지로는 확인되지 않는다. 조직 관리 API가 실제로 응답하는지 검증한다. |
+| `selectivecartsplitlistaddon` | Selective Cart (1.5 / 2105) | **역할 일치(판단).** 이 AddOn은 장바구니 페이지에 나중에 구매할 상품의 목록을 따로 표시하고([D11][d11]), Composable Storefront의 Selective Cart도 "save for later" 기능이다([D07][d07]). Module도 `selective-cart`다([D01][d01]). 이 짝을 직접 적은 공식 문서는 없고, 화면 구성까지 같은지는 확인하지 않았다. | Requirements는 Commerce 1905.11 이상과 `selectivecartaddon` AddOn을 요구한다. `selectivecartsplitlistaddon`은 언급이 없다. [D07][d07] | **대응 기능 있음, AddOn 교체 검토 필요.** SAP는 `selectivecartaddon`과 `selectivecartsplitlistaddon`의 동시 설치를 금지한다. [D11][d11] `selectivecartaddon`도 2205에서 deprecated 되었다. [D09][d09] Selective Cart 모듈은 `selectivecartaddon`, `selectivecartfacades`, `selectivecartservices`, `selectivecartsplitlistaddon`으로 구성되고 대신할 OCC 엑스텐션은 없다. [D08][d08] |
 | `acceleratorstorefrontcommons` | 해당 기능 없음 | **추론.** 특정 기능에 속하지 않는 JSP Storefront 공통 기반이므로 Matrix에서 짝을 찾지 않았다. | 없음 | **이행 후 불필요(추론).** JSP Storefront 공통 기반이므로 화면이 Composable Storefront(Angular)로 바뀌면 역할이 없어진다. 백엔드 API는 `commercewebservices` 등 OCC가 맡는다. [D10][d10] |
 | `addonsupport` | 해당 기능 없음 | **추론.** 특정 기능에 속하지 않는 AddOn 설치 구조의 기반이므로 Matrix에서 짝을 찾지 않았다. | 없음 | **이행 후 불필요(추론).** JSP Storefront에 AddOn을 설치하는 구조의 기반이다. OCC는 AddOn이 아닌 extension 기반 구조로 Web 컨텍스트에 통합된다. [D10][d10] |
 
 - "추론"으로 표시한 행은 공식 문서에 대체 관계가 적혀 있지 않고, 엑스텐션의 역할과 OCC 구조에서 판단한 것이다.
-- `Selective Cart`가 JSP용 AddOn인 `selectivecartaddon`을 요구한다는 점은 문서에 적힌 그대로다. 이행 후에도 이 AddOn을 남겨야 하는지는 실제 환경에서 확인한다.
+- `Selective Cart`가 JSP용 AddOn인 `selectivecartaddon`을 요구한다는 점은 문서에 적힌 그대로다. 이행 후에도 이 AddOn을 남겨야 하는지는 실제 환경에서 확인한다. 남기는 경우 `selectivecartsplitlistaddon`과 동시에 설치할 수 없으므로([D11][d11]), JSP Storefront와 병행 운영하는 기간의 구성도 정해야 한다.
 - mocc가 이 엑스텐션들에 `requires-extension`으로 의존하고 있으면, 위 대응과 별도로 그 의존을 끊어야 이행이 끝난다. 의존 경로는 extension-dependency-tree-analyzer의 결과로 확인한다.
 
 ## 4. 출처
 
-모두 SAP Help Portal이며 2026-12-18에 확인했다.
+모두 SAP Help Portal이며 2026-12-18에 확인했다. [D11][d11], [D12][d12]와 [D09][d09]의 엑스텐션 역할은 2026-12-22에 확인했다.
 
 | ID | 문서 | 확인 내용 |
 |---|---|---|
@@ -84,8 +85,10 @@
 | [D06][d06] | B2B Commerce Organization | Composable Storefront 2211 가이드. Prerequisites는 Organization feature library만 적음 |
 | [D07][d07] | Selective Cart | Composable Storefront 2211 가이드. 발췌(Requirements 절): "The selectivecartaddon AddOn is also required." |
 | [D08][d08] | Selective Cart Architecture | Commerce Cloud 2211 Accelerators. 모듈 구성 4개 엑스텐션과 각 역할 |
-| [D09][d09] | Extensions and AddOns | Commerce Cloud 2211. `b2bocc` 등 엑스텐션 일람 |
+| [D09][d09] | Extensions and AddOns | Commerce Cloud 2211. `b2bocc` 등 엑스텐션 일람. `commerceorgaddon`의 역할(조직 관리 기능 제공), `selectivecartaddon`의 deprecated(2205) |
 | [D10][d10] | OCC Extension-Based Architecture | Commerce Cloud 2211. `commercewebservices`와 OCC 엑스텐션의 의존·Web 컨텍스트 통합 구조 |
+| [D11][d11] | selectivecartsplitlistaddon AddOn | Commerce Cloud 2211 Accelerators. 장바구니 페이지에 나중에 구매할 상품 영역을 추가. `selectivecartaddon`과의 동시 설치 금지 |
+| [D12][d12] | Schematics | Composable Storefront 가이드. `@spartacus/organization`이 B2B Commerce Organization에 필요한 기능을 포함 |
 
 [d01]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bb15ed586691014a948d1553f4947cf.html?version=v2211
 [d02]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/1f1c6885781a4267a99c5d619d1f1edd.html?version=v2211
@@ -97,3 +100,5 @@
 [d08]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/7e47d40a176d48ba914b50957d003804/923b6bd803734e168a6b2e7c1087caec.html?version=v2211
 [d09]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/12be4ac419604b01aabb1adeb2c4c8a2/8bc0c14886691014a0d4f274a720596f.html
 [d10]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/d46d19516961438f8939718e87ed787b.html?locale=en-US
+[d11]: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/7e47d40a176d48ba914b50957d003804/8a563cf7d503410c9c9e2ac3806c01d6.html?version=v2211
+[d12]: https://help.sap.com/docs/SAP_COMMERCE_COMPOSABLE_STOREFRONT/cfcf687ce2544bba9799aa6c8314ecd0/e38d45609de04412920a7fc9c13d41e3.html?locale=en-US
