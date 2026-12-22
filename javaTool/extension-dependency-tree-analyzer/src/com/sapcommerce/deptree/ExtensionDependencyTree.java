@@ -34,6 +34,8 @@ public final class ExtensionDependencyTree {
 
     public static final List<String> FILES = List.of("dependency-tree.txt", "dependency-routes.csv", "route-ends.csv",
             "route-related-custom.csv", "targets.csv", "summary.csv");
+    /** Column of route-related-custom.csv: one value per start ("original") extension. */
+    public static final String IS_RELATED_COLUMN = "is-related-to-custom(per original extension)";
     /** Joins the extensions of a route in route-ends.csv. */
     public static final String ROUTE_SEPARATOR = " > ";
 
@@ -153,7 +155,7 @@ public final class ExtensionDependencyTree {
     private final Extension[] levelExtensions = new Extension[MAX_LEVELS];
     private final Set<String> onPath = new HashSet<>();
     private Target current;
-    /** is-related-to of the current start extension: the same value on all of its rows. */
+    /** {@link #IS_RELATED_COLUMN} of the current start extension: the same value on all of its rows. */
     private String currentIsRelated;
 
     private ExtensionDependencyTree(Map<String, List<Dependency>> graph, Map<String, Extension> extensions,
@@ -229,9 +231,9 @@ public final class ExtensionDependencyTree {
             Csv.row(routes, header.toArray());
             Csv.row(ends, "extension_no", "extension", "relative_path", "absolute_path", "route", "route_end",
                     "route_end_relative_path", "route_end_absolute_path", "end_reason");
-            Csv.row(related, "extension_no", "extension", "relative_path", "absolute_path", "route", "route_end",
-                    "route_end_relative_path", "route_end_absolute_path", "end_reason", "is-related-to",
-                    "related_extension", "related_extension_relative_path", "related_extension_absolute_path");
+            Csv.row(related, "extension_no", "extension", "relative_path", "absolute_path", "selection_status",
+                    IS_RELATED_COLUMN, "route", "route_end", "route_end_relative_path", "route_end_absolute_path",
+                    "end_reason", "related_extension", "related_extension_relative_path", "related_extension_absolute_path");
             ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends, related);
             int done = 0;
             for (Target t : targets) {
@@ -323,9 +325,11 @@ public final class ExtensionDependencyTree {
         }
     }
 
+    /** {@code route}: the row of route-ends.csv; the two columns of the start extension go after its absolute_path. */
     private void relatedRow(List<Object> route, String name, String relativePath, String absolutePath) throws IOException {
         List<Object> row = new ArrayList<>(route);
-        row.addAll(List.of(currentIsRelated, name, relativePath, absolutePath));
+        row.addAll(4, List.of(current.extension.selectionStatus(), currentIsRelated));
+        row.addAll(List.of(name, relativePath, absolutePath));
         Csv.row(related, row.toArray());
     }
 

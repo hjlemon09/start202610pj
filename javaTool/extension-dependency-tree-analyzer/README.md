@@ -152,23 +152,25 @@ static final String OUT_DIR = "reports";
 
 ### `route-related-custom.csv`
 
-시작 extension이 **자신 이외의** `bin/custom` extension에 의존하는지(`is-related-to`)와, 경로마다 거기에 나오는 그런 extension(`related_extension`)을 적습니다. **경로 하나 × 그 경로에 나오는 다른 `bin/custom` extension 하나**가 한 행입니다. 형식(UTF-8 BOM, CRLF, 모든 값에 따옴표)은 같습니다.
+시작 extension이 **자신 이외의** `bin/custom` extension에 의존하는지(`is-related-to-custom(per original extension)`)와, 경로마다 거기에 나오는 그런 extension(`related_extension`)을 적습니다. **경로 하나 × 그 경로에 나오는 다른 `bin/custom` extension 하나**가 한 행입니다. 형식(UTF-8 BOM, CRLF, 모든 값에 따옴표)은 같습니다.
 
 | 열 | 내용 |
 |---|---|
-| `extension_no` … `end_reason` | 경로 정보. `route-ends.csv`의 열과 같음(같은 순서, 같은 값) |
-| `is-related-to` | **시작 extension마다 하나의 값**(그 extension의 모든 행이 같음). 자신 이외의 `bin/custom` extension이 나오는 경로가 하나라도 있으면 `TRUE`, 전혀 없으면 `FALSE` |
+| `extension_no`, `extension`, `relative_path`, `absolute_path` | 시작 extension의 정보. `route-ends.csv`와 같음 |
+| `selection_status` | 시작 extension의 선택 상태. extension-analyzer의 `extension-activation.csv`의 값 그대로(`EXPLICIT`, `AUTOLOAD`, `PLATFORM`, `DEPENDENCY`, `NOT_SELECTED`, `UNKNOWN`) |
+| `is-related-to-custom(per original extension)` | **시작 extension마다 하나의 값**(그 extension의 모든 행이 같음). 자신 이외의 `bin/custom` extension이 나오는 경로가 하나라도 있으면 `TRUE`, 전혀 없으면 `FALSE` |
+| `route`, `route_end`, `route_end_relative_path`, `route_end_absolute_path`, `end_reason` | 경로 정보. `route-ends.csv`와 같음 |
 | `related_extension` | **그 행의 경로**에 나오는, 자신 이외의 `bin/custom` extension의 이름(표시 없이 이름만). 그 경로에 없으면 빈 값 |
 | `related_extension_relative_path`, `related_extension_absolute_path` | `related_extension`의 폴더와 절대 경로 폴더. 없으면 빈 값 |
 
 - `bin/custom`인지는 표시 `(custom)`과 같은 기준(절대 경로)으로 봅니다.
 - 시작 extension은 `bin/custom`에 있어도 세지 않습니다. 순환(`CYCLE`)으로 경로 끝에 다시 나와도 마찬가지입니다.
 - 한 경로에 해당하는 extension이 여러 개면 경로에 나온 순서대로 행이 나뉩니다. 같은 extension은 한 번만 씁니다.
-- 해당하는 extension이 없는 경로도 한 행으로 씁니다. 따라서 `is-related-to`가 `TRUE`이고 `related_extension`이 빈 행도 있습니다(다른 경로에는 있다는 뜻).
+- 해당하는 extension이 없는 경로도 한 행으로 씁니다. 따라서 `is-related-to-custom(per original extension)`가 `TRUE`이고 `related_extension`이 빈 행도 있습니다(다른 경로에는 있다는 뜻).
 
 예:
 
-| `route` | `is-related-to` | `related_extension` |
+| `route` | `is-related-to-custom(per original extension)` | `related_extension` |
 |---|---|---|
 | `shop (custom) > shopfacades (custom) > core (standard)` | `TRUE` | `shopfacades` |
 | `shop (custom) > core (standard)` | `TRUE` | (빈 값) |

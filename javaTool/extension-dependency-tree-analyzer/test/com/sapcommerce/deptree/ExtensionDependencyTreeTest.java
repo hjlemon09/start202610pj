@@ -99,12 +99,19 @@ public final class ExtensionDependencyTreeTest {
                 "shop (custom) > shopfacades (custom, deprecated) > commerceservices (standard) > core (standard)|LEAF|TRUE|shopfacades|bin/custom/deprecated/shopfacades",
                 "shop (custom) > commerceservices (standard) > core (standard)|LEAF|TRUE||",
                 "shop (custom) > ghost|NOT_FOUND|TRUE||")), "route-related-custom: " + related(r));
-        List<String> endLines = Files.readAllLines(r.reportDir().resolve("route-ends.csv"), StandardCharsets.UTF_8);
         List<String> relatedLines = Files.readAllLines(r.reportDir().resolve("route-related-custom.csv"), StandardCharsets.UTF_8);
-        check(relatedLines.get(0).equals(endLines.get(0) + ",\"is-related-to\",\"related_extension\",\"related_extension_relative_path\",\"related_extension_absolute_path\"")
-                && relatedLines.get(1).startsWith(endLines.get(1) + ",\"TRUE\",\"shopfacades\",")
-                && relatedLines.get(3).equals(endLines.get(3) + ",\"TRUE\",\"\",\"\",\"\""),
-                "route-related-custom keeps the columns of route-ends: " + relatedLines);
+        check(relatedLines.get(0).equals("\uFEFF\"extension_no\",\"extension\",\"relative_path\",\"absolute_path\",\"selection_status\","
+                + "\"is-related-to-custom(per original extension)\",\"route\",\"route_end\",\"route_end_relative_path\",\"route_end_absolute_path\","
+                + "\"end_reason\",\"related_extension\",\"related_extension_relative_path\",\"related_extension_absolute_path\""),
+                "route-related-custom header: " + relatedLines.get(0));
+        check(relatedLines.get(1).contains("shop\",\"EXPLICIT\",\"TRUE\",\"shop (custom) > ")
+                && relatedLines.get(3).endsWith(",\"NOT_FOUND\",\"\",\"\",\"\""), "route-related-custom rows: " + relatedLines);
+        // The other columns are those of route-ends.csv.
+        List<Map<String, String>> endRows = Csv.read(r.reportDir().resolve("route-ends.csv"));
+        List<Map<String, String>> relatedRows = Csv.read(r.reportDir().resolve("route-related-custom.csv"));
+        check(endRows.size() == 3 && relatedRows.size() == 3, "one related extension at most per route here");
+        for (int i = 0; i < endRows.size(); i++)
+            check(relatedRows.get(i).entrySet().containsAll(endRows.get(i).entrySet()), "values of route-ends, row " + i);
 
         // 2. Scope bin/custom (written without "bin/"), active only: unsel is left out; cycles and the depth limit.
         r = ExtensionDependencyTree.run(new ExtensionDependencyTree.Options(reports, List.of(), Set.of("custom"), true, out));
@@ -130,13 +137,13 @@ public final class ExtensionDependencyTreeTest {
         // The start extension that appears again at the end of a cycle is not a related one.
         check(related(r).stream().filter(l -> l.startsWith("cyc1 ")).toList().equals(List.of(
                 "cyc1 (custom) > cyc2 (custom) > cyc1 (custom)|CYCLE|TRUE|cyc2|bin/custom/cyc2")), "related cycle");
-        // is-related-to: one value per start extension, TRUE exactly when one of its rows has a related_extension.
+        // is-related-to-custom: one value per start extension, TRUE exactly when one of its rows has a related_extension.
         Map<String, Set<String>> values = new java.util.HashMap<>();
         Set<String> withRelated = new java.util.HashSet<>(), starts = new java.util.HashSet<>();
-        for (Map<String, String> m : Csv.read(r.reportDir().resolve("route-related-custom.csv"), "extension", "is-related-to",
+        for (Map<String, String> m : Csv.read(r.reportDir().resolve("route-related-custom.csv"), "extension", ExtensionDependencyTree.IS_RELATED_COLUMN,
                 "related_extension")) {
             starts.add(m.get("extension"));
-            values.computeIfAbsent(m.get("extension"), k -> new java.util.HashSet<>()).add(m.get("is-related-to"));
+            values.computeIfAbsent(m.get("extension"), k -> new java.util.HashSet<>()).add(m.get(ExtensionDependencyTree.IS_RELATED_COLUMN));
             if (!m.get("related_extension").isEmpty()) withRelated.add(m.get("extension"));
         }
         for (String s : starts)
@@ -162,6 +169,8 @@ public final class ExtensionDependencyTreeTest {
         check(routes.size() == 1 && routes.get(0).get("level1").isEmpty() && routes.get(0).get("end_reason").equals("LEAF"),
                 "no dependencies: " + routes);
         check(related(r).equals(List.of("core (standard)|LEAF|FALSE||")), "no custom extension on the route: " + related(r));
+        check(Csv.read(r.reportDir().resolve("route-related-custom.csv"), "selection_status").get(0).get("selection_status")
+                .equals("PLATFORM"), "selection_status of the start extension");
         Map<String, String> end = Csv.read(r.reportDir().resolve("route-ends.csv"), "route", "route_end").get(0);
         end.putAll(Csv.read(r.reportDir().resolve("route-ends.csv"), "route_end_relative_path").get(0));
         check(end.get("route").equals("core (standard)") && end.get("route_end").equals("core (standard)")
@@ -191,9 +200,9 @@ public final class ExtensionDependencyTreeTest {
     }
 
     private static List<String> related(ExtensionDependencyTree.Result r) throws Exception {
-        return Csv.read(r.reportDir().resolve("route-related-custom.csv"), "route", "end_reason", "is-related-to", "related_extension",
+        return Csv.read(r.reportDir().resolve("route-related-custom.csv"), "route", "end_reason", ExtensionDependencyTree.IS_RELATED_COLUMN, "related_extension",
                 "related_extension_relative_path").stream().map(m -> m.get("route") + "|" + m.get("end_reason") + "|"
-                + m.get("is-related-to") + "|" + m.get("related_extension") + "|" + m.get("related_extension_relative_path")).toList();
+                + m.get(ExtensionDependencyTree.IS_RELATED_COLUMN) + "|" + m.get("related_extension") + "|" + m.get("related_extension_relative_path")).toList();
     }
 
     private static String route(Map<String, String> m) {
