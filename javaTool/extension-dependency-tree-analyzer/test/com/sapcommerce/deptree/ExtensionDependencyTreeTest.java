@@ -97,13 +97,13 @@ public final class ExtensionDependencyTreeTest {
         // route-related-custom.csv: the row of route-ends.csv once per bin/custom extension on the route other than the start.
         check(related(r).equals(List.of(
                 "shop (custom) > shopfacades (custom, deprecated) > commerceservices (standard) > core (standard)|LEAF|TRUE|shopfacades|bin/custom/deprecated/shopfacades",
-                "shop (custom) > commerceservices (standard) > core (standard)|LEAF|FALSE||",
-                "shop (custom) > ghost|NOT_FOUND|FALSE||")), "route-related-custom: " + related(r));
+                "shop (custom) > commerceservices (standard) > core (standard)|LEAF|TRUE||",
+                "shop (custom) > ghost|NOT_FOUND|TRUE||")), "route-related-custom: " + related(r));
         List<String> endLines = Files.readAllLines(r.reportDir().resolve("route-ends.csv"), StandardCharsets.UTF_8);
         List<String> relatedLines = Files.readAllLines(r.reportDir().resolve("route-related-custom.csv"), StandardCharsets.UTF_8);
         check(relatedLines.get(0).equals(endLines.get(0) + ",\"is-related-to\",\"related_extension\",\"related_extension_relative_path\",\"related_extension_absolute_path\"")
                 && relatedLines.get(1).startsWith(endLines.get(1) + ",\"TRUE\",\"shopfacades\",")
-                && relatedLines.get(3).equals(endLines.get(3) + ",\"FALSE\",\"\",\"\",\"\""),
+                && relatedLines.get(3).equals(endLines.get(3) + ",\"TRUE\",\"\",\"\",\"\""),
                 "route-related-custom keeps the columns of route-ends: " + relatedLines);
 
         // 2. Scope bin/custom (written without "bin/"), active only: unsel is left out; cycles and the depth limit.
@@ -130,6 +130,19 @@ public final class ExtensionDependencyTreeTest {
         // The start extension that appears again at the end of a cycle is not a related one.
         check(related(r).stream().filter(l -> l.startsWith("cyc1 ")).toList().equals(List.of(
                 "cyc1 (custom) > cyc2 (custom) > cyc1 (custom)|CYCLE|TRUE|cyc2|bin/custom/cyc2")), "related cycle");
+        // is-related-to: one value per start extension, TRUE exactly when one of its rows has a related_extension.
+        Map<String, Set<String>> values = new java.util.HashMap<>();
+        Set<String> withRelated = new java.util.HashSet<>(), starts = new java.util.HashSet<>();
+        for (Map<String, String> m : Csv.read(r.reportDir().resolve("route-related-custom.csv"), "extension", "is-related-to",
+                "related_extension")) {
+            starts.add(m.get("extension"));
+            values.computeIfAbsent(m.get("extension"), k -> new java.util.HashSet<>()).add(m.get("is-related-to"));
+            if (!m.get("related_extension").isEmpty()) withRelated.add(m.get("extension"));
+        }
+        for (String s : starts)
+            check(values.get(s).equals(Set.of(withRelated.contains(s) ? "TRUE" : "FALSE")), "is-related-to of " + s + ": " + values.get(s));
+        check(!withRelated.contains("shopfacades (custom, deprecated)") && !withRelated.contains("deep31 (custom)")
+                && withRelated.contains("shop (custom)"), "both values are covered: " + withRelated);
         Map<String, String> deep = routes.stream().filter(m -> m.get("extension").equals("deep0 (custom)")).findFirst().orElseThrow();
         check(deep.get("level1").equals("deep1 (custom)") && deep.get("level30").equals("deep30 (custom)") && deep.get("depth").equals("30")
                 && deep.get("end_reason").equals("DEPTH_LIMIT"), "depth limit: " + deep);

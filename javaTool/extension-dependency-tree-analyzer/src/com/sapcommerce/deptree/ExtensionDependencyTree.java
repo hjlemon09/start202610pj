@@ -153,6 +153,8 @@ public final class ExtensionDependencyTree {
     private final Extension[] levelExtensions = new Extension[MAX_LEVELS];
     private final Set<String> onPath = new HashSet<>();
     private Target current;
+    /** is-related-to of the current start extension: the same value on all of its rows. */
+    private String currentIsRelated;
 
     private ExtensionDependencyTree(Map<String, List<Dependency>> graph, Map<String, Extension> extensions,
             BufferedWriter tree, BufferedWriter routes, BufferedWriter ends, BufferedWriter related) {
@@ -254,11 +256,32 @@ public final class ExtensionDependencyTree {
         current = t;
         t.number = number;
         Extension e = t.extension;
+        currentIsRelated = reachesOtherCustom(e) ? "TRUE" : "FALSE";
         tree.write(number + ". " + e.display() + "  " + e.relativeDir() + "  [" + e.selectionStatus() + "]\r\n");
         onPath.clear();
         onPath.add(e.name());
         walk(e.name(), 0, TREE_INDENT);
         tree.write("\r\n");
+    }
+
+    /**
+     * True when a bin/custom extension other than the start is on any of its routes. Breadth first up to MAX_LEVELS:
+     * an extension is on a route exactly when its shortest distance from the start is within that limit.
+     */
+    private boolean reachesOtherCustom(Extension start) {
+        Set<String> seen = new HashSet<>(Set.of(start.name()));
+        List<String> level = List.of(start.name());
+        for (int depth = 0; depth < MAX_LEVELS && !level.isEmpty(); depth++) {
+            List<String> next = new ArrayList<>();
+            for (String node : level)
+                for (Dependency d : graph.getOrDefault(node, List.of())) {
+                    if (!d.found() || !seen.add(d.name())) continue;
+                    if (extensions.get(d.name()).isCustom()) return true;
+                    next.add(d.name());
+                }
+            level = next;
+        }
+        return false;
     }
 
     /** {@code depth}: levels filled so far (the node is levels[depth-1], or the start extension at 0). */
@@ -300,10 +323,9 @@ public final class ExtensionDependencyTree {
         }
     }
 
-    private void relatedRow(List<Object> route, String isRelated, String name, String relativePath, String absolutePath)
-            throws IOException {
+    private void relatedRow(List<Object> route, String name, String relativePath, String absolutePath) throws IOException {
         List<Object> row = new ArrayList<>(route);
-        row.addAll(List.of(isRelated, name, relativePath, absolutePath));
+        row.addAll(List.of(currentIsRelated, name, relativePath, absolutePath));
         Csv.row(related, row.toArray());
     }
 
@@ -330,13 +352,14 @@ public final class ExtensionDependencyTree {
                 depth == 0 ? e.display() : levels[depth - 1], end == null ? "" : end.relativeDir(),
                 end == null ? "" : end.absolutePath(), reason);
         Csv.row(ends, endRow.toArray());
-        // One row per bin/custom extension on the route other than the start (each once): TRUE; one FALSE row without any.
+        // One row per bin/custom extension on the route other than the start (each once); one row with empty
+        // related_extension columns without any.
         Set<Extension> customs = new LinkedHashSet<>();
         for (int i = 0; i < depth; i++)
             if (levelExtensions[i] != null && levelExtensions[i].isCustom() && !levelExtensions[i].name().equals(e.name()))
                 customs.add(levelExtensions[i]);
-        if (customs.isEmpty()) relatedRow(endRow, "FALSE", "", "", "");
-        for (Extension c : customs) relatedRow(endRow, "TRUE", c.name(), c.relativeDir(), c.absolutePath());
+        if (customs.isEmpty()) relatedRow(endRow, "", "", "");
+        for (Extension c : customs) relatedRow(endRow, c.name(), c.relativeDir(), c.absolutePath());
         current.routes++;
         current.maxDepth = Math.max(current.maxDepth, depth);
         switch (reason) {
