@@ -73,15 +73,15 @@ public final class ExtensionDeprecationTest {
         check(r.targets().stream().map(ExtensionDeprecation.Target::name).toList().equals(List.of("shop", "lonely", "b2bext")),
                 "targets " + r.targets());
         String head = "\uFEFF\"Investigation target extension\",\"route\",\"depth\",\"Deprecated Component Type\",\"Deprecated Component\",\"Module\",\"Announced deprecation with\","
-                + "\"Planned deletion\",\"Reason for deprecation\",\"Mitigation plan\"\r\n";
+                + "\"Planned deletion\",\"Reason for deprecation\",\"Reason for deprecation (ja)\",\"Mitigation plan\",\"Mitigation plan (ja)\"\r\n";
         String shop = Files.readString(r.reportDir().resolve("shop.csv"), StandardCharsets.UTF_8);
         check(shop.equals(head
-                + "\"shop\",\"shop > commerceservices\",\"1\",\"EXTENSION\",\"commerceservices\",\"Commerce\",\"2211.20\",\"2211.40\",\"replaced, see \"\"new\"\"\",\"use X\"\r\n"
-                + "\"shop\",\"shop > ghost\",\"1\",\"EXTENSION\",\"Ghost\",\"Core\",\"2211.20\",\"2211.40\",\"unused\",\"remove\"\r\n"
-                + "\"shop\",\"shop > commerceservices\",\"1\",\"EXTENSION\",\"commerceservices\",\"Commerce\",\"2211.40\",\"2211.60\",\"second row\",\"use Y\"\r\n"), "shop:\n" + shop);
+                + "\"shop\",\"shop > commerceservices\",\"1\",\"EXTENSION\",\"commerceservices\",\"Commerce\",\"2211.20\",\"2211.40\",\"replaced, see \"\"new\"\"\",\"(\u672A\u7FFB\u8A33)\",\"use X\",\"(\u672A\u7FFB\u8A33)\"\r\n"
+                + "\"shop\",\"shop > ghost\",\"1\",\"EXTENSION\",\"Ghost\",\"Core\",\"2211.20\",\"2211.40\",\"unused\",\"(\u672A\u7FFB\u8A33)\",\"remove\",\"(\u672A\u7FFB\u8A33)\"\r\n"
+                + "\"shop\",\"shop > commerceservices\",\"1\",\"EXTENSION\",\"commerceservices\",\"Commerce\",\"2211.40\",\"2211.60\",\"second row\",\"(\u672A\u7FFB\u8A33)\",\"use Y\",\"(\u672A\u7FFB\u8A33)\"\r\n"), "shop:\n" + shop);
         check(Files.readString(r.reportDir().resolve("lonely.csv"), StandardCharsets.UTF_8).equals(head), "lonely: header only");
         String b2b = Files.readString(r.reportDir().resolve("b2bext.csv"), StandardCharsets.UTF_8);
-        check(b2b.equals(head + "\"b2bext\",\"b2bext > b2bcommerce\",\"1\",\"EXTENSION\",\"b2bcommerce\",\"B2B\",\"2211.30\",\"2211.50\",\"\u65E7\u6A5F\u80FD\",\"\u79FB\u884C\"\r\n"),
+        check(b2b.equals(head + "\"b2bext\",\"b2bext > b2bcommerce\",\"1\",\"EXTENSION\",\"b2bcommerce\",\"B2B\",\"2211.30\",\"2211.50\",\"\u65E7\u6A5F\u80FD\",\"(\u672A\u7FFB\u8A33)\",\"\u79FB\u884C\",\"(\u672A\u7FFB\u8A33)\"\r\n"),
                 "b2bext:\n" + b2b);
         // agg_result.csv: the rows of every target's report in one file, in the order of the targets.
         String agg = Files.readString(r.reportDir().resolve("agg_result.csv"), StandardCharsets.UTF_8);
@@ -110,13 +110,15 @@ public final class ExtensionDeprecationTest {
         Path legacy = root.resolve("legacy.csv");
         Files.writeString(legacy, String.join("\r\n",
                 "Deprecated Component,Module,Announced deprecation with,Planned deletion,Reason for deprecation,Mitigation plan",
-                "core (legacy),base-commerce,2211-jdk21.18,TBD,r,m",
+                "core (legacy),base-commerce,2211-jdk21.18,TBD,The extension might NO longer\u00A0be  supported.,Please use POST /{baseSiteId}/x/{userId} instead.",
                 "commerceservices (other),x,1,2,r,m",
                 "GET /core,x,1,2,r,m", ""));
         r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(legacy, newest, List.of("shop"), out));
         String legacyShop = Files.readString(r.reportDir().resolve("shop.csv"), StandardCharsets.UTF_8);
         check(legacyShop.equals(head + "\"shop\",\"shop > commerceservices > core\",\"2\",\"EXTENSION\",\"core (legacy)\","
-                + "\"base-commerce\",\"2211-jdk21.18\",\"TBD\",\"r\",\"m\"\r\n"), "legacy:\n" + legacyShop);
+                + "\"base-commerce\",\"2211-jdk21.18\",\"TBD\",\"The extension might NO longer\u00A0be  supported.\",\""
+                + JapaneseTranslations.REASONS.get(5).japanese() + "\",\"Please use POST /{baseSiteId}/x/{userId} instead.\",\""
+                + JapaneseTranslations.USE_ENDPOINT.formatted("POST /{baseSiteId}/x/{userId}") + "\"\r\n"), "legacy:\n" + legacyShop);
 
         // 3. Errors: two CSVs in the input folder, a missing column.
         Files.writeString(input.resolve("other.csv"), "Deprecated Component,Module\r\nx,y\r\n");
@@ -130,7 +132,30 @@ public final class ExtensionDeprecationTest {
             check(ExtensionDeprecation.componentType(c).equals("API_ENDPOINT"), "endpoint " + c);
         for (String c : List.of("addonsupport", "promotions (legacy)", "getextension", "y2ysync"))
             check(ExtensionDeprecation.componentType(c).equals("EXTENSION"), "extension " + c);
+        translations();
         System.out.println("OK");
+    }
+
+    /** Japanese translation blocks: each is found by its own keywords and length, and is in the team document. */
+    private static void translations() throws Exception {
+        String doc = Files.readString(Path.of("teamShare/deprecation_status_ja.md"), StandardCharsets.UTF_8);
+        for (JapaneseTranslations.Block b : JapaneseTranslations.REASONS) {
+            check(JapaneseTranslations.reason(sample(b, 0)).equals(b.japanese()), b.id());
+            check(JapaneseTranslations.reason(sample(b, 50)).equals(JapaneseTranslations.UNTRANSLATED), b.id() + " changed text");
+            check(doc.contains(b.japanese()), b.id() + " differs from teamShare/deprecation_status_ja.md");
+        }
+        for (JapaneseTranslations.Block b : JapaneseTranslations.PLANS) {
+            check(JapaneseTranslations.plan(sample(b, 0)).equals(b.japanese()), b.id());
+            check(JapaneseTranslations.plan(sample(b, 50)).equals(JapaneseTranslations.UNTRANSLATED), b.id() + " changed text");
+            check(doc.contains(b.japanese()), b.id() + " differs from teamShare/deprecation_status_ja.md");
+        }
+        check(JapaneseTranslations.reason(" ").isEmpty() && JapaneseTranslations.plan("").isEmpty(), "empty text");
+    }
+
+    /** The keywords of the block, filled up to its length + extra. */
+    private static String sample(JapaneseTranslations.Block b, int extra) {
+        String text = String.join(" ", b.keywords());
+        return text + " " + "x".repeat(b.length() + extra - JapaneseTranslations.length(text));
     }
 
     private interface Action {

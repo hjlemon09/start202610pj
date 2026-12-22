@@ -103,6 +103,7 @@ JVM 옵션은 `EXTENSION_DEPRECATION_BY_SAP_OPTS`로 넘깁니다.
 | `depth` | 그 경로의 단계 수. 대상 extension 자신이 일치하면 `0`, 직접 의존이면 `1` |
 | `Deprecated Component Type` | `Deprecated Component`의 구분(아래 「`Deprecated Component Type`의 값」) |
 | `Deprecated Component` … `Mitigation plan` | 일치한 input 행의 같은 이름 열의 값 그대로 |
+| `Reason for deprecation (ja)`, `Mitigation plan (ja)` | 각각 바로 왼쪽 열(`Reason for deprecation`, `Mitigation plan`)의 일본어 번역(아래 「일본어 번역」) |
 
 일치하는 행이 없으면 헤더만 있는 파일이 됩니다. 파일 이름에 쓸 수 없는 문자는 `_`로 바꿉니다. 대상 이름이 `targets`, `summary`, `agg_result`이면 앞에 `_`를 붙입니다.
 
@@ -117,9 +118,17 @@ SAP 공식 문서 [Deprecation Status](https://help.sap.com/docs/SAP_COMMERCE_CL
 
 리포트에는 extension 이름과 일치한 행만 나오므로, 보통은 `EXTENSION`만 나옵니다(아래 「한계」).
 
+#### 일본어 번역
+
+- 번역은 `src/com/sapcommerce/deprecation/JapaneseTranslations.java`의 `EDIT HERE`에 문구별 블록으로 있습니다(2026-12-22의 Deprecation Status 기준). SAP 공식 번역이 아니라 내용을 전하기 위한 번역입니다.
+- 영어 문구에 블록의 키워드가 모두 있고 길이(공백 제외)가 거의 같으면(±5%, 최소 ±5자) 그 블록의 번역을 씁니다. 공백, 줄바꿈, 대소문자 차이는 무시합니다. 날짜만 바뀌는 등 길이와 키워드가 그대로인 변경은 알아채지 못합니다.
+- `Please use <메서드> <경로> instead.` 형식은 어떤 엔드포인트든 번역합니다.
+- 영어 열이 비어 있으면 번역 열도 빈 값입니다. 맞는 블록이 없으면 `(未翻訳)`로 쓰고, `summary.csv`에 해당 component와 문구의 길이를 경고로 남깁니다.
+- 새 문구가 생기면 블록(id, 경고에 나온 길이, 키워드, 번역)을 추가하고, 팀 공유 문서 `teamShare/deprecation_status_ja.md`에도 같은 번역을 넣습니다. 둘이 다르면 테스트가 실패합니다.
+
 ### `agg_result.csv` (모든 대상의 취합)
 
-모든 조사 대상의 `<조사 대상 extension>.csv`의 행을 한 파일에 모은 것입니다. 열은 대상별 파일과 같고(`Investigation target extension`, `route`, `depth`, `Deprecated Component Type`, `Deprecated Component` … `Mitigation plan`), 행 순서는 대상의 순서(`targets.csv`와 같음), 대상 안에서는 input 파일의 순서입니다. 일치하는 행이 없는 대상은 행이 없습니다(헤더만 있는 경우도 있음).
+모든 조사 대상의 `<조사 대상 extension>.csv`의 행을 한 파일에 모은 것입니다. 열은 대상별 파일과 같고(`Investigation target extension`, `route`, `depth`, `Deprecated Component Type`, `Deprecated Component` … `Mitigation plan (ja)`), 행 순서는 대상의 순서(`targets.csv`와 같음), 대상 안에서는 input 파일의 순서입니다. 일치하는 행이 없는 대상은 행이 없습니다(헤더만 있는 경우도 있음).
 
 ### `targets.csv`, `summary.csv`
 

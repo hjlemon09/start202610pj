@@ -26,6 +26,10 @@ public final class ExtensionDeprecation {
     /** Columns of the deprecation list, in the order they are written. */
     public static final List<String> INPUT_COLUMNS = List.of("Deprecated Component", "Module",
             "Announced deprecation with", "Planned deletion", "Reason for deprecation", "Mitigation plan");
+    private static final int REASON = INPUT_COLUMNS.indexOf("Reason for deprecation"),
+            PLAN = INPUT_COLUMNS.indexOf("Mitigation plan");
+    /** Columns after "Reason for deprecation" and "Mitigation plan": their Japanese translation. */
+    public static final String REASON_JA_COLUMN = "Reason for deprecation (ja)", PLAN_JA_COLUMN = "Mitigation plan (ja)";
     public static final String TARGET_COLUMN = "Investigation target extension";
     /** Column after TARGET_COLUMN: the route from the target to the Deprecated Component. */
     public static final String ROUTE_COLUMN = "route";
@@ -94,6 +98,8 @@ public final class ExtensionDeprecation {
             warnings.add(ROUTES_TOOL + " summary.csv: routes_DEPTH_LIMIT=" + depthLimit
                     + " (extensions below level30 were not followed)");
 
+        warnUntranslated(deprecations, warnings);
+
         // start extension (key: lower case) -> every extension on its routes (itself first) with the shortest route
         Map<String, Map<String, Reach>> routes = readRoutes(routesCsv);
         Map<String, String> displayNames = new LinkedHashMap<>();
@@ -124,7 +130,7 @@ public final class ExtensionDeprecation {
         header.add(ROUTE_COLUMN);
         header.add(DEPTH_COLUMN);
         header.add(TYPE_COLUMN);
-        header.addAll(INPUT_COLUMNS);
+        header.addAll(withJapanese(INPUT_COLUMNS, REASON_JA_COLUMN, PLAN_JA_COLUMN));
         try (BufferedWriter agg = Csv.writer(reportDir.resolve(AGG_RESULT))) {
             Csv.row(agg, header.toArray());
             for (String name : targetNames) {
@@ -151,7 +157,8 @@ public final class ExtensionDeprecation {
                         row.add(reach.route());
                         row.add(reach.depth());
                         row.add(componentType(d.get(0)));
-                        row.addAll(d);
+                        row.addAll(withJapanese(d, JapaneseTranslations.reason(d.get(REASON)),
+                                JapaneseTranslations.plan(d.get(PLAN))));
                         Csv.row(out, row.toArray());
                         Csv.row(agg, row.toArray());
                         rows++;
@@ -166,6 +173,29 @@ public final class ExtensionDeprecation {
         writeTargets(result);
         writeSummary(result, options);
         return result;
+    }
+
+    /** The values of {@link #INPUT_COLUMNS} with one more value after the reason and one after the mitigation plan. */
+    private static List<String> withJapanese(List<String> values, String reasonJa, String planJa) {
+        List<String> result = new ArrayList<>(values);
+        // from the right, so that the first insertion does not move the second position
+        result.add(PLAN + 1, planJa);
+        result.add(REASON + 1, reasonJa);
+        return result;
+    }
+
+    /** One warning per text of the deprecation list that has no Japanese translation block. */
+    private static void warnUntranslated(List<List<String>> deprecations, List<String> warnings) {
+        Set<String> seen = new LinkedHashSet<>();
+        for (List<String> d : deprecations) {
+            for (int i : new int[] {REASON, PLAN}) {
+                String text = d.get(i);
+                String ja = i == REASON ? JapaneseTranslations.reason(text) : JapaneseTranslations.plan(text);
+                if (ja.equals(JapaneseTranslations.UNTRANSLATED) && seen.add(i + text))
+                    warnings.add("no Japanese translation for '" + INPUT_COLUMNS.get(i) + "' of " + d.get(0).trim()
+                            + " (length " + JapaneseTranslations.length(text) + "): add a block to JapaneseTranslations");
+            }
+        }
     }
 
     /** The CSV itself, or the only CSV of the folder. */
