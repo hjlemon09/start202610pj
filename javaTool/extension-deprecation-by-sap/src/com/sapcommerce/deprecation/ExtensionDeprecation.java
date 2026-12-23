@@ -269,7 +269,7 @@ public final class ExtensionDeprecation {
                         active ? "TRUE" : "FALSE",
                         affected ? "TRUE" : "FALSE", String.join(";", found.keySet()),
                         String.join(";", found.values().stream().map(String::valueOf).toList()),
-                        affected ? String.join(";", after(path, found.values().iterator().next())) : "");
+                        affected ? String.join(";", after(path, found.values().iterator().next(), deprecated)) : "");
                 count[0]++;
                 if (active) count[1]++;
                 if (!affected) return;
@@ -286,14 +286,14 @@ public final class ExtensionDeprecation {
     }
 
     /**
-     * The extensions of the route after the given depth, without one that already occurred on the route (end of a CYCLE
-     * route). After the first deprecated extension: those that this route no longer connects to its start without it.
+     * The extensions of the route after the given depth, without the deprecated ones (keys) and without one that already
+     * occurred on the route (end of a CYCLE route). After the first deprecated extension: those that this route no longer connects to its start without it.
      */
-    private static List<String> after(List<String> path, int depth) {
+    private static List<String> after(List<String> path, int depth, Set<String> deprecated) {
         Set<String> seen = new HashSet<>();
         List<String> result = new ArrayList<>();
         for (int i = 0; i < path.size(); i++)
-            if (seen.add(key(path.get(i))) && i > depth) result.add(path.get(i));
+            if (seen.add(key(path.get(i))) && i > depth && !deprecated.contains(key(path.get(i)))) result.add(path.get(i));
         return result;
     }
 
