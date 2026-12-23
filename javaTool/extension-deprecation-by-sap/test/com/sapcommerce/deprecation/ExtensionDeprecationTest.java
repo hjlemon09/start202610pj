@@ -95,14 +95,9 @@ public final class ExtensionDeprecationTest {
         check(r.activationCsv().equals(act.resolve("extension-activation.csv").toAbsolutePath().normalize()), "activation " + r.activationCsv());
         check(r.warnings().stream().noneMatch(w -> w.contains("another extension-analyzer") || w.contains("scan_complete")),
                 "activation warnings " + r.warnings());
-        // agg_extension_result.csv: the rows of every target's report in one file, in the order of the targets.
-        String agg = Files.readString(r.reportDir().resolve("agg_extension_result.csv"), StandardCharsets.UTF_8);
-        check(agg.equals(shop + lonely.substring(head.length()) + b2b.substring(head.length())), "agg_extension_result:\n" + agg);
-        check(!Files.exists(r.reportDir().resolve("agg_result.csv")), "no agg_result.csv");
-        // No row of another type: agg_other_reason.csv has only its header.
-        String otherHead = "\uFEFF\"Deprecated Component Type\"," + head.substring(head.indexOf("\"Deprecated Component\""));
-        check(Files.readString(r.reportDir().resolve("agg_other_reason.csv"), StandardCharsets.UTF_8).equals(otherHead)
-                && r.otherRows() == 0, "empty agg_other_reason.csv");
+        // agg_result.csv: the rows of every target's report in one file, in the order of the targets.
+        String agg = Files.readString(r.reportDir().resolve("agg_result.csv"), StandardCharsets.UTF_8);
+        check(agg.equals(shop + lonely.substring(head.length()) + b2b.substring(head.length())), "agg_result:\n" + agg);
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"shop\",\"FOUND\",\"4\",\"3\",\"commerceservices;Ghost\",\"shop.csv\""), "targets.csv:\n" + targets);
 
@@ -130,20 +125,15 @@ public final class ExtensionDeprecationTest {
                 "core (legacy),base-commerce,2211-jdk21.18,TBD,The extension might NO longer\u00A0be  supported.,Please use POST /{baseSiteId}/x/{userId} instead.",
                 "commerceservices (other),x,1,2,r,m",
                 "GET /core,x,1,2,r,m", ""));
-        r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(legacy, newest, act, List.of("shop", "lonely", "agg_other_reason"), out));
+        r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(legacy, newest, act, List.of("shop"), out));
         String legacyShop = Files.readString(r.reportDir().resolve("shop.csv"), StandardCharsets.UTF_8);
         String[] legacyRows = legacyShop.substring(head.length()).split("\r\n");
-        check(legacyRows.length == 2 && legacyRows[0].equals("\"shop\",\"TRUE\",\"shop > commerceservices > core\",\"2\",\"EXTENSION\",\"UNKNOWN\",\"core (legacy)\","
+        check(legacyRows.length == 3 && legacyRows[0].equals("\"shop\",\"TRUE\",\"shop > commerceservices > core\",\"2\",\"EXTENSION\",\"UNKNOWN\",\"core (legacy)\","
                 + "\"base-commerce\",\"2211-jdk21.18\",\"TBD\",\"The extension might NO longer\u00A0be  supported.\",\""
                 + JapaneseTranslations.REASONS.get(5).japanese() + "\",\"Please use POST /{baseSiteId}/x/{userId} instead.\",\""
                 + JapaneseTranslations.USE_ENDPOINT.formatted("POST /{baseSiteId}/x/{userId}") + "\""), "legacy:\n" + legacyShop);
         check(legacyRows[1].startsWith("\"shop\",\"FALSE\",\"\",\"\",\"EXTENSION\",\"NOT_FOUND\",\"commerceservices (other)\""), "other label " + legacyRows[1]);
-        // The API endpoint is in no target report, and only once in agg_other_reason.csv although there are 3 targets.
-        for (String f : List.of("shop.csv", "lonely.csv", "_agg_other_reason.csv", "agg_extension_result.csv"))
-            check(!Files.readString(r.reportDir().resolve(f), StandardCharsets.UTF_8).contains("API_ENDPOINT"), "no endpoint in " + f);
-        String other = Files.readString(r.reportDir().resolve("agg_other_reason.csv"), StandardCharsets.UTF_8);
-        check(other.equals(otherHead + line(List.of("API_ENDPOINT", "GET /core", "x", "1", "2", "r", "(\u672A\u7FFB\u8A33)", "m",
-                "(\u672A\u7FFB\u8A33)"))) && r.otherRows() == 1 && r.inputRows() == 3, "agg_other_reason:\n" + other);
+        check(legacyRows[2].startsWith("\"shop\",\"FALSE\",\"\",\"\",\"API_ENDPOINT\",\"\",\"GET /core\""), "endpoint row " + legacyRows[2]);
         check(r.targets().get(0).matchedRows() == 1 && r.targets().get(0).matchedComponents().equals(List.of("core (legacy)")),
                 "only in_route rows are counted " + r.targets());
 

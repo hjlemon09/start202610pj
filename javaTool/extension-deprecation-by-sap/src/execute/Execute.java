@@ -85,8 +85,7 @@ public final class Execute {
         ExtensionDeprecation.Result r = ExtensionDeprecation.run(options);
         for (String w : r.warnings()) System.err.println("[warn] " + w);
         System.out.println("input                 : " + r.inputCsv() + " (" + r.inputCharset().name() + ", "
-                + r.inputRows() + " rows: " + (r.inputRows() - r.otherRows()) + " EXTENSION, "
-                + r.otherRows() + " other -> " + ExtensionDeprecation.AGG_OTHER + ")");
+                + r.inputRows() + " rows)");
         System.out.println("routes                : " + r.routesCsv());
         System.out.println("extension status      : " + r.activationCsv());
         System.out.println("target extensions: " + r.targets().size()

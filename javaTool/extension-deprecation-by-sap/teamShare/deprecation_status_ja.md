@@ -2,15 +2,15 @@
 
 ## このツールで出来ること
 
-SAP 公式の非推奨一覧「Deprecation Status」の各項目について、調査対象の extension 自身またはその依存先に含まれるか、現行環境で有効かどうかを CSV に一覧化します。extension ではない項目(API エンドポイント)は、調査対象の extension とは関係なく、別の CSV に 1 件ずつ一覧化します。どちらの CSV にも、一覧の英語の文言の右隣に日本語訳の列があります。この文書は、その日本語訳をまとめたものです。
+SAP 公式の非推奨一覧「Deprecation Status」の各項目について、調査対象の extension 自身またはその依存先に含まれるか、現行環境で有効かどうかを CSV に一覧化します。CSV には、一覧の英語の文言の右隣に日本語訳の列があります。この文書は、その日本語訳をまとめたものです。
 
 | 英語の列 | 日本語訳の列 | 訳 |
 |---|---|---|
 | `Reason for deprecation`(非推奨の理由) | `Reason for deprecation (ja)` | R1〜R9 |
 | `Mitigation plan`(対応方針) | `Mitigation plan (ja)` | M1〜M6 |
 
-- `in_route`(extension の CSV のみ): 調査対象の extension 自身、またはその依存先に含まれるもの(影響があるもの)は `TRUE`、それ以外は `FALSE`
-- `extension_status`(extension の CSV のみ): 現行環境での状態。`ACTIVE (…)`(有効。括弧内は有効になった理由)、`INACTIVE`(無効。extension は存在する)、`NOT_FOUND`(extension が見つからない)、`UNKNOWN`(判断できない)
+- `in_route`: 調査対象の extension 自身、またはその依存先に含まれるもの(影響があるもの)は `TRUE`、それ以外は `FALSE`
+- `extension_status`: 現行環境での状態。`ACTIVE (…)`(有効。括弧内は有効になった理由)、`INACTIVE`(無効。extension は存在する)、`NOT_FOUND`(extension が見つからない)、`UNKNOWN`(判断できない)。API エンドポイントは空
   - `ACTIVE (EXPLICIT)`: `localextensions.xml` で直接指定
   - `ACTIVE (AUTOLOAD)`: `<path autoload="true">` の検索範囲内で見つかった
   - `ACTIVE (PLATFORM)`: `bin/platform/ext` 配下の標準の自動ロード
@@ -118,7 +118,7 @@ SAP 公式の非推奨一覧「Deprecation Status」の各項目について、�
 
 ## API エンドポイントの置き換え先
 
-R3・M2 の対象です。API エンドポイントは extension ではないため、extension の CSV には含まれず、別の CSV に一覧化されます。実際に使用しているかどうかは、この CSV では判断できません。
+R3・M2 の対象です。API エンドポイントは extension ではないため、CSV では依存先に含まれない(`in_route` が `FALSE`)行として出ます。実際に使用しているかどうかは、この CSV では判断できません。
 
 | 非推奨 | 置き換え先 |
 |---|---|

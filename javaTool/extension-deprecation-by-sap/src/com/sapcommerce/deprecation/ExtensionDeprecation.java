@@ -18,8 +18,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * For each investigation target extension, writes one CSV with every EXTENSION row of the deprecation list (see
- * {@link #componentType}; the other rows are written once to {@link #AGG_OTHER}, without a target) and whether its
+ * For each investigation target extension, writes one CSV with every row of the deprecation list and whether its
  * "Deprecated Component" is the target itself or an extension on one of its requires-extension routes
  * (route-ends.csv of extension-dependency-tree-analyzer; dependency-routes.csv for a result without it), and whether
  * that extension is active in the installation (extension-activation.csv of extension-analyzer).
@@ -53,9 +52,7 @@ public final class ExtensionDeprecation {
     /** " (legacy)" that SAP's Deprecation Status page puts after some extension names: "promotions (legacy)". */
     private static final Pattern LEGACY = Pattern.compile("(?i)\\s*\\(legacy\\)\\s*$");
     /** Rows of every target's report in one file (same columns), in the order of the targets. */
-    public static final String AGG_EXTENSION = "agg_extension_result.csv";
-    /** Rows of the deprecation list that are not an EXTENSION, once each: they do not depend on a target. */
-    public static final String AGG_OTHER = "agg_other_reason.csv";
+    public static final String AGG_RESULT = "agg_result.csv";
     /** Separator of the extensions in the route column. */
     public static final String ROUTE_SEPARATOR = " > ";
     /** Read first: one row per route, the whole route in the route column. */
@@ -88,8 +85,7 @@ public final class ExtensionDeprecation {
                          List<String> matchedComponents) {
     }
 
-    /** otherRows: rows of the input that are not an EXTENSION (written to {@link #AGG_OTHER}). */
-    public record Result(Path inputCsv, Charset inputCharset, int inputRows, int otherRows, Path routesCsv, Path activationCsv,
+    public record Result(Path inputCsv, Charset inputCharset, int inputRows, Path routesCsv, Path activationCsv,
                          List<Target> targets,
                          Path reportDir, List<String> warnings) {
         /** False when a named target is not in the routes CSV. */
@@ -127,9 +123,6 @@ public final class ExtensionDeprecation {
         Map<String, String> statuses = readStatuses(activationCsv);
 
         warnUntranslated(deprecations, warnings);
-        List<List<String>> extensionRows = new ArrayList<>(), otherRows = new ArrayList<>();
-        for (List<String> d : deprecations)
-            (componentType(d.get(0)).equals(TYPE_EXTENSION) ? extensionRows : otherRows).add(d);
 
         // start extension (key: lower case) -> every extension on its routes (itself first) with the shortest route
         Map<String, Map<String, Reach>> routes = readRoutes(routesCsv);
@@ -164,8 +157,7 @@ public final class ExtensionDeprecation {
         header.add(TYPE_COLUMN);
         header.add(STATUS_COLUMN);
         header.addAll(withJapanese(INPUT_COLUMNS, REASON_JA_COLUMN, PLAN_JA_COLUMN));
-        writeOthers(reportDir.resolve(AGG_OTHER), otherRows);
-        try (BufferedWriter agg = Csv.writer(reportDir.resolve(AGG_EXTENSION))) {
+        try (BufferedWriter agg = Csv.writer(reportDir.resolve(AGG_RESULT))) {
             Csv.row(agg, header.toArray());
             for (String name : targetNames) {
                 Map<String, Reach> onRoutes = routes.get(key(name));
@@ -183,7 +175,7 @@ public final class ExtensionDeprecation {
                 int rows = 0;
                 try (BufferedWriter out = Csv.writer(reportDir.resolve(file))) {
                     Csv.row(out, header.toArray());
-                    for (List<String> d : extensionRows) {
+                    for (List<String> d : deprecations) {
                         Reach reach = onRoutes.get(componentKey(d.get(0)));
                         List<Object> row = new ArrayList<>();
                         row.add(name);
@@ -192,7 +184,8 @@ public final class ExtensionDeprecation {
                         row.add(reach == null ? "" : reach.depth());
                         row.add(componentType(d.get(0)));
                         row.add(extensionStatus(d.get(0), statuses));
-                        row.addAll(translated(d));
+                        row.addAll(withJapanese(d, JapaneseTranslations.reason(d.get(REASON)),
+                                JapaneseTranslations.plan(d.get(PLAN))));
                         Csv.row(out, row.toArray());
                         Csv.row(agg, row.toArray());
                         if (reach == null) continue;
@@ -204,29 +197,10 @@ public final class ExtensionDeprecation {
             }
         }
 
-        Result result = new Result(inputCsv, charset[0], deprecations.size(), otherRows.size(), routesCsv, activationCsv, targets, reportDir, warnings);
+        Result result = new Result(inputCsv, charset[0], deprecations.size(), routesCsv, activationCsv, targets, reportDir, warnings);
         writeTargets(result);
         writeSummary(result, options);
         return result;
-    }
-
-    /** {@link #AGG_OTHER}: the type and the input values, without the columns that depend on a target or an extension. */
-    private static void writeOthers(Path csv, List<List<String>> rows) throws IOException {
-        List<Object> header = new ArrayList<>(List.of(TYPE_COLUMN));
-        header.addAll(withJapanese(INPUT_COLUMNS, REASON_JA_COLUMN, PLAN_JA_COLUMN));
-        try (BufferedWriter out = Csv.writer(csv)) {
-            Csv.row(out, header.toArray());
-            for (List<String> d : rows) {
-                List<Object> row = new ArrayList<>(List.of(componentType(d.get(0))));
-                row.addAll(translated(d));
-                Csv.row(out, row.toArray());
-            }
-        }
-    }
-
-    /** A row of the deprecation list with its Japanese translations. */
-    private static List<String> translated(List<String> d) {
-        return withJapanese(d, JapaneseTranslations.reason(d.get(REASON)), JapaneseTranslations.plan(d.get(PLAN)));
     }
 
     /** The values of {@link #INPUT_COLUMNS} with one more value after the reason and one after the mitigation plan. */
@@ -331,10 +305,10 @@ public final class ExtensionDeprecation {
     /**
      * State of the extension of a "Deprecated Component" in the installation: ACTIVE with its selection_status, such as
      * "ACTIVE (EXPLICIT)", INACTIVE (its folder exists but it is not selected), NOT_FOUND (no such extension), or UNKNOWN (extension-analyzer could not decide). Empty for an
-     * empty component. Only for EXTENSION rows.
+     * API endpoint, which is not an extension.
      */
     static String extensionStatus(String component, Map<String, String> statuses) {
-        if (component.isBlank()) return "";
+        if (component.isBlank() || componentType(component).equals(TYPE_API_ENDPOINT)) return "";
         return statuses.getOrDefault(componentKey(component), NOT_FOUND);
     }
 
@@ -424,7 +398,7 @@ public final class ExtensionDeprecation {
     private static String fileName(String name, Set<String> used) {
         String base = name.replaceAll("[\\\\/:*?\"<>|\\s]", "_");
         if (base.isEmpty() || base.equalsIgnoreCase("targets") || base.equalsIgnoreCase("summary")
-                || (base + ".csv").equalsIgnoreCase(AGG_EXTENSION) || (base + ".csv").equalsIgnoreCase(AGG_OTHER)) base = "_" + base;
+                || base.equalsIgnoreCase("agg_result")) base = "_" + base;
         String file = base + ".csv";
         for (int i = 2; !used.add(file.toLowerCase(Locale.ROOT)); i++) file = base + "_" + i + ".csv";
         return file;
@@ -446,8 +420,6 @@ public final class ExtensionDeprecation {
             Csv.row(out, "input_csv", r.inputCsv());
             Csv.row(out, "input_charset", r.inputCharset().name());
             Csv.row(out, "input_rows", r.inputRows());
-            Csv.row(out, "input_extension_rows", r.inputRows() - r.otherRows());
-            Csv.row(out, "input_other_rows", r.otherRows());
             Csv.row(out, "routes_csv", r.routesCsv());
             Csv.row(out, "extension_activation_csv", r.activationCsv());
             Csv.row(out, "condition_names", String.join(";", o.names()));
