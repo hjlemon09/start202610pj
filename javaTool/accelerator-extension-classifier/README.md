@@ -82,7 +82,7 @@ extension마다 라벨 하나를 붙입니다. 위에 있는 것이 우선입니
 | `FRONTEND_CANDIDATE` | Accelerator 전용 근거는 없고 프런트엔드 근거(`FRONTEND`)가 있음 | 화면 리소스나 MVC Controller는 있지만 Accelerator와의 연결은 보이지 않음. hac 같은 관리 화면일 수 있으므로 사람이 확인 |
 | `ACCELERATOR_UI_DEPENDENT` | 위 둘이 없고, `ACCELERATOR_UI` extension을 `requires-extension`으로 요구함 | 간접 영향. Accelerator UI를 빼면 의존을 끊어야 함 |
 | `NOT_ACCELERATOR_UI` | 파일 목록이 있고 어떤 근거도 없음 | 이 방법으로는 영향 근거가 없음 |
-| `UNDETERMINED` | 파일 목록이 없음(extension-resource-analyzer가 조사하지 않음, `NO_ACCELERATOR_RESOURCE` 포함) | 판정 불가 |
+| /** `UNDETERMINED` | 파일 목록이 없음(extension-resource-analyzer가 조사하지 않음, `NO_ACCELERATOR_RESOURCE` 포함) | 판정 불가 **/ |
 
 ### 근거 코드 (`reason_code`)
 
