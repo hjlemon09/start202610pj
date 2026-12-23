@@ -12,7 +12,11 @@
 | `ant clean all` | 된다 | **반영된다** | `extensioninfo.xml`에 `requires-extension`을 추가했을 때 |
 | `ant all` | 된다 | **반영되지 않는다** | 소스만 고쳤을 때 |
 
-`.classpath`에 반영되는 조건은 [extension을 빌드하면 `.classpath`가 변하는가](classpath-update-on-build.md)를 참조한다. `ant clean all`이어도 `buildcallbacks.xml`에 재작성 매크로가 없는 extension의 `.classpath`는 변하지 않는다.
+「반영된다」는 `extensioninfo.xml`의 `requires-extension`에 적은 extension의 클래스를 `import`해서 사용할 수 있게 된다는 뜻이다.
+
+### `.classpath`의 재생성
+
+위의 「반영」과는 별개이다. 빌드할 extension의 `buildcallbacks.xml`에 `.classpath`를 다시 만드는 매크로가 있으면, 그 extension만 `ant clean all`로 빌드해도 `.classpath`가 새로 생성된다. 매크로가 없으면 변하지 않는다. 자세한 내용은 [extension을 빌드하면 `.classpath`가 변하는가](classpath-update-on-build.md)를 참조한다.
 
 ## 순서
 
