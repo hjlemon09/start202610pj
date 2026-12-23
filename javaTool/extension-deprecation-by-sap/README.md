@@ -170,9 +170,11 @@ deprecation 목록의 행 중 `EXTENSION`이 아닌 행(`API_ENDPOINT`)을 input
 |---|---|
 | `route_start` | 경로의 시작점 extension |
 | `route_start_relative_path`, `route_start_absolute_path` | 시작점의 폴더(`HYBRIS_HOME` 기준)와 절대 경로 폴더 |
+| `route_start_selection_status` | 시작점의 선택 상태. `extension-activation.csv`의 `selection_status` 값 그대로. 그 파일에 없으면 `NOT_FOUND` |
 | `route_end` | 경로의 맨 끝 extension. 의존이 없는 extension은 자기 자신 |
 | `route_end_relative_path`, `route_end_absolute_path` | 끝점의 폴더와 절대 경로 폴더. extension을 찾을 수 없으면 빈 값 |
 | `route` | 시작점부터 끝점까지를 ` > `로 이은 것(표시 ` (custom)` 등은 뗌) |
+| `is_active_route` | 활성 경로인지. 시작점의 `selection_status`가 `NOT_SELECTED`이면 `FALSE`, 그 밖에는 `TRUE` |
 | `is_deprecated_in_route` | deprecation 목록의 `EXTENSION` 행의 extension이 경로(시작점과 끝점 포함)에 하나라도 있으면 `TRUE`, 없으면 `FALSE` |
 | `deprecated_extensions` | 그 경로에 있는 deprecated extension. 여러 개면 경로에 나온 순서대로 `;`로 이음. 없으면 빈 값 |
 | `deprecated_depths` | `deprecated_extensions`가 나오는 단계. 시작점 자신은 `0`, 직접 의존은 `1`. 여러 개면 같은 순서로 `;`로 이음. 없으면 빈 값 |
@@ -185,6 +187,7 @@ deprecation 목록의 행 중 `EXTENSION`이 아닌 행(`API_ENDPOINT`)을 input
 | `free > x` | `FALSE` | (빈 값) | (빈 값) |
 
 - `TARGET_EXTENSIONS`와 관계없이, 경로 CSV의 **시작 extension 전체**가 대상입니다. extension-dependency-tree-analyzer를 조건(이름, 폴더, 활성만)으로 좁혀 실행했다면 그 조건 밖의 extension에서 시작하는 경로는 없습니다.
+- `is_active_route`는 시작점만 보고 정합니다. 시작점의 상태가 `UNKNOWN`이거나 `NOT_FOUND`이면 활성인지 알 수 없지만, 빠뜨리지 않도록 `TRUE`로 쓰고 `summary.csv`에 그 extension을 경고로 남깁니다.
 - 순환으로 같은 extension이 다시 나오는 경로에서는 처음 나온 단계만 씁니다.
 - 대상을 지정하지 않고 실행하면, `route_start`와 `deprecated_extensions`의 조합은 `agg_extension_result.csv`의 `in_route`=`TRUE`인 조합과 같습니다.
 - 행 수가 Excel의 상한(1,048,576행)을 넘으면 `summary.csv`에 경고합니다.
@@ -194,7 +197,7 @@ deprecation 목록의 행 중 `EXTENSION`이 아닌 행(`API_ENDPOINT`)을 input
 | 파일 | 내용 |
 |---|---|
 | `targets.csv` | 대상마다 `status`(`FOUND`/`NOT_IN_REPORT`), 경로의 extension 수(자신 제외), 일치 행 수(`in_route`=`TRUE`), 일치한 `Deprecated Component`(`;` 구분), 리포트 파일 이름 |
-| `summary.csv` | 사용한 input(문자 코드, 행 수, 그중 `EXTENSION` 행 수 `input_extension_rows`와 그 밖의 행 수 `input_other_rows`), 읽은 경로 CSV(`routes_csv`), `extension_activation_csv`, 대상 조건, 대상 수, 일치가 있는 대상 수, 전체 일치 행 수, `all_routes.csv`의 행 수(`all_routes`)와 그중 deprecated extension이 있는 행 수(`all_routes_with_deprecated`), 그 시작 extension 수와 deprecated extension 수, `complete`, 경고 |
+| `summary.csv` | 사용한 input(문자 코드, 행 수, 그중 `EXTENSION` 행 수 `input_extension_rows`와 그 밖의 행 수 `input_other_rows`), 읽은 경로 CSV(`routes_csv`), `extension_activation_csv`, 대상 조건, 대상 수, 일치가 있는 대상 수, 전체 일치 행 수, `all_routes.csv`의 행 수(`all_routes`)와 그중 deprecated extension이 있는 행 수(`all_routes_with_deprecated`), 각각의 활성 경로 수(`all_routes_active`, `all_routes_with_deprecated_active`), 그 시작 extension 수와 deprecated extension 수, `complete`, 경고 |
 
 ## 테스트
 

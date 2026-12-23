@@ -71,7 +71,7 @@ public final class ExtensionDeprecationTest {
         Files.writeString(act.resolve("extension-activation.csv"), "\uFEFF" + line(List.of("extension", "selection_status", "reason", "relative_dir", "xml_path"))
                 + line(List.of("shop", "EXPLICIT", "", "bin/custom/shop", "C:/h/bin/custom/shop/extensioninfo.xml")) + line(List.of("CommerceServices", "DEPENDENCY", "", "bin\\modules\\cs", "C:/h/bin/modules/cs/extensioninfo.xml"))
                 + line(List.of("b2bcommerce", "NOT_SELECTED", "")) + line(List.of("core", "UNKNOWN", ""))
-                + line(List.of("a", "AUTOLOAD", "")) + line(List.of("p", "PLATFORM", "")), StandardCharsets.UTF_8);
+                + line(List.of("lonely", "NOT_SELECTED", "")) + line(List.of("a", "AUTOLOAD", "")) + line(List.of("p", "PLATFORM", "")), StandardCharsets.UTF_8);
         Files.writeString(act.resolve("summary.csv"), line(List.of("metric", "value")) + line(List.of("scan_complete", "true")));
         Files.writeString(newest.resolve("summary.csv"), line(List.of("metric", "value"))
                 + line(List.of("extension_activation_csv", act.resolve("extension-activation.csv").toString())));
@@ -106,21 +106,23 @@ public final class ExtensionDeprecationTest {
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"shop\",\"FOUND\",\"4\",\"3\",\"commerceservices;Ghost\",\"shop.csv\""), "targets.csv:\n" + targets);
 
-        // all_routes.csv: every route to its end; core, lonely, b2bext and b2bcommerce have no folder here.
+        // all_routes.csv: every route to its end; core, lonely, b2bext and b2bcommerce have no folder here,
+        // lonely is not selected, and b2bext is not in extension-activation.csv.
         String shopDir = Path.of("C:/h/bin/custom/shop").toString();
         String allRoutes = "\uFEFF" + line(List.of("route_start", "route_start_relative_path", "route_start_absolute_path",
-                "route_end", "route_end_relative_path", "route_end_absolute_path", "route", "is_deprecated_in_route",
+                "route_start_selection_status", "route_end", "route_end_relative_path", "route_end_absolute_path", "route", "is_active_route", "is_deprecated_in_route",
                 "deprecated_extensions", "deprecated_depths"))
-                + line(List.of("shop", "bin/custom/shop", shopDir, "core", "", "", "shop > shopfacades > commerceservices > core", "TRUE", "commerceservices", "2"))
-                + line(List.of("shop", "bin/custom/shop", shopDir, "ghost", "", "", "shop > ghost", "TRUE", "ghost", "1"))
-                + line(List.of("shop", "bin/custom/shop", shopDir, "core", "", "", "shop > commerceservices > core", "TRUE", "commerceservices", "1"))
-                + line(List.of("lonely", "", "", "lonely", "", "", "lonely", "FALSE", "", ""))
-                + line(List.of("b2bext", "", "", "b2bcommerce", "", "", "b2bext > b2bcommerce", "TRUE", "b2bcommerce", "1"));
+                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "core", "", "", "shop > shopfacades > commerceservices > core", "TRUE", "TRUE", "commerceservices", "2"))
+                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "ghost", "", "", "shop > ghost", "TRUE", "TRUE", "ghost", "1"))
+                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "core", "", "", "shop > commerceservices > core", "TRUE", "TRUE", "commerceservices", "1"))
+                + line(List.of("lonely", "", "", "NOT_SELECTED", "lonely", "", "", "lonely", "FALSE", "FALSE", "", ""))
+                + line(List.of("b2bext", "", "", "NOT_FOUND", "b2bcommerce", "", "", "b2bext > b2bcommerce", "TRUE", "TRUE", "b2bcommerce", "1"));
         String written = Files.readString(r.reportDir().resolve("all_routes.csv"), StandardCharsets.UTF_8);
         check(written.equals(allRoutes), "all_routes:\n" + written);
-        check(r.routeCounts().equals(new ExtensionDeprecation.RouteCounts(5, 4, 2, 3)), "counts " + r.routeCounts());
-        check(ExtensionDeprecation.readFolders(act.resolve("extension-activation.csv")).get("commerceservices")
-                .equals(new ExtensionDeprecation.Folder("bin/modules/cs", Path.of("C:/h/bin/modules/cs").toString())), "folder");
+        check(r.routeCounts().equals(new ExtensionDeprecation.RouteCounts(5, 4, 4, 4, 2, 3)), "counts " + r.routeCounts());
+        check(r.warnings().stream().anyMatch(w -> w.contains("is_active_route=TRUE") && w.endsWith("[b2bext]")), "undecided " + r.warnings());
+        check(ExtensionDeprecation.readInstalled(act.resolve("extension-activation.csv")).get("commerceservices")
+                .equals(new ExtensionDeprecation.Installed("bin/modules/cs", Path.of("C:/h/bin/modules/cs").toString(), "DEPENDENCY")), "folder");
         allRoutes(root, act);
 
         // 1b. A result folder without route-ends.csv (older version): dependency-routes.csv gives the same reports.
@@ -168,7 +170,7 @@ public final class ExtensionDeprecationTest {
 
         // 2c. selection_status -> extension_status; another or an incomplete extension-analyzer result is warned about.
         java.util.Map<String, String> statuses = ExtensionDeprecation.readStatuses(act.resolve("extension-activation.csv"));
-        check(statuses.equals(java.util.Map.of("shop", "ACTIVE (EXPLICIT)", "commerceservices", "ACTIVE (DEPENDENCY)", "b2bcommerce", "INACTIVE",
+        check(statuses.equals(java.util.Map.of("shop", "ACTIVE (EXPLICIT)", "commerceservices", "ACTIVE (DEPENDENCY)", "b2bcommerce", "INACTIVE", "lonely", "INACTIVE",
                 "core", "UNKNOWN", "a", "ACTIVE (AUTOLOAD)", "p", "ACTIVE (PLATFORM)")), "statuses " + statuses);
         Path act2 = root.resolve("act2");
         Files.createDirectories(act2);
@@ -217,8 +219,8 @@ public final class ExtensionDeprecationTest {
         try (Csv.Reader in = Csv.open(r.reportDir().resolve("all_routes.csv"))) {
             in.next();
             for (List<String> row; (row = in.next()) != null; ) {
-                found.add(row.get(6) + "|" + row.get(7) + "|" + row.get(8) + "|" + row.get(9));
-                if (row.get(7).equals("TRUE")) for (String d : row.get(8).split(";")) pairs.add(row.get(0) + "/" + d);
+                found.add(row.get(7) + "|" + row.get(9) + "|" + row.get(10) + "|" + row.get(11));
+                if (row.get(9).equals("TRUE")) for (String d : row.get(10).split(";")) pairs.add(row.get(0) + "/" + d);
             }
         }
         check(found.equals(List.of("s > d1 > x > d2|TRUE|d1;d2|1;3", "s > d1 > x > y|TRUE|d1|1", "s > d1 > z|TRUE|d1|1",

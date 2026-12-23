@@ -49,6 +49,8 @@ public final class ExtensionDeprecation {
     public static final String ACTIVE = "ACTIVE", INACTIVE = "INACTIVE", NOT_FOUND = "NOT_FOUND", UNKNOWN = "UNKNOWN";
     /** selection_status of extension-analyzer that means active. */
     private static final Set<String> SELECTED = Set.of("EXPLICIT", "AUTOLOAD", "PLATFORM", "DEPENDENCY");
+    /** selection_status of extension-analyzer that means not active. */
+    private static final String NOT_SELECTED = "NOT_SELECTED";
     static final String ACTIVATION_CSV = "extension-activation.csv", EXTENSION_TOOL = "extension-analyzer";
     /** "GET /{baseSiteId}/vouchers/{code}": an HTTP method and a path. */
     private static final Pattern ENDPOINT = Pattern.compile("(?i)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\\s+/.*");
@@ -108,10 +110,11 @@ public final class ExtensionDeprecation {
     }
 
     /**
-     * Rows of {@link #ALL_ROUTES}; those with a deprecated extension; and how many different start extensions and
-     * deprecated extensions these have.
+     * Rows of {@link #ALL_ROUTES}; the active ones; those with a deprecated extension, and the active ones of these;
+     * and how many different start extensions and deprecated extensions the rows with a deprecated extension have.
      */
-    public record RouteCounts(long routes, long deprecatedRoutes, int affectedStarts, int deprecatedExtensions) {
+    public record RouteCounts(long routes, long activeRoutes, long deprecatedRoutes, long activeDeprecatedRoutes,
+                              int affectedStarts, int deprecatedExtensions) {
     }
 
     public static Result run(Options options) throws IOException {
@@ -182,7 +185,7 @@ public final class ExtensionDeprecation {
         header.addAll(withJapanese(INPUT_COLUMNS, REASON_JA_COLUMN, PLAN_JA_COLUMN));
         writeOthers(reportDir.resolve(AGG_OTHER), otherRows);
         RouteCounts routeCounts = writeAllRoutes(reportDir.resolve(ALL_ROUTES), routesCsv, extensionRows,
-                readFolders(activationCsv));
+                readInstalled(activationCsv), warnings);
         if (routeCounts.routes() >= EXCEL_ROWS)
             warnings.add(ALL_ROUTES + " has " + routeCounts.routes() + " rows: Excel shows only the first "
                     + (EXCEL_ROWS - 1));
@@ -235,37 +238,47 @@ public final class ExtensionDeprecation {
     /**
      * {@link #ALL_ROUTES}: one row per row of the routes CSV, in the same order. The deprecated extensions of a route
      * and their depths (the start extension = 0) are joined by ";" in the order of the route; an extension that a CYCLE
-     * route repeats at its end counts only where it occurs first.
+     * route repeats at its end counts only where it occurs first. A route is active unless the selection_status of its
+     * start extension is NOT_SELECTED.
      */
     private static RouteCounts writeAllRoutes(Path csv, Path routesCsv, List<List<String>> extensionRows,
-                                              Map<String, Folder> folders) throws IOException {
+                                              Map<String, Installed> installed, List<String> warnings) throws IOException {
         Set<String> deprecated = new HashSet<>();
         for (List<String> d : extensionRows) if (!d.get(0).isBlank()) deprecated.add(componentKey(d.get(0)));
         Set<String> affectedStarts = new HashSet<>(), foundDeprecated = new HashSet<>();
-        long[] count = new long[2];
+        Set<String> undecided = new LinkedHashSet<>();
+        long[] count = new long[4];
         try (BufferedWriter out = Csv.writer(csv)) {
             Csv.row(out, "route_start", "route_start_relative_path", "route_start_absolute_path",
-                    "route_end", "route_end_relative_path", "route_end_absolute_path", "route",
-                    "is_deprecated_in_route", "deprecated_extensions", "deprecated_depths");
+                    "route_start_selection_status", "route_end", "route_end_relative_path", "route_end_absolute_path", "route",
+                    "is_active_route", "is_deprecated_in_route", "deprecated_extensions", "deprecated_depths");
             forEachRoute(routesCsv, path -> {
                 String start = path.get(0), end = path.get(path.size() - 1);
                 Map<String, Integer> found = new LinkedHashMap<>();
                 for (int depth = 0; depth < path.size(); depth++)
                     if (deprecated.contains(key(path.get(depth)))) found.putIfAbsent(path.get(depth), depth);
-                Folder startFolder = folders.getOrDefault(key(start), Folder.NONE);
-                Folder endFolder = folders.getOrDefault(key(end), Folder.NONE);
-                Csv.row(out, start, startFolder.relativePath(), startFolder.absolutePath(),
-                        end, endFolder.relativePath(), endFolder.absolutePath(), String.join(ROUTE_SEPARATOR, path),
+                Installed s = installed.getOrDefault(key(start), Installed.NONE);
+                Installed e = installed.getOrDefault(key(end), Installed.NONE);
+                boolean active = !s.selectionStatus().equals(NOT_SELECTED);
+                if (active && !SELECTED.contains(s.selectionStatus())) undecided.add(start);
+                Csv.row(out, start, s.relativePath(), s.absolutePath(), s.selectionStatus(),
+                        end, e.relativePath(), e.absolutePath(), String.join(ROUTE_SEPARATOR, path),
+                        active ? "TRUE" : "FALSE",
                         found.isEmpty() ? "FALSE" : "TRUE", String.join(";", found.keySet()),
                         String.join(";", found.values().stream().map(String::valueOf).toList()));
                 count[0]++;
+                if (active) count[1]++;
                 if (found.isEmpty()) return;
-                count[1]++;
+                count[2]++;
+                if (active) count[3]++;
                 affectedStarts.add(key(start));
                 for (String name : found.keySet()) foundDeprecated.add(key(name));
             });
         }
-        return new RouteCounts(count[0], count[1], affectedStarts.size(), foundDeprecated.size());
+        if (!undecided.isEmpty())
+            warnings.add(ALL_ROUTES + ": " + undecided.size() + " start extension(s) with selection_status UNKNOWN or"
+                    + " NOT_FOUND: is_active_route=TRUE because only NOT_SELECTED is inactive " + undecided);
+        return new RouteCounts(count[0], count[1], count[2], count[3], affectedStarts.size(), foundDeprecated.size());
     }
 
     /** {@link #AGG_OTHER}: the type and the input values, without the columns that depend on a target or an extension. */
@@ -379,39 +392,41 @@ public final class ExtensionDeprecation {
             while ((record = reader.next()) != null) {
                 if (Csv.blank(record) || extension >= record.size()) continue;
                 String s = selection < record.size() ? record.get(selection).trim() : "";
-                String status = SELECTED.contains(s) ? ACTIVE + " (" + s + ")" : s.equals("NOT_SELECTED") ? INACTIVE : UNKNOWN;
+                String status = SELECTED.contains(s) ? ACTIVE + " (" + s + ")" : s.equals(NOT_SELECTED) ? INACTIVE : UNKNOWN;
                 statuses.putIfAbsent(key(record.get(extension)), status);
             }
         }
         return statuses;
     }
 
-    /** Folder of an extension: relative to HYBRIS_HOME, and absolute. */
-    record Folder(String relativePath, String absolutePath) {
+    /** An extension of extension-activation.csv: its folder relative to HYBRIS_HOME, and absolute; selection_status. */
+    record Installed(String relativePath, String absolutePath, String selectionStatus) {
         /** Of an extension that extension-analyzer did not find. */
-        static final Folder NONE = new Folder("", "");
+        static final Installed NONE = new Installed("", "", NOT_FOUND);
     }
 
-    /** extension-activation.csv: extension (key: lower case) -> relative_dir and the parent folder of xml_path. */
-    static Map<String, Folder> readFolders(Path csv) throws IOException {
-        Map<String, Folder> folders = new HashMap<>();
+    /** extension-activation.csv: extension (key: lower case) -> relative_dir, the parent folder of xml_path, and selection_status. */
+    static Map<String, Installed> readInstalled(Path csv) throws IOException {
+        Map<String, Installed> installed = new HashMap<>();
         try (Csv.Reader reader = Csv.open(csv)) {
             List<String> header = reader.next();
             if (header == null) throw new IOException("Empty CSV: " + csv);
-            int extension = header.indexOf("extension"), dir = header.indexOf("relative_dir"), xml = header.indexOf("xml_path");
-            if (extension < 0 || dir < 0 || xml < 0)
-                throw new IOException("Column 'extension', 'relative_dir' or 'xml_path' missing in " + csv);
+            int extension = header.indexOf("extension"), dir = header.indexOf("relative_dir"), xml = header.indexOf("xml_path"),
+                    selection = header.indexOf("selection_status");
+            if (extension < 0 || dir < 0 || xml < 0 || selection < 0)
+                throw new IOException("Column 'extension', 'selection_status', 'relative_dir' or 'xml_path' missing in " + csv);
             List<String> record;
             while ((record = reader.next()) != null) {
                 if (Csv.blank(record) || extension >= record.size()) continue;
                 String xmlPath = xml < record.size() ? record.get(xml).trim() : "";
                 Path parent = xmlPath.isEmpty() ? null : Path.of(xmlPath).getParent();
-                folders.putIfAbsent(key(record.get(extension)), new Folder(
+                String status = selection < record.size() ? record.get(selection).trim() : "";
+                installed.putIfAbsent(key(record.get(extension)), new Installed(
                         dir < record.size() ? record.get(dir).trim().replace('\\', '/') : "",
-                        parent == null ? "" : parent.toString()));
+                        parent == null ? "" : parent.toString(), status.isEmpty() ? UNKNOWN : status));
             }
         }
-        return folders;
+        return installed;
     }
 
     /**
@@ -557,7 +572,9 @@ public final class ExtensionDeprecation {
             Csv.row(out, "targets_with_matches", r.targets().stream().filter(t -> t.matchedRows() > 0).count());
             Csv.row(out, "matched_rows", r.targets().stream().mapToInt(Target::matchedRows).sum());
             Csv.row(out, "all_routes", r.routeCounts().routes());
+            Csv.row(out, "all_routes_active", r.routeCounts().activeRoutes());
             Csv.row(out, "all_routes_with_deprecated", r.routeCounts().deprecatedRoutes());
+            Csv.row(out, "all_routes_with_deprecated_active", r.routeCounts().activeDeprecatedRoutes());
             Csv.row(out, "all_routes_affected_start_extensions", r.routeCounts().affectedStarts());
             Csv.row(out, "all_routes_deprecated_extensions", r.routeCounts().deprecatedExtensions());
             Csv.row(out, "complete", r.complete());
