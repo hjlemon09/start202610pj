@@ -130,7 +130,7 @@ AddOn은 보통 의존관계로 찾을 수 있습니다. `ant addoninstall`이 �
 
 ## 7. 관련 문서
 
-- [teamTask/1.1.9.md](teamTask/1.1.9.md): storefront가 직접 의존하는 deprecated extension의 조사
+- [teamTask/1.1.9.deprecated_related_extensions.md](teamTask/1.1.9.deprecated_related_extensions.md): storefront가 직접 의존하는 deprecated extension의 조사
 - [scaffold/mocc-mstorefront-mfacade-qa.md](scaffold/mocc-mstorefront-mfacade-qa.md): storefront 안의 것을 어디로 옮기는지
 - [sap-migration-pitfalls/storefront-migration-investigation-purpose.md](sap-migration-pitfalls/storefront-migration-investigation-purpose.md): 빌드는 되지만 동작이 달라지는 사례를 조사하는 목적
 - [form-validator/form-validator-migration-guide.md](form-validator/form-validator-migration-guide.md): Form, Validator의 이행
