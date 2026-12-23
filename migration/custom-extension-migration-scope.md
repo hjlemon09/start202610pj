@@ -107,7 +107,7 @@ AddOn은 보통 의존관계로 찾을 수 있습니다. `ant addoninstall`이 �
 | A | [accelerator-extension-classifier](../javaTool/accelerator-extension-classifier/README.md) `accelerator-extensions.csv` | `accelerator_label`이 `ACCELERATOR_UI`. 단, `acceleratorstorefrontcommons`나 `addonsupport`에 의존하기만 해도 이 라벨이 붙으므로, 화면 파일이 없으면 B |
 | A 또는 D | 위와 같음 | `FRONTEND_CANDIDATE`. 관리 화면일 수도 있으므로 직접 확인 |
 | B | 위와 같음 | `ACCELERATOR_UI_DEPENDENT` |
-| B | [extension-deprecation-by-sap](../javaTool/extension-deprecation-by-sap/README.md) `agg_result.csv` | `in_route`가 `TRUE`이고 `depth`가 `1`. `2` 이상이면 중간 extension이 원인일 수 있으므로 그쪽을 먼저 확인 |
+| B | [extension-deprecation-by-sap](../javaTool/extension-deprecation-by-sap/README.md) `agg_extension_result.csv` | `in_route`가 `TRUE`이고 `depth`가 `1`. `2` 이상이면 중간 extension이 원인일 수 있으므로 그쪽을 먼저 확인 |
 | C | [extension-dependency-tree-analyzer](../javaTool/extension-dependency-tree-analyzer/README.md) `route-related-custom.csv` | `extension`이 `xxxstorefront`인 행의 `related_extension` 중, A와 B가 아닌 것 |
 | D | - | 위의 어디에도 해당하지 않고, 3-2.의 네 가지에도 해당하지 않는 것 |
 
