@@ -238,8 +238,9 @@ public final class ExtensionDependencyTree {
             Csv.row(related, "extension_no", "extension", "relative_path", "absolute_path", "selection_status",
                     IS_RELATED_COLUMN, "route", "route_end", "route_end_relative_path", "route_end_absolute_path",
                     "end_reason", "related_extension", "related_route", "related_extension_relative_path", "related_extension_absolute_path");
-            Csv.row(members, "extension_no", "extension", "tree_extension", "selection_status", "relative_path",
-                    "absolute_path", "min_depth", "shortest_route");
+            Csv.row(members, "extension_no", "extension", "relative_path", "absolute_path", "tree_extension",
+                    "selection_status", "tree_extension_relative_path", "tree_extension_absolute_path", "min_depth",
+                    "shortest_route");
             ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends, related,
                     members);
             int done = 0;
@@ -291,7 +292,8 @@ public final class ExtensionDependencyTree {
                     routeTo.put(d.name(), route);
                     Extension e = d.found() ? extensions.get(d.name()) : null;
                     if (e != null) next.add(d.name());
-                    Csv.row(members, current.number, start.display(), e == null ? d.name() : e.display(),
+                    Csv.row(members, current.number, start.display(), start.relativeDir(), start.absolutePath(),
+                            e == null ? d.name() : e.display(),
                             e == null ? NOT_FOUND : e.selectionStatus(), e == null ? "" : e.relativeDir(),
                             e == null ? "" : e.absolutePath(), depth, route);
                 }

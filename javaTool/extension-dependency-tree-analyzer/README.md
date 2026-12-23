@@ -184,9 +184,10 @@ static final String OUT_DIR = "reports";
 | 열 | 내용 |
 |---|---|
 | `extension_no`, `extension` | 시작 extension의 번호와 이름(이름 뒤에 표시). `route-ends.csv`와 같음 |
+| `relative_path`, `absolute_path` | 시작 extension의 폴더와 절대 경로 폴더. `route-ends.csv`와 같음 |
 | `tree_extension` | 트리에 속한 extension(이름 뒤에 표시). 직접 의존과 간접 의존을 모두 포함 |
 | `selection_status` | `tree_extension`의 선택 상태(`extension-activation.csv`의 값 그대로). 찾지 못한 의존이면 `NOT_FOUND` |
-| `relative_path`, `absolute_path` | `tree_extension`의 폴더와 절대 경로 폴더. `NOT_FOUND`이면 빈 값 |
+| `tree_extension_relative_path`, `tree_extension_absolute_path` | `tree_extension`의 폴더와 절대 경로 폴더. `NOT_FOUND`이면 빈 값 |
 | `min_depth` | 시작 extension에서 가장 가까운 단계 수. 직접 의존이면 `1` |
 | `shortest_route` | 시작 extension부터 `tree_extension`까지의 가장 짧은 경로(표시 없이 이름만 ` > `로 이음). 길이가 같은 경로가 여러 개면 먼저 선언된 쪽 |
 
