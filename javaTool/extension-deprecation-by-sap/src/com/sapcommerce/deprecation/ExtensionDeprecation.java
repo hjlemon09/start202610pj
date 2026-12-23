@@ -252,7 +252,8 @@ public final class ExtensionDeprecation {
         try (BufferedWriter out = Csv.writer(csv)) {
             Csv.row(out, "route_start", "route_start_relative_path", "route_start_absolute_path",
                     "route_start_selection_status", "route_end", "route_end_relative_path", "route_end_absolute_path", "route",
-                    "is_active_route", "is_deprecated_in_route", "deprecated_extensions", "deprecated_depths");
+                    "is_active_route", "is_deprecated_in_route", "deprecated_extensions", "deprecated_depths",
+                    "route_brokable_connections");
             forEachRoute(routesCsv, path -> {
                 String start = path.get(0), end = path.get(path.size() - 1);
                 Map<String, Integer> found = new LinkedHashMap<>();
@@ -267,7 +268,8 @@ public final class ExtensionDeprecation {
                         end, e.relativePath(), e.absolutePath(), String.join(ROUTE_SEPARATOR, path),
                         active ? "TRUE" : "FALSE",
                         affected ? "TRUE" : "FALSE", String.join(";", found.keySet()),
-                        String.join(";", found.values().stream().map(String::valueOf).toList()));
+                        String.join(";", found.values().stream().map(String::valueOf).toList()),
+                        affected ? String.join(";", after(path, found.values().iterator().next())) : "");
                 count[0]++;
                 if (active) count[1]++;
                 if (!affected) return;
@@ -281,6 +283,18 @@ public final class ExtensionDeprecation {
             warnings.add(ALL_ROUTES + ": " + undecided.size() + " start extension(s) with selection_status UNKNOWN or"
                     + " NOT_FOUND: is_active_route=TRUE because only NOT_SELECTED is inactive " + undecided);
         return new RouteCounts(count[0], count[1], count[2], count[3], affectedStarts.size(), foundDeprecated.size());
+    }
+
+    /**
+     * The extensions of the route after the given depth, without one that already occurred on the route (end of a CYCLE
+     * route). After the first deprecated extension: those that this route no longer connects to its start without it.
+     */
+    private static List<String> after(List<String> path, int depth) {
+        Set<String> seen = new HashSet<>();
+        List<String> result = new ArrayList<>();
+        for (int i = 0; i < path.size(); i++)
+            if (seen.add(key(path.get(i))) && i > depth) result.add(path.get(i));
+        return result;
     }
 
     /** {@link #AGG_OTHER}: the type and the input values, without the columns that depend on a target or an extension. */

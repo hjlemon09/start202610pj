@@ -111,12 +111,12 @@ public final class ExtensionDeprecationTest {
         String shopDir = Path.of("C:/h/bin/custom/shop").toString();
         String allRoutes = "\uFEFF" + line(List.of("route_start", "route_start_relative_path", "route_start_absolute_path",
                 "route_start_selection_status", "route_end", "route_end_relative_path", "route_end_absolute_path", "route", "is_active_route", "is_deprecated_in_route",
-                "deprecated_extensions", "deprecated_depths"))
-                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "core", "", "", "shop > shopfacades > commerceservices > core", "TRUE", "TRUE", "commerceservices", "2"))
-                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "ghost", "", "", "shop > ghost", "TRUE", "TRUE", "ghost", "1"))
-                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "core", "", "", "shop > commerceservices > core", "TRUE", "TRUE", "commerceservices", "1"))
-                + line(List.of("lonely", "", "", "NOT_SELECTED", "lonely", "", "", "lonely", "FALSE", "FALSE", "", ""))
-                + line(List.of("b2bext", "", "", "NOT_FOUND", "b2bcommerce", "", "", "b2bext > b2bcommerce", "TRUE", "TRUE", "b2bcommerce", "1"));
+                "deprecated_extensions", "deprecated_depths", "route_brokable_connections"))
+                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "core", "", "", "shop > shopfacades > commerceservices > core", "TRUE", "TRUE", "commerceservices", "2", "core"))
+                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "ghost", "", "", "shop > ghost", "TRUE", "TRUE", "ghost", "1", ""))
+                + line(List.of("shop", "bin/custom/shop", shopDir, "EXPLICIT", "core", "", "", "shop > commerceservices > core", "TRUE", "TRUE", "commerceservices", "1", "core"))
+                + line(List.of("lonely", "", "", "NOT_SELECTED", "lonely", "", "", "lonely", "FALSE", "FALSE", "", "", ""))
+                + line(List.of("b2bext", "", "", "NOT_FOUND", "b2bcommerce", "", "", "b2bext > b2bcommerce", "TRUE", "TRUE", "b2bcommerce", "1", ""));
         String written = Files.readString(r.reportDir().resolve("all_routes.csv"), StandardCharsets.UTF_8);
         check(written.equals(allRoutes), "all_routes:\n" + written);
         check(r.routeCounts().equals(new ExtensionDeprecation.RouteCounts(5, 4, 4, 4, 2, 3)), "counts " + r.routeCounts());
@@ -199,7 +199,7 @@ public final class ExtensionDeprecationTest {
     }
 
     /**
-     * all_routes.csv: several deprecated extensions on a route, a deprecated start (depth 0, always FALSE), a cycle back to it, and
+     * all_routes.csv: several deprecated extensions on a route, a deprecated start (depth 0, always FALSE), cycles, and
      * routes without any. Its (start, deprecated extension) pairs are the in_route = TRUE pairs of
      * agg_extension_result.csv, without the targets that are deprecated themselves.
      */
@@ -207,7 +207,7 @@ public final class ExtensionDeprecationTest {
         Path csv = root.resolve("cycle/route-ends.csv");
         Files.createDirectories(csv.getParent());
         StringBuilder routes = new StringBuilder(line(List.of("extension", "route")));
-        for (String route : List.of("s > d1 > x > d2", "s > d1 > x > y", "s > d1 > z", "s > d2", "d1 > x > d2", "d1 > x > d1", "d1 > x", "s2 > d2", "free > x"))
+        for (String route : List.of("s > d1 > x > d2", "s > d1 > x > y", "s > d1 > z", "s > x > d1 > y > x", "s > d1 > y > s", "s > d2", "d1 > x > d2", "d1 > x > d1", "d1 > x", "s2 > d2", "free > x"))
             routes.append(line(List.of(route.split(" > ")[0] + " (custom)", route.replace("x", "x (standard)"))));
         Files.writeString(csv, routes.toString(), StandardCharsets.UTF_8);
         Path list = root.resolve("d.csv");
@@ -219,19 +219,20 @@ public final class ExtensionDeprecationTest {
         try (Csv.Reader in = Csv.open(r.reportDir().resolve("all_routes.csv"))) {
             in.next();
             for (List<String> row; (row = in.next()) != null; ) {
-                found.add(row.get(7) + "|" + row.get(9) + "|" + row.get(10) + "|" + row.get(11));
+                found.add(row.get(7) + "|" + row.get(9) + "|" + row.get(10) + "|" + row.get(11) + "|" + row.get(12));
                 if (row.get(9).equals("TRUE")) for (String d : row.get(10).split(";")) pairs.add(row.get(0) + "/" + d);
             }
         }
-        check(found.equals(List.of("s > d1 > x > d2|TRUE|d1;d2|1;3", "s > d1 > x > y|TRUE|d1|1", "s > d1 > z|TRUE|d1|1",
-                "s > d2|TRUE|d2|1", "d1 > x > d2|FALSE|d1;d2|0;2", "d1 > x > d1|FALSE|d1|0", "d1 > x|FALSE|d1|0", "s2 > d2|TRUE|d2|1",
-                "free > x|FALSE||")), "routes " + found);
+        check(found.equals(List.of("s > d1 > x > d2|TRUE|d1;d2|1;3|x;d2", "s > d1 > x > y|TRUE|d1|1|x;y", "s > d1 > z|TRUE|d1|1|z",
+                "s > x > d1 > y > x|TRUE|d1|2|y", "s > d1 > y > s|TRUE|d1|1|y",
+                "s > d2|TRUE|d2|1|", "d1 > x > d2|FALSE|d1;d2|0;2|", "d1 > x > d1|FALSE|d1|0|", "d1 > x|FALSE|d1|0|", "s2 > d2|TRUE|d2|1|",
+                "free > x|FALSE|||")), "routes " + found);
         try (Csv.Reader in = Csv.open(r.reportDir().resolve("agg_extension_result.csv"))) {
             in.next();
             for (List<String> row; (row = in.next()) != null; )
                 if (row.get(1).equals("TRUE") && !row.get(0).equals("d1")) inRoute.add(row.get(0) + "/" + row.get(6).toLowerCase().replace(" (legacy)", ""));
         }
-        check(r.routeCounts().deprecatedRoutes() == 5 && r.routeCounts().affectedStarts() == 2
+        check(r.routeCounts().deprecatedRoutes() == 7 && r.routeCounts().affectedStarts() == 2
                 && r.routeCounts().deprecatedExtensions() == 2, "affected counts " + r.routeCounts());
         check(pairs.equals(inRoute), "pairs " + pairs + " in_route " + inRoute);
     }
