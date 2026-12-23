@@ -1,6 +1,6 @@
 # custom-extension-deprecation-list
 
-`bin/custom` 안의 모든 extension을 한 장의 CSV로 만들고, extension마다 활성 여부(`is-active`)와 deprecated extension의 영향을 받는지(`is-deprecated-effected`), 조사가 필요한지(`is-investigation-needed`)를 표시합니다.
+`bin/custom` 안의 모든 extension을 한 장의 CSV로 만들고, extension마다 deprecated extension의 영향을 받는지(`is-deprecated-effected`)를 표시합니다.
 
 ```text
 extension-deprecation-by-sap ──(agg_extension_result.csv)──┐
@@ -63,21 +63,19 @@ JVM 옵션은 `CUSTOM_EXTENSION_DEPRECATION_LIST_OPTS`로 넘깁니다.
 | 열 | 내용 |
 |---|---|
 | `extension` | `bin/custom` 안의 extension 이름 |
-| `is-active` | extension-analyzer의 `selection_status`가 `NOT_SELECTED`면 `FALSE`, 그 밖은 모두 `TRUE` |
 | `is-deprecated-effected` | 위 1.에서 추출한 행의 `Investigation target extension`에 있으면 `TRUE`, 없으면 `FALSE` |
-| `is-investigation-needed` | `is-active`와 `is-deprecated-effected`가 둘 다 `TRUE`일 때만 `TRUE`, 그 밖은 `FALSE` |
 
 ### 확인용 파일
 
 | 파일 | 내용 |
 |---|---|
 | `filtered-deprecations.csv` | 위 1.에서 추출한 행(열은 `agg_extension_result.csv`와 같음. `bin/custom` 밖의 조사 대상도 포함). `is-deprecated-effected`가 `TRUE`인 근거를 볼 때 씀 |
-| `summary.csv` | 사용한 입력, 추출 조건, 건수, `complete`, 경고. `other_reason`은 `in_route`와 `extension_status`의 조건은 만족하지만 이유가 달라서 제외한 행의 이유와 행 수 |
+| `summary.csv` | 사용한 입력, 추출 조건, 건수(`active`는 활성 extension, `investigation_needed`는 활성이면서 `is-deprecated-effected`가 `TRUE`인 extension의 수), `complete`, 경고. `other_reason`은 `in_route`와 `extension_status`의 조건은 만족하지만 이유가 달라서 제외한 행의 이유와 행 수 |
 
 ## 주의점
 
-- `is-active`가 `FALSE`여도 `is-deprecated-effected`가 `TRUE`일 수 있습니다. 두 열은 따로 판정합니다.
-- `selection_status`가 `UNKNOWN`(판단할 수 없음)인 extension의 `is-active`는 `TRUE`입니다. 이름을 경고로 알립니다.
+- `custom-extensions.csv`에는 비활성(`selection_status`가 `NOT_SELECTED`) extension도 들어가며, 비활성이어도 `is-deprecated-effected`가 `TRUE`일 수 있습니다. 활성 여부는 extension-analyzer의 `extension-activation.csv`에서 확인합니다.
+- `selection_status`가 `UNKNOWN`(판단할 수 없음)인 extension은 활성으로 봅니다. 이름을 경고로 알립니다.
 - `agg_extension_result.csv`에 조사 대상으로 없는 extension의 `is-deprecated-effected`도 `FALSE`가 됩니다. 이때의 `FALSE`는 영향이 없다는 뜻이 아니라 **조사하지 않았다**는 뜻이므로, 이름을 경고로 알립니다.
 - extension-deprecation-by-sap이 다른 extension-analyzer 결과로 만들어졌으면 경고합니다.
 - extension 이름은 대소문자를 무시하고 비교합니다. 같은 이름의 extension이 여러 폴더에 있으면 extension-analyzer가 사용하는 정의 하나만 봅니다.

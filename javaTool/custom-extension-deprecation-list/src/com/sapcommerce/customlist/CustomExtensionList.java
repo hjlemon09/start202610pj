@@ -17,12 +17,11 @@ import java.util.Set;
 /**
  * Lists every extension under bin/custom (extension-activation.csv of extension-analyzer) with
  * <ul>
- * <li>is-active: FALSE only when its selection_status is NOT_SELECTED</li>
  * <li>is-deprecated-effected: TRUE when it is an "Investigation target extension" of a row of agg_extension_result.csv
  * (extension-deprecation-by-sap) with in_route = TRUE, an extension_status that starts with ACTIVE, and the given
  * "Reason for deprecation"</li>
- * <li>is-investigation-needed: TRUE only when both are TRUE</li>
  * </ul>
+ * An extension is active unless its selection_status is NOT_SELECTED (used for the counts and warnings only).
  */
 public final class CustomExtensionList {
     public static final String LIST_CSV = "custom-extensions.csv", FILTERED_CSV = "filtered-deprecations.csv";
@@ -46,7 +45,7 @@ public final class CustomExtensionList {
 
     /** One row of custom-extensions.csv. investigated: it is a target in agg_extension_result.csv (any row). */
     public record Extension(String name, String selectionStatus, boolean active, boolean effected, boolean investigated) {
-        /** is-investigation-needed: active and affected by a deprecated extension. */
+        /** Active and affected by a deprecated extension (count in summary.csv). */
         public boolean investigationNeeded() {
             return active && effected;
         }
@@ -114,7 +113,7 @@ public final class CustomExtensionList {
         }
         if (extensions.isEmpty()) warnings.add("no extension under bin/custom in " + activationCsv);
         warnNames(warnings, extensions.stream().filter(e -> e.selectionStatus().equalsIgnoreCase("UNKNOWN")),
-                "extension(s) with selection_status=UNKNOWN: is-active is TRUE because only NOT_SELECTED is FALSE");
+                "extension(s) with selection_status=UNKNOWN: counted as active because only NOT_SELECTED is inactive");
         warnNames(warnings, extensions.stream().filter(e -> e.active() && !e.investigated()),
                 "active extension(s) are not in " + AGG_CSV + ": is-deprecated-effected=FALSE only means not investigated");
         warnNames(warnings, extensions.stream().filter(e -> !e.active() && !e.investigated()),
@@ -126,8 +125,8 @@ public final class CustomExtensionList {
         Path reportDir = Files.createTempDirectory(o.outRoot(), timestamp + "_").toAbsolutePath().normalize();
         Result result = new Result(reportDir, aggCsv, activationCsv, extensions, aggRows, filtered.size(), otherReasons, warnings);
         try (BufferedWriter out = Csv.writer(reportDir.resolve(LIST_CSV))) {
-            Csv.row(out, "extension", "is-active", "is-deprecated-effected", "is-investigation-needed");
-            for (Extension e : extensions) Csv.row(out, e.name(), bool(e.active()), bool(e.effected()), bool(e.investigationNeeded()));
+            Csv.row(out, "extension", "is-deprecated-effected");
+            for (Extension e : extensions) Csv.row(out, e.name(), bool(e.effected()));
         }
         try (BufferedWriter out = Csv.writer(reportDir.resolve(FILTERED_CSV))) {
             Csv.row(out, aggHeader.toArray());
@@ -142,13 +141,13 @@ public final class CustomExtensionList {
         String used = deprecation.get("extension_activation_csv");
         if (used != null && !samePath(used, activationCsv))
             warnings.add(DEPRECATION_TOOL + " used another " + EXTENSION_TOOL + " result (" + used
-                    + "): is-active and is-deprecated-effected may not match");
+                    + "): active and is-deprecated-effected may not match");
         if ("false".equalsIgnoreCase(deprecation.get("complete")))
             warnings.add(DEPRECATION_TOOL + " summary.csv: complete=false (some targets have no route, see its targets.csv)");
         Map<String, String> extension = ReportLocator.summary(activationCsv.getParent());
         for (String metric : List.of("scan_complete", "selection_complete"))
             if ("false".equalsIgnoreCase(extension.get(metric)))
-                warnings.add(EXTENSION_TOOL + " summary.csv: " + metric + "=false (extensions may be missing or is-active may be wrong)");
+                warnings.add(EXTENSION_TOOL + " summary.csv: " + metric + "=false (extensions may be missing or the active state may be wrong)");
     }
 
     private static void warnNames(List<String> warnings, java.util.stream.Stream<Extension> found, String message) {

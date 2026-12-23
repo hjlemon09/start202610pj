@@ -52,9 +52,9 @@ public final class CustomExtensionListTest {
         CustomExtensionList.Result r = CustomExtensionList.run(new CustomExtensionList.Options(
                 root.resolve("extension-deprecation-by-sap/reports"), root.resolve("extension-analyzer/reports"), REASON, out));
         String list = read(r, "custom-extensions.csv");
-        check(list.equals("\uFEFF" + lines(List.of(List.of("extension", "is-active", "is-deprecated-effected", "is-investigation-needed"),
-                List.of("shopA", "TRUE", "TRUE", "TRUE"), List.of("shopB", "TRUE", "FALSE", "FALSE"), List.of("shopC", "FALSE", "TRUE", "FALSE"),
-                List.of("shopD", "FALSE", "FALSE", "FALSE"), List.of("shopE", "TRUE", "FALSE", "FALSE"), List.of("shopF", "TRUE", "FALSE", "FALSE")))),
+        check(list.equals("\uFEFF" + lines(List.of(List.of("extension", "is-deprecated-effected"),
+                List.of("shopA", "TRUE"), List.of("shopB", "FALSE"), List.of("shopC", "TRUE"),
+                List.of("shopD", "FALSE"), List.of("shopE", "FALSE"), List.of("shopF", "FALSE")))),
                 "list:\n" + list);
         check(read(r, "filtered-deprecations.csv").equals("\uFEFF" + lines(List.of(head, hit1, hit2, hit3))), "filtered");
         check(r.complete() && r.aggRows() == 10 && r.filteredRows() == 3 && r.otherReasons().size() == 2, "result " + r);

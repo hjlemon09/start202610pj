@@ -69,9 +69,9 @@ public final class Execute {
         System.out.println("agg_extension_result.csv : " + r.aggCsv() + " (" + r.aggRows() + " rows, extracted: " + r.filteredRows() + ")");
         System.out.println("extension-activation.csv : " + r.activationCsv());
         System.out.println("bin/custom extensions: " + r.extensions().size()
-                + ", is-active: " + r.extensions().stream().filter(CustomExtensionList.Extension::active).count()
+                + ", active: " + r.extensions().stream().filter(CustomExtensionList.Extension::active).count()
                 + ", is-deprecated-effected: " + r.extensions().stream().filter(CustomExtensionList.Extension::effected).count()
-                + ", is-investigation-needed: " + r.extensions().stream().filter(CustomExtensionList.Extension::investigationNeeded).count());
+                + ", active and is-deprecated-effected: " + r.extensions().stream().filter(CustomExtensionList.Extension::investigationNeeded).count());
         System.out.println("report: " + r.reportDir().resolve(CustomExtensionList.LIST_CSV));
         return r.complete() ? 0 : 1;
     }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <projectDescription>
     <name>custom-extension-deprecation-list</name>
-    <comment>SAP Commerce: bin/custom extensions with is-active, is-deprecated-effected and is-investigation-needed (CSV)</comment>
+    <comment>SAP Commerce: bin/custom extensions with is-deprecated-effected (CSV)</comment>
     <projects/>
     <buildSpec>
         <buildCommand>
