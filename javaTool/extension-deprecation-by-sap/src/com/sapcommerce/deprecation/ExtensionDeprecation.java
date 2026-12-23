@@ -9,6 +9,8 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,6 +58,13 @@ public final class ExtensionDeprecation {
     public static final String AGG_EXTENSION = "agg_extension_result.csv";
     /** Rows of the deprecation list that are not an EXTENSION, once each: they do not depend on a target. */
     public static final String AGG_OTHER = "agg_other_reason.csv";
+    /**
+     * Every route of the routes CSV, whatever the investigation targets are, with the extensions of the deprecation
+     * list on it.
+     */
+    public static final String ALL_ROUTES = "all_routes.csv";
+    /** Rows that an Excel sheet can show, with the header. */
+    private static final int EXCEL_ROWS = 1_048_576;
     /** Separator of the extensions in the route column. */
     public static final String ROUTE_SEPARATOR = " > ";
     /** Read first: one row per route, the whole route in the route column. */
@@ -90,12 +99,19 @@ public final class ExtensionDeprecation {
 
     /** otherRows: rows of the input that are not an EXTENSION (written to {@link #AGG_OTHER}). */
     public record Result(Path inputCsv, Charset inputCharset, int inputRows, int otherRows, Path routesCsv, Path activationCsv,
-                         List<Target> targets,
+                         List<Target> targets, RouteCounts routeCounts,
                          Path reportDir, List<String> warnings) {
         /** False when a named target is not in the routes CSV. */
         public boolean complete() {
             return targets.stream().allMatch(t -> t.status().equals("FOUND"));
         }
+    }
+
+    /**
+     * Rows of {@link #ALL_ROUTES}; those with a deprecated extension; and how many different start extensions and
+     * deprecated extensions these have.
+     */
+    public record RouteCounts(long routes, long deprecatedRoutes, int affectedStarts, int deprecatedExtensions) {
     }
 
     public static Result run(Options options) throws IOException {
@@ -165,6 +181,11 @@ public final class ExtensionDeprecation {
         header.add(STATUS_COLUMN);
         header.addAll(withJapanese(INPUT_COLUMNS, REASON_JA_COLUMN, PLAN_JA_COLUMN));
         writeOthers(reportDir.resolve(AGG_OTHER), otherRows);
+        RouteCounts routeCounts = writeAllRoutes(reportDir.resolve(ALL_ROUTES), routesCsv, extensionRows,
+                readFolders(activationCsv));
+        if (routeCounts.routes() >= EXCEL_ROWS)
+            warnings.add(ALL_ROUTES + " has " + routeCounts.routes() + " rows: Excel shows only the first "
+                    + (EXCEL_ROWS - 1));
         try (BufferedWriter agg = Csv.writer(reportDir.resolve(AGG_EXTENSION))) {
             Csv.row(agg, header.toArray());
             for (String name : targetNames) {
@@ -204,10 +225,47 @@ public final class ExtensionDeprecation {
             }
         }
 
-        Result result = new Result(inputCsv, charset[0], deprecations.size(), otherRows.size(), routesCsv, activationCsv, targets, reportDir, warnings);
+        Result result = new Result(inputCsv, charset[0], deprecations.size(), otherRows.size(), routesCsv, activationCsv, targets,
+                routeCounts, reportDir, warnings);
         writeTargets(result);
         writeSummary(result, options);
         return result;
+    }
+
+    /**
+     * {@link #ALL_ROUTES}: one row per row of the routes CSV, in the same order. The deprecated extensions of a route
+     * and their depths (the start extension = 0) are joined by ";" in the order of the route; an extension that a CYCLE
+     * route repeats at its end counts only where it occurs first.
+     */
+    private static RouteCounts writeAllRoutes(Path csv, Path routesCsv, List<List<String>> extensionRows,
+                                              Map<String, Folder> folders) throws IOException {
+        Set<String> deprecated = new HashSet<>();
+        for (List<String> d : extensionRows) if (!d.get(0).isBlank()) deprecated.add(componentKey(d.get(0)));
+        Set<String> affectedStarts = new HashSet<>(), foundDeprecated = new HashSet<>();
+        long[] count = new long[2];
+        try (BufferedWriter out = Csv.writer(csv)) {
+            Csv.row(out, "route_start", "route_start_relative_path", "route_start_absolute_path",
+                    "route_end", "route_end_relative_path", "route_end_absolute_path", "route",
+                    "is_deprecated_in_route", "deprecated_extensions", "deprecated_depths");
+            forEachRoute(routesCsv, path -> {
+                String start = path.get(0), end = path.get(path.size() - 1);
+                Map<String, Integer> found = new LinkedHashMap<>();
+                for (int depth = 0; depth < path.size(); depth++)
+                    if (deprecated.contains(key(path.get(depth)))) found.putIfAbsent(path.get(depth), depth);
+                Folder startFolder = folders.getOrDefault(key(start), Folder.NONE);
+                Folder endFolder = folders.getOrDefault(key(end), Folder.NONE);
+                Csv.row(out, start, startFolder.relativePath(), startFolder.absolutePath(),
+                        end, endFolder.relativePath(), endFolder.absolutePath(), String.join(ROUTE_SEPARATOR, path),
+                        found.isEmpty() ? "FALSE" : "TRUE", String.join(";", found.keySet()),
+                        String.join(";", found.values().stream().map(String::valueOf).toList()));
+                count[0]++;
+                if (found.isEmpty()) return;
+                count[1]++;
+                affectedStarts.add(key(start));
+                for (String name : found.keySet()) foundDeprecated.add(key(name));
+            });
+        }
+        return new RouteCounts(count[0], count[1], affectedStarts.size(), foundDeprecated.size());
     }
 
     /** {@link #AGG_OTHER}: the type and the input values, without the columns that depend on a target or an extension. */
@@ -328,6 +386,34 @@ public final class ExtensionDeprecation {
         return statuses;
     }
 
+    /** Folder of an extension: relative to HYBRIS_HOME, and absolute. */
+    record Folder(String relativePath, String absolutePath) {
+        /** Of an extension that extension-analyzer did not find. */
+        static final Folder NONE = new Folder("", "");
+    }
+
+    /** extension-activation.csv: extension (key: lower case) -> relative_dir and the parent folder of xml_path. */
+    static Map<String, Folder> readFolders(Path csv) throws IOException {
+        Map<String, Folder> folders = new HashMap<>();
+        try (Csv.Reader reader = Csv.open(csv)) {
+            List<String> header = reader.next();
+            if (header == null) throw new IOException("Empty CSV: " + csv);
+            int extension = header.indexOf("extension"), dir = header.indexOf("relative_dir"), xml = header.indexOf("xml_path");
+            if (extension < 0 || dir < 0 || xml < 0)
+                throw new IOException("Column 'extension', 'relative_dir' or 'xml_path' missing in " + csv);
+            List<String> record;
+            while ((record = reader.next()) != null) {
+                if (Csv.blank(record) || extension >= record.size()) continue;
+                String xmlPath = xml < record.size() ? record.get(xml).trim() : "";
+                Path parent = xmlPath.isEmpty() ? null : Path.of(xmlPath).getParent();
+                folders.putIfAbsent(key(record.get(extension)), new Folder(
+                        dir < record.size() ? record.get(dir).trim().replace('\\', '/') : "",
+                        parent == null ? "" : parent.toString()));
+            }
+        }
+        return folders;
+    }
+
     /**
      * State of the extension of a "Deprecated Component" in the installation: ACTIVE with its selection_status, such as
      * "ACTIVE (EXPLICIT)", INACTIVE (its folder exists but it is not selected), NOT_FOUND (no such extension), or UNKNOWN (extension-analyzer could not decide). Empty for an
@@ -352,12 +438,36 @@ public final class ExtensionDeprecation {
 
     /**
      * Start extension -> every extension on its routes (key: lower case name; the start extension first, depth 0)
-     * with the shortest route to it (the first one in the file among those of that length). Labels such as
-     * " (custom)" are removed. Reads route-ends.csv (a {@code route} column: the start extension and the route joined
-     * by " > ") or dependency-routes.csv (columns {@code level1}, {@code level2}, ...), told apart by the header.
+     * with the shortest route to it (the first one in the file among those of that length).
      */
     static Map<String, Map<String, Reach>> readRoutes(Path csv) throws IOException {
         Map<String, Map<String, Reach>> routes = new LinkedHashMap<>();
+        forEachRoute(csv, path -> {
+            String start = path.get(0);
+            Map<String, Reach> reaches = routes.computeIfAbsent(key(start),
+                    k -> new LinkedHashMap<>(Map.of(k, new Reach(0, start))));
+            StringBuilder joined = new StringBuilder(start);
+            for (int depth = 1; depth < path.size(); depth++) {
+                String n = path.get(depth);
+                joined.append(ROUTE_SEPARATOR).append(n);
+                Reach old = reaches.get(key(n));
+                if (old == null || depth < old.depth()) reaches.put(key(n), new Reach(depth, joined.toString()));
+            }
+        });
+        return routes;
+    }
+
+    private interface RouteAction {
+        /** The names of one route, the start extension first. */
+        void accept(List<String> path) throws IOException;
+    }
+
+    /**
+     * Every row of the routes CSV in the order of the file. Labels such as " (custom)" are removed. Reads
+     * route-ends.csv (a {@code route} column: the start extension and the route joined by " > ") or
+     * dependency-routes.csv (columns {@code level1}, {@code level2}, ...), told apart by the header.
+     */
+    private static void forEachRoute(Path csv, RouteAction action) throws IOException {
         try (Csv.Reader reader = Csv.open(csv)) {
             List<String> header = reader.next();
             if (header == null) throw new IOException("Empty CSV: " + csv);
@@ -374,7 +484,7 @@ public final class ExtensionDeprecation {
                 if (Csv.blank(record) || extension >= record.size()) continue;
                 String start = name(record.get(extension));
                 if (start.isEmpty()) continue;
-                List<String> path = new ArrayList<>();
+                List<String> path = new ArrayList<>(List.of(start));
                 if (route >= 0) {
                     String[] parts = route < record.size() ? record.get(route).split(Pattern.quote(ROUTE_SEPARATOR.trim())) : new String[0];
                     // parts[0] is the start extension itself
@@ -382,20 +492,10 @@ public final class ExtensionDeprecation {
                 } else {
                     for (int i : levels) path.add(i < record.size() ? name(record.get(i)) : "");
                 }
-                Map<String, Reach> reaches = routes.computeIfAbsent(key(start),
-                        k -> new LinkedHashMap<>(Map.of(k, new Reach(0, start))));
-                StringBuilder joined = new StringBuilder(start);
-                int depth = 0;
-                for (String n : path) {
-                    if (n.isEmpty()) break;
-                    depth++;
-                    joined.append(ROUTE_SEPARATOR).append(n);
-                    Reach old = reaches.get(key(n));
-                    if (old == null || depth < old.depth()) reaches.put(key(n), new Reach(depth, joined.toString()));
-                }
+                int end = path.indexOf("");
+                action.accept(end < 0 ? path : path.subList(0, end));
             }
         }
-        return routes;
     }
 
     /**
@@ -424,7 +524,8 @@ public final class ExtensionDeprecation {
     private static String fileName(String name, Set<String> used) {
         String base = name.replaceAll("[\\\\/:*?\"<>|\\s]", "_");
         if (base.isEmpty() || base.equalsIgnoreCase("targets") || base.equalsIgnoreCase("summary")
-                || (base + ".csv").equalsIgnoreCase(AGG_EXTENSION) || (base + ".csv").equalsIgnoreCase(AGG_OTHER)) base = "_" + base;
+                || (base + ".csv").equalsIgnoreCase(AGG_EXTENSION) || (base + ".csv").equalsIgnoreCase(AGG_OTHER)
+                || (base + ".csv").equalsIgnoreCase(ALL_ROUTES)) base = "_" + base;
         String file = base + ".csv";
         for (int i = 2; !used.add(file.toLowerCase(Locale.ROOT)); i++) file = base + "_" + i + ".csv";
         return file;
@@ -455,6 +556,10 @@ public final class ExtensionDeprecation {
             Csv.row(out, "targets_not_in_report", r.targets().stream().filter(t -> !t.status().equals("FOUND")).count());
             Csv.row(out, "targets_with_matches", r.targets().stream().filter(t -> t.matchedRows() > 0).count());
             Csv.row(out, "matched_rows", r.targets().stream().mapToInt(Target::matchedRows).sum());
+            Csv.row(out, "all_routes", r.routeCounts().routes());
+            Csv.row(out, "all_routes_with_deprecated", r.routeCounts().deprecatedRoutes());
+            Csv.row(out, "all_routes_affected_start_extensions", r.routeCounts().affectedStarts());
+            Csv.row(out, "all_routes_deprecated_extensions", r.routeCounts().deprecatedExtensions());
             Csv.row(out, "complete", r.complete());
             for (String w : r.warnings()) Csv.row(out, "warning", w);
         }

@@ -21,7 +21,7 @@ extension-analyzer ──(extension-activation.csv)─────────�
 | extension-dependency-tree-analyzer의 `route-ends.csv` | 시작 extension(`extension` 열)과 경로(`route` 열, 시작부터 맨 끝까지를 ` > `로 이은 것) |
 | (위가 없을 때) 같은 결과 폴더의 `dependency-routes.csv` | 시작 extension(`extension` 열)과 경로의 extension(`level1` … `level30` 열) |
 | 같은 폴더의 `summary.csv` | 있으면 `inputs_complete=false`, `routes_DEPTH_LIMIT`이 0이 아닐 때 경고. `extension_activation_csv`가 아래 파일과 다르면 경고(다른 결과로 만든 경로) |
-| extension-analyzer의 `extension-activation.csv` | extension마다 `selection_status`(`extension_status` 열에 씀). 없으면 오류. 같은 폴더의 `summary.csv`가 `scan_complete=false`면 경고 |
+| extension-analyzer의 `extension-activation.csv` | extension마다 `selection_status`(`extension_status` 열에 씀), `relative_dir`과 `xml_path`(`all_routes.csv`의 경로 열에 씀). 없으면 오류. 같은 폴더의 `summary.csv`가 `scan_complete=false`면 경고 |
 
 ### 경로(routes) CSV
 
@@ -116,7 +116,7 @@ JVM 옵션은 `EXTENSION_DEPRECATION_BY_SAP_OPTS`로 넘깁니다.
 | `Deprecated Component` … `Mitigation plan` | input 행의 같은 이름 열의 값 그대로 |
 | `Reason for deprecation (ja)`, `Mitigation plan (ja)` | 각각 바로 왼쪽 열(`Reason for deprecation`, `Mitigation plan`)의 일본어 번역(아래 「일본어 번역」) |
 
-deprecation 목록의 행 중 `EXTENSION`인 행만 모두, input 파일의 순서로 나옵니다. 영향이 있는 것만 보려면 `in_route`를 `TRUE`로 필터링합니다. 파일 이름에 쓸 수 없는 문자는 `_`로 바꿉니다. 대상 이름이 `targets`, `summary`, `agg_extension_result`, `agg_other_reason`이면 앞에 `_`를 붙입니다.
+deprecation 목록의 행 중 `EXTENSION`인 행만 모두, input 파일의 순서로 나옵니다. 영향이 있는 것만 보려면 `in_route`를 `TRUE`로 필터링합니다. 파일 이름에 쓸 수 없는 문자는 `_`로 바꿉니다. 대상 이름이 `targets`, `summary`, `agg_extension_result`, `agg_other_reason`, `all_routes`이면 앞에 `_`를 붙입니다.
 
 #### `Deprecated Component Type`의 값
 
@@ -162,12 +162,39 @@ deprecation 목록의 행 중 `EXTENSION`이 아닌 행(`API_ENDPOINT`)을 input
 
 열은 `Deprecated Component Type`, `Deprecated Component` … `Mitigation plan (ja)`입니다. 조사 대상이나 extension에 관한 열(`Investigation target extension`, `in_route`, `route`, `depth`, `extension_status`)은 없습니다. 그 API를 실제로 쓰는지는 이 도구로 알 수 없습니다.
 
+### `all_routes.csv` (모든 경로)
+
+경로 CSV의 **모든 경로**(시작 extension부터 맨 끝까지)를 경로 하나당 한 행씩, 같은 순서로 쓰고, 그 경로에 deprecation 목록의 extension이 있는지와 몇 번째 단계에 나오는지를 표시합니다. 영향을 받는 extension을 빠짐없이 잡았는지 확인할 때 씁니다.
+
+| 열 | 내용 |
+|---|---|
+| `route_start` | 경로의 시작점 extension |
+| `route_start_relative_path`, `route_start_absolute_path` | 시작점의 폴더(`HYBRIS_HOME` 기준)와 절대 경로 폴더 |
+| `route_end` | 경로의 맨 끝 extension. 의존이 없는 extension은 자기 자신 |
+| `route_end_relative_path`, `route_end_absolute_path` | 끝점의 폴더와 절대 경로 폴더. extension을 찾을 수 없으면 빈 값 |
+| `route` | 시작점부터 끝점까지를 ` > `로 이은 것(표시 ` (custom)` 등은 뗌) |
+| `is_deprecated_in_route` | deprecation 목록의 `EXTENSION` 행의 extension이 경로(시작점과 끝점 포함)에 하나라도 있으면 `TRUE`, 없으면 `FALSE` |
+| `deprecated_extensions` | 그 경로에 있는 deprecated extension. 여러 개면 경로에 나온 순서대로 `;`로 이음. 없으면 빈 값 |
+| `deprecated_depths` | `deprecated_extensions`가 나오는 단계. 시작점 자신은 `0`, 직접 의존은 `1`. 여러 개면 같은 순서로 `;`로 이음. 없으면 빈 값 |
+
+예:
+
+| `route` | `is_deprecated_in_route` | `deprecated_extensions` | `deprecated_depths` |
+|---|---|---|---|
+| `s > d1 > x > d2` | `TRUE` | `d1;d2` | `1;3` |
+| `free > x` | `FALSE` | (빈 값) | (빈 값) |
+
+- `TARGET_EXTENSIONS`와 관계없이, 경로 CSV의 **시작 extension 전체**가 대상입니다. extension-dependency-tree-analyzer를 조건(이름, 폴더, 활성만)으로 좁혀 실행했다면 그 조건 밖의 extension에서 시작하는 경로는 없습니다.
+- 순환으로 같은 extension이 다시 나오는 경로에서는 처음 나온 단계만 씁니다.
+- 대상을 지정하지 않고 실행하면, `route_start`와 `deprecated_extensions`의 조합은 `agg_extension_result.csv`의 `in_route`=`TRUE`인 조합과 같습니다.
+- 행 수가 Excel의 상한(1,048,576행)을 넘으면 `summary.csv`에 경고합니다.
+
 ### `targets.csv`, `summary.csv`
 
 | 파일 | 내용 |
 |---|---|
 | `targets.csv` | 대상마다 `status`(`FOUND`/`NOT_IN_REPORT`), 경로의 extension 수(자신 제외), 일치 행 수(`in_route`=`TRUE`), 일치한 `Deprecated Component`(`;` 구분), 리포트 파일 이름 |
-| `summary.csv` | 사용한 input(문자 코드, 행 수, 그중 `EXTENSION` 행 수 `input_extension_rows`와 그 밖의 행 수 `input_other_rows`), 읽은 경로 CSV(`routes_csv`), `extension_activation_csv`, 대상 조건, 대상 수, 일치가 있는 대상 수, 전체 일치 행 수, `complete`, 경고 |
+| `summary.csv` | 사용한 input(문자 코드, 행 수, 그중 `EXTENSION` 행 수 `input_extension_rows`와 그 밖의 행 수 `input_other_rows`), 읽은 경로 CSV(`routes_csv`), `extension_activation_csv`, 대상 조건, 대상 수, 일치가 있는 대상 수, 전체 일치 행 수, `all_routes.csv`의 행 수(`all_routes`)와 그중 deprecated extension이 있는 행 수(`all_routes_with_deprecated`), 그 시작 extension 수와 deprecated extension 수, `complete`, 경고 |
 
 ## 테스트
 
@@ -179,3 +206,4 @@ deprecation 목록의 행 중 `EXTENSION`이 아닌 행(`API_ENDPOINT`)을 input
 
 - `Deprecated Component`는 extension 이름과의 완전 일치(끝의 ` (legacy)`는 제외)만 봅니다. 클래스명, 기능명, 여러 이름을 한 칸에 적은 행은 일치하지 않습니다. API 엔드포인트(`API_ENDPOINT`) 행은 비교하지 않습니다.
 - extension-dependency-tree-analyzer가 `level30`보다 깊이 따라가지 않은 extension(`DEPTH_LIMIT`)은 비교되지 않습니다(`summary.csv`에 경고).
+- `requires-extension`에 의한 의존만 봅니다. `requires-extension`에 적지 않고 deprecated extension의 클래스, Spring bean, 타입 등을 쓰는 경우나 AddOn 설치 관계는 나오지 않습니다.

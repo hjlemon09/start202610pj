@@ -68,8 +68,8 @@ public final class ExtensionDeprecationTest {
         Path activation = root.resolve("extension-analyzer/reports");
         Path act = activation.resolve("20261218_090000_1");
         Files.createDirectories(act);
-        Files.writeString(act.resolve("extension-activation.csv"), "\uFEFF" + line(List.of("extension", "selection_status", "reason"))
-                + line(List.of("shop", "EXPLICIT", "")) + line(List.of("CommerceServices", "DEPENDENCY", ""))
+        Files.writeString(act.resolve("extension-activation.csv"), "\uFEFF" + line(List.of("extension", "selection_status", "reason", "relative_dir", "xml_path"))
+                + line(List.of("shop", "EXPLICIT", "", "bin/custom/shop", "C:/h/bin/custom/shop/extensioninfo.xml")) + line(List.of("CommerceServices", "DEPENDENCY", "", "bin\\modules\\cs", "C:/h/bin/modules/cs/extensioninfo.xml"))
                 + line(List.of("b2bcommerce", "NOT_SELECTED", "")) + line(List.of("core", "UNKNOWN", ""))
                 + line(List.of("a", "AUTOLOAD", "")) + line(List.of("p", "PLATFORM", "")), StandardCharsets.UTF_8);
         Files.writeString(act.resolve("summary.csv"), line(List.of("metric", "value")) + line(List.of("scan_complete", "true")));
@@ -106,11 +106,28 @@ public final class ExtensionDeprecationTest {
         String targets = Files.readString(r.reportDir().resolve("targets.csv"), StandardCharsets.UTF_8);
         check(targets.contains("\"shop\",\"FOUND\",\"4\",\"3\",\"commerceservices;Ghost\",\"shop.csv\""), "targets.csv:\n" + targets);
 
+        // all_routes.csv: every route to its end; core, lonely, b2bext and b2bcommerce have no folder here.
+        String shopDir = Path.of("C:/h/bin/custom/shop").toString();
+        String allRoutes = "\uFEFF" + line(List.of("route_start", "route_start_relative_path", "route_start_absolute_path",
+                "route_end", "route_end_relative_path", "route_end_absolute_path", "route", "is_deprecated_in_route",
+                "deprecated_extensions", "deprecated_depths"))
+                + line(List.of("shop", "bin/custom/shop", shopDir, "core", "", "", "shop > shopfacades > commerceservices > core", "TRUE", "commerceservices", "2"))
+                + line(List.of("shop", "bin/custom/shop", shopDir, "ghost", "", "", "shop > ghost", "TRUE", "ghost", "1"))
+                + line(List.of("shop", "bin/custom/shop", shopDir, "core", "", "", "shop > commerceservices > core", "TRUE", "commerceservices", "1"))
+                + line(List.of("lonely", "", "", "lonely", "", "", "lonely", "FALSE", "", ""))
+                + line(List.of("b2bext", "", "", "b2bcommerce", "", "", "b2bext > b2bcommerce", "TRUE", "b2bcommerce", "1"));
+        String written = Files.readString(r.reportDir().resolve("all_routes.csv"), StandardCharsets.UTF_8);
+        check(written.equals(allRoutes), "all_routes:\n" + written);
+        check(r.routeCounts().equals(new ExtensionDeprecation.RouteCounts(5, 4, 2, 3)), "counts " + r.routeCounts());
+        check(ExtensionDeprecation.readFolders(act.resolve("extension-activation.csv")).get("commerceservices")
+                .equals(new ExtensionDeprecation.Folder("bin/modules/cs", Path.of("C:/h/bin/modules/cs").toString())), "folder");
+        allRoutes(root, act);
+
         // 1b. A result folder without route-ends.csv (older version): dependency-routes.csv gives the same reports.
         ExtensionDeprecation.Result old = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input, latest, activation, List.of(), out));
         check(old.routesCsv().getFileName().toString().equals("dependency-routes.csv")
                 && old.warnings().stream().anyMatch(w -> w.contains("has no route-ends.csv")), "fallback " + old.warnings());
-        for (String f : List.of("shop.csv", "lonely.csv", "b2bext.csv", "targets.csv"))
+        for (String f : List.of("shop.csv", "lonely.csv", "b2bext.csv", "targets.csv", "all_routes.csv"))
             check(Files.readString(old.reportDir().resolve(f), StandardCharsets.UTF_8)
                     .equals(Files.readString(r.reportDir().resolve(f), StandardCharsets.UTF_8)), "same " + f);
 
@@ -118,6 +135,8 @@ public final class ExtensionDeprecationTest {
         r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(input.resolve("deprecations.csv"),
                 newest.resolve("route-ends.csv"), activation, List.of("COMMERCESERVICES", "Shop", "ghost"), out));
         check(!r.complete(), "not complete");
+        check(Files.readString(r.reportDir().resolve("all_routes.csv"), StandardCharsets.UTF_8).equals(allRoutes),
+                "all_routes.csv does not depend on the names");
         check(r.targets().get(0).status().equals("NOT_IN_REPORT") && r.targets().get(0).matchedRows() == 2,
                 "commerceservices " + r.targets().get(0));
         check(r.targets().get(1).name().equals("shop") && r.targets().get(1).matchedRows() == 3, "shop " + r.targets().get(1));
@@ -175,6 +194,42 @@ public final class ExtensionDeprecationTest {
             check(ExtensionDeprecation.componentType(c).equals("EXTENSION"), "extension " + c);
         translations();
         System.out.println("OK");
+    }
+
+    /**
+     * all_routes.csv: several deprecated extensions on a route, a deprecated start (depth 0), a cycle back to it, and
+     * routes without any. Its (start, deprecated extension) pairs are the in_route = TRUE pairs of
+     * agg_extension_result.csv.
+     */
+    private static void allRoutes(Path root, Path act) throws Exception {
+        Path csv = root.resolve("cycle/route-ends.csv");
+        Files.createDirectories(csv.getParent());
+        StringBuilder routes = new StringBuilder(line(List.of("extension", "route")));
+        for (String route : List.of("s > d1 > x > d2", "s > d1 > x > y", "s > d1 > z", "s > d2", "d1 > x > d2", "d1 > x > d1", "s2 > d2", "free > x"))
+            routes.append(line(List.of(route.split(" > ")[0] + " (custom)", route.replace("x", "x (standard)"))));
+        Files.writeString(csv, routes.toString(), StandardCharsets.UTF_8);
+        Path list = root.resolve("d.csv");
+        Files.writeString(list, String.join(",", ExtensionDeprecation.INPUT_COLUMNS) + "\r\nD1 (legacy),,,,,\r\nd2,,,,,\r\nd2,,,,,\r\nunused,,,,,\r\n");
+        ExtensionDeprecation.Result r = ExtensionDeprecation.run(new ExtensionDeprecation.Options(list, csv, act,
+                List.of(), root.resolve("out")));
+        List<String> found = new ArrayList<>();
+        java.util.Set<String> pairs = new java.util.TreeSet<>(), inRoute = new java.util.TreeSet<>();
+        try (Csv.Reader in = Csv.open(r.reportDir().resolve("all_routes.csv"))) {
+            in.next();
+            for (List<String> row; (row = in.next()) != null; ) {
+                found.add(row.get(6) + "|" + row.get(7) + "|" + row.get(8) + "|" + row.get(9));
+                if (row.get(7).equals("TRUE")) for (String d : row.get(8).split(";")) pairs.add(row.get(0) + "/" + d);
+            }
+        }
+        check(found.equals(List.of("s > d1 > x > d2|TRUE|d1;d2|1;3", "s > d1 > x > y|TRUE|d1|1", "s > d1 > z|TRUE|d1|1",
+                "s > d2|TRUE|d2|1", "d1 > x > d2|TRUE|d1;d2|0;2", "d1 > x > d1|TRUE|d1|0", "s2 > d2|TRUE|d2|1",
+                "free > x|FALSE||")), "routes " + found);
+        try (Csv.Reader in = Csv.open(r.reportDir().resolve("agg_extension_result.csv"))) {
+            in.next();
+            for (List<String> row; (row = in.next()) != null; )
+                if (row.get(1).equals("TRUE")) inRoute.add(row.get(0) + "/" + row.get(6).toLowerCase().replace(" (legacy)", ""));
+        }
+        check(pairs.equals(inRoute), "pairs " + pairs + " in_route " + inRoute);
     }
 
     /** Japanese translation blocks: each is found by its own keywords and length, and is in the team document. */

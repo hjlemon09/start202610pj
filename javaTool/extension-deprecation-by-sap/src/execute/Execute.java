@@ -92,6 +92,9 @@ public final class Execute {
         System.out.println("target extensions: " + r.targets().size()
                 + ", with deprecated components: " + r.targets().stream().filter(t -> t.matchedRows() > 0).count()
                 + ", matched rows (in_route=TRUE): " + r.targets().stream().mapToInt(ExtensionDeprecation.Target::matchedRows).sum());
+        System.out.println("all routes: " + r.routeCounts().routes() + ", with deprecated extensions: "
+                + r.routeCounts().deprecatedRoutes() + " (" + r.routeCounts().affectedStarts() + " start extensions, "
+                + r.routeCounts().deprecatedExtensions() + " deprecated extensions) -> " + ExtensionDeprecation.ALL_ROUTES);
         System.out.println("report: " + r.reportDir());
         if (!r.complete()) System.out.println("[WARN] Some names are not start extensions of " + r.routesCsv().getFileName() + ";"
                 + " see targets.csv.");
