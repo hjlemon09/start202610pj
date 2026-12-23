@@ -5,14 +5,20 @@
 
 ## 결론
 
-**빌드하면 `.classpath` 파일은 변한다.** (실제 빌드 결과로 확인)
+**빌드하면 `.classpath` 파일은 변한다. `requires-extension`으로 추가한 extension의 항목이 `.classpath`에 추가된다.** (실제 빌드 결과로 확인)
+
+`extensioninfo.xml`에 `asdf`를 `requires-extension`으로 추가하고 빌드한 뒤, `.classpath`에 추가되어 있던 항목은 다음과 같다.
+
+```xml
+<classpathentry exported="true" kind="src" path="/asdf" />
+```
 
 처음에는 "ant 빌드는 `.classpath`를 고치지 않는다"고 보았으나, 빌드 결과와 맞지 않으므로 이 설명은 채택하지 않는다.
 
 ### 아직 확인하지 않은 것
 
 - 무엇이 `.classpath`를 바꾸는지(ant의 어느 타깃인지, 프로젝트가 따로 넣은 처리인지, 이클립스 플러그인인지)
-- 추가한 `requires-extension`이 `.classpath`의 항목으로 반영되는지, 아니면 다른 부분이 변하는지
+- `requires-extension`을 삭제하고 빌드하면 `.classpath`의 항목도 삭제되는지
 - 처음에 `.classpath`가 변하지 않는 것으로 보였던 이유
 
 ## 두 파일의 역할
@@ -27,10 +33,10 @@
 ## 빌드 후 확인할 것
 
 1. 빌드 전후의 `.classpath`를 비교한다(git으로 관리하고 있으면 `git diff`).
-2. 추가한 extension의 항목이 있는지 본다. 형태의 예는 다음과 같다.
+2. 추가한 extension의 항목이 있는지 본다. 형태는 다음과 같다.
 
    ```xml
-   <classpathentry combineaccessrules="false" exported="true" kind="src" path="/추가한extension이름"/>
+   <classpathentry exported="true" kind="src" path="/추가한extension이름" />
    ```
 
 3. 이클립스에서 프로젝트를 Refresh(F5)한다. 이클립스 밖에서 바뀐 파일은 Refresh 전까지 화면에 반영되지 않을 수 있다.
