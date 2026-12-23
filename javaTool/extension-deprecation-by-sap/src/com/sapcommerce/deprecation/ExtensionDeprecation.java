@@ -110,8 +110,8 @@ public final class ExtensionDeprecation {
     }
 
     /**
-     * Rows of {@link #ALL_ROUTES}; the active ones; those with a deprecated extension after the start extension, and the active ones of these;
-     * and how many different start extensions and deprecated extensions the rows with a deprecated extension have.
+     * Rows of {@link #ALL_ROUTES}; the active ones; those with is_deprecated_in_route = TRUE, and the active ones of
+     * these; and how many different start extensions and deprecated extensions the rows with TRUE have.
      */
     public record RouteCounts(long routes, long activeRoutes, long deprecatedRoutes, long activeDeprecatedRoutes,
                               int affectedStarts, int deprecatedExtensions) {
@@ -238,10 +238,9 @@ public final class ExtensionDeprecation {
     /**
      * {@link #ALL_ROUTES}: one row per row of the routes CSV, in the same order. The deprecated extensions of a route
      * and their depths (the start extension = 0) are joined by ";" in the order of the route; an extension that a CYCLE
-     * route repeats at its end counts only where it occurs first. The start extension being
-     * deprecated itself is listed (depth 0) but does not make is_deprecated_in_route TRUE: only an extension that depends
-     * on a deprecated one is affected. A route is active unless the selection_status of its
-     * start extension is NOT_SELECTED.
+     * route repeats at its end counts only where it occurs first. is_deprecated_in_route is
+     * always FALSE when the start extension is deprecated itself (depth 0), also when it depends on other deprecated
+     * extensions. A route is active unless the selection_status of its start extension is NOT_SELECTED.
      */
     private static RouteCounts writeAllRoutes(Path csv, Path routesCsv, List<List<String>> extensionRows,
                                               Map<String, Installed> installed, List<String> warnings) throws IOException {
@@ -259,7 +258,7 @@ public final class ExtensionDeprecation {
                 Map<String, Integer> found = new LinkedHashMap<>();
                 for (int depth = 0; depth < path.size(); depth++)
                     if (deprecated.contains(key(path.get(depth)))) found.putIfAbsent(path.get(depth), depth);
-                boolean affected = found.values().stream().anyMatch(depth -> depth > 0);
+                boolean affected = !found.isEmpty() && !found.containsValue(0);
                 Installed s = installed.getOrDefault(key(start), Installed.NONE);
                 Installed e = installed.getOrDefault(key(end), Installed.NONE);
                 boolean active = !s.selectionStatus().equals(NOT_SELECTED);
@@ -275,9 +274,7 @@ public final class ExtensionDeprecation {
                 count[2]++;
                 if (active) count[3]++;
                 affectedStarts.add(key(start));
-                found.forEach((name, depth) -> {
-                    if (depth > 0) foundDeprecated.add(key(name));
-                });
+                for (String name : found.keySet()) foundDeprecated.add(key(name));
             });
         }
         if (!undecided.isEmpty())

@@ -199,9 +199,9 @@ public final class ExtensionDeprecationTest {
     }
 
     /**
-     * all_routes.csv: several deprecated extensions on a route, a deprecated start (depth 0, not affected by itself), a cycle back to it, and
+     * all_routes.csv: several deprecated extensions on a route, a deprecated start (depth 0, always FALSE), a cycle back to it, and
      * routes without any. Its (start, deprecated extension) pairs are the in_route = TRUE pairs of
-     * agg_extension_result.csv with a depth of 1 or more.
+     * agg_extension_result.csv, without the targets that are deprecated themselves.
      */
     private static void allRoutes(Path root, Path act) throws Exception {
         Path csv = root.resolve("cycle/route-ends.csv");
@@ -220,19 +220,18 @@ public final class ExtensionDeprecationTest {
             in.next();
             for (List<String> row; (row = in.next()) != null; ) {
                 found.add(row.get(7) + "|" + row.get(9) + "|" + row.get(10) + "|" + row.get(11));
-                if (row.get(9).equals("TRUE")) for (String d : row.get(10).split(";"))
-                    if (!d.equals(row.get(0))) pairs.add(row.get(0) + "/" + d);
+                if (row.get(9).equals("TRUE")) for (String d : row.get(10).split(";")) pairs.add(row.get(0) + "/" + d);
             }
         }
         check(found.equals(List.of("s > d1 > x > d2|TRUE|d1;d2|1;3", "s > d1 > x > y|TRUE|d1|1", "s > d1 > z|TRUE|d1|1",
-                "s > d2|TRUE|d2|1", "d1 > x > d2|TRUE|d1;d2|0;2", "d1 > x > d1|FALSE|d1|0", "d1 > x|FALSE|d1|0", "s2 > d2|TRUE|d2|1",
+                "s > d2|TRUE|d2|1", "d1 > x > d2|FALSE|d1;d2|0;2", "d1 > x > d1|FALSE|d1|0", "d1 > x|FALSE|d1|0", "s2 > d2|TRUE|d2|1",
                 "free > x|FALSE||")), "routes " + found);
         try (Csv.Reader in = Csv.open(r.reportDir().resolve("agg_extension_result.csv"))) {
             in.next();
             for (List<String> row; (row = in.next()) != null; )
-                if (row.get(1).equals("TRUE") && !row.get(3).equals("0")) inRoute.add(row.get(0) + "/" + row.get(6).toLowerCase().replace(" (legacy)", ""));
+                if (row.get(1).equals("TRUE") && !row.get(0).equals("d1")) inRoute.add(row.get(0) + "/" + row.get(6).toLowerCase().replace(" (legacy)", ""));
         }
-        check(r.routeCounts().deprecatedRoutes() == 6 && r.routeCounts().affectedStarts() == 3
+        check(r.routeCounts().deprecatedRoutes() == 5 && r.routeCounts().affectedStarts() == 2
                 && r.routeCounts().deprecatedExtensions() == 2, "affected counts " + r.routeCounts());
         check(pairs.equals(inRoute), "pairs " + pairs + " in_route " + inRoute);
     }

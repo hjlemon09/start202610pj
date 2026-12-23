@@ -175,7 +175,7 @@ deprecation 목록의 행 중 `EXTENSION`이 아닌 행(`API_ENDPOINT`)을 input
 | `route_end_relative_path`, `route_end_absolute_path` | 끝점의 폴더와 절대 경로 폴더. extension을 찾을 수 없으면 빈 값 |
 | `route` | 시작점부터 끝점까지를 ` > `로 이은 것(표시 ` (custom)` 등은 뗌) |
 | `is_active_route` | 활성 경로인지. 시작점의 `selection_status`가 `NOT_SELECTED`이면 `FALSE`, 그 밖에는 `TRUE` |
-| `is_deprecated_in_route` | deprecation 목록의 `EXTENSION` 행의 extension이 시작점보다 뒤(depth 1 이상, 끝점 포함)에 하나라도 있으면 `TRUE`, 없으면 `FALSE`. 즉 시작점이 deprecated extension에 의존해서 영향을 받으면 `TRUE` |
+| `is_deprecated_in_route` | 시작점이 deprecation 목록의 `EXTENSION` 행의 extension에 의존해서 영향을 받으면 `TRUE`. 경로에 그런 extension이 없거나, **시작점 자신이 deprecated이면 항상 `FALSE`** |
 | `deprecated_extensions` | 그 경로에 있는 deprecated extension. 여러 개면 경로에 나온 순서대로 `;`로 이음. 없으면 빈 값 |
 | `deprecated_depths` | `deprecated_extensions`가 나오는 단계. 시작점 자신은 `0`, 직접 의존은 `1`. 여러 개면 같은 순서로 `;`로 이음. 없으면 빈 값 |
 
@@ -186,13 +186,13 @@ deprecation 목록의 행 중 `EXTENSION`이 아닌 행(`API_ENDPOINT`)을 input
 | `s > d1 > x > d2` | `TRUE` | `d1;d2` | `1;3` |
 | `free > x` | `FALSE` | (빈 값) | (빈 값) |
 | `d1 > y` | `FALSE` | `d1` | `0` |
-| `d1 > x > d2` | `TRUE` | `d1;d2` | `0;2` |
+| `d1 > x > d2` | `FALSE` | `d1;d2` | `0;2` |
 
 - `TARGET_EXTENSIONS`와 관계없이, 경로 CSV의 **시작 extension 전체**가 대상입니다. extension-dependency-tree-analyzer를 조건(이름, 폴더, 활성만)으로 좁혀 실행했다면 그 조건 밖의 extension에서 시작하는 경로는 없습니다.
 - `is_active_route`는 시작점만 보고 정합니다. 시작점의 상태가 `UNKNOWN`이거나 `NOT_FOUND`이면 활성인지 알 수 없지만, 빠뜨리지 않도록 `TRUE`로 쓰고 `summary.csv`에 그 extension을 경고로 남깁니다.
-- 시작점 자신이 deprecated인 것만으로는 `is_deprecated_in_route`가 `TRUE`가 되지 않습니다. 그 경로의 뒤쪽 extension은 영향을 받지 않기 때문입니다. 시작점이 deprecated라는 것은 `deprecated_extensions`와 depth `0`으로 알 수 있습니다. 시작점이 다른 deprecated extension에도 의존하면 `TRUE`입니다.
+- 시작점 자신이 deprecated이면(`deprecated_extensions`에 `route_start`가 있고 depth `0`이 있음) 다른 deprecated extension에도 의존하더라도 `is_deprecated_in_route`는 `FALSE`입니다. 이때도 `deprecated_extensions`와 `deprecated_depths`에는 경로의 deprecated extension을 모두 씁니다.
 - 순환으로 같은 extension이 다시 나오는 경로에서는 처음 나온 단계만 씁니다.
-- 대상을 지정하지 않고 실행하면, `route_start`와 `deprecated_extensions`의 조합은 `agg_extension_result.csv`의 `in_route`=`TRUE`인 조합과 같습니다. 단, `agg_extension_result.csv`의 `in_route`는 대상 자신이 deprecated인 경우(`depth`=`0`)도 `TRUE`입니다.
+- 대상을 지정하지 않고 실행하면, `is_deprecated_in_route`가 `TRUE`인 행의 `route_start`와 `deprecated_extensions`의 조합은 `agg_extension_result.csv`의 `in_route`=`TRUE`인 조합에서 자신이 deprecated인 대상을 뺀 것과 같습니다(`agg_extension_result.csv`의 `in_route`는 대상 자신이 deprecated여도 `TRUE`).
 - 행 수가 Excel의 상한(1,048,576행)을 넘으면 `summary.csv`에 경고합니다.
 
 ### `targets.csv`, `summary.csv`
