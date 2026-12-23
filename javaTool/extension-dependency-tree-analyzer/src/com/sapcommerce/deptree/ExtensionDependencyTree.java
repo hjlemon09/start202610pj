@@ -33,7 +33,7 @@ public final class ExtensionDependencyTree {
     public static final String LEAF = "LEAF", NOT_FOUND = "NOT_FOUND", CYCLE = "CYCLE", DEPTH_LIMIT = "DEPTH_LIMIT";
 
     public static final List<String> FILES = List.of("dependency-tree.txt", "dependency-routes.csv", "route-ends.csv",
-            "route-related-custom.csv", "targets.csv", "summary.csv");
+            "route-related-custom.csv", "tree-extensions.csv", "targets.csv", "summary.csv");
     /** Column of route-related-custom.csv: one value per start ("original") extension. */
     public static final String IS_RELATED_COLUMN = "is-related-to-custom(per original extension)";
     /** Joins the extensions of a route in route-ends.csv. */
@@ -150,6 +150,7 @@ public final class ExtensionDependencyTree {
     private final BufferedWriter routes;
     private final BufferedWriter ends;
     private final BufferedWriter related;
+    private final BufferedWriter members;
     private final String[] levels = new String[MAX_LEVELS];
     /** The extension of each level; null for a dependency that extension-analyzer did not find. */
     private final Extension[] levelExtensions = new Extension[MAX_LEVELS];
@@ -159,13 +160,15 @@ public final class ExtensionDependencyTree {
     private String currentIsRelated;
 
     private ExtensionDependencyTree(Map<String, List<Dependency>> graph, Map<String, Extension> extensions,
-            BufferedWriter tree, BufferedWriter routes, BufferedWriter ends, BufferedWriter related) {
+            BufferedWriter tree, BufferedWriter routes, BufferedWriter ends, BufferedWriter related,
+            BufferedWriter members) {
         this.graph = graph;
         this.extensions = extensions;
         this.tree = tree;
         this.routes = routes;
         this.ends = ends;
         this.related = related;
+        this.members = members;
     }
 
     public static Result run(Options options) throws IOException {
@@ -219,7 +222,8 @@ public final class ExtensionDependencyTree {
         try (BufferedWriter tree = Files.newBufferedWriter(reportDir.resolve(FILES.get(0)), StandardCharsets.UTF_8);
              BufferedWriter routes = Csv.writer(reportDir.resolve(FILES.get(1)));
              BufferedWriter ends = Csv.writer(reportDir.resolve(FILES.get(2)));
-             BufferedWriter related = Csv.writer(reportDir.resolve(FILES.get(3)))) {
+             BufferedWriter related = Csv.writer(reportDir.resolve(FILES.get(3)));
+             BufferedWriter members = Csv.writer(reportDir.resolve(FILES.get(4)))) {
             List<Object> header = new ArrayList<>(List.of("extension_no", "extension", "relative_path", "absolute_path"));
             for (int i = 1; i <= MAX_LEVELS; i++) {
                 header.add("level" + i);
@@ -234,7 +238,10 @@ public final class ExtensionDependencyTree {
             Csv.row(related, "extension_no", "extension", "relative_path", "absolute_path", "selection_status",
                     IS_RELATED_COLUMN, "route", "route_end", "route_end_relative_path", "route_end_absolute_path",
                     "end_reason", "related_extension", "related_route", "related_extension_relative_path", "related_extension_absolute_path");
-            ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends, related);
+            Csv.row(members, "extension_no", "extension", "tree_extension", "selection_status", "relative_path",
+                    "absolute_path", "min_depth", "shortest_route");
+            ExtensionDependencyTree walker = new ExtensionDependencyTree(graph, extensions, tree, routes, ends, related,
+                    members);
             int done = 0;
             for (Target t : targets) {
                 if (!t.status().equals("FOUND")) continue;
@@ -264,6 +271,32 @@ public final class ExtensionDependencyTree {
         onPath.add(e.name());
         walk(e.name(), 0, TREE_INDENT);
         tree.write("\r\n");
+        treeExtensions(e);
+    }
+
+    /**
+     * tree-extensions.csv: every extension in the tree of the start extension once, nearest first, without the start
+     * itself. Breadth first up to MAX_LEVELS, so the first route found to an extension is a shortest one (the first in
+     * declaration order among those of that length).
+     */
+    private void treeExtensions(Extension start) throws IOException {
+        Map<String, String> routeTo = new LinkedHashMap<>(Map.of(start.name(), start.name()));
+        List<String> level = List.of(start.name());
+        for (int depth = 1; depth <= MAX_LEVELS && !level.isEmpty(); depth++) {
+            List<String> next = new ArrayList<>();
+            for (String node : level)
+                for (Dependency d : graph.getOrDefault(node, List.of())) {
+                    if (routeTo.containsKey(d.name())) continue;
+                    String route = routeTo.get(node) + ROUTE_SEPARATOR + d.name();
+                    routeTo.put(d.name(), route);
+                    Extension e = d.found() ? extensions.get(d.name()) : null;
+                    if (e != null) next.add(d.name());
+                    Csv.row(members, current.number, start.display(), e == null ? d.name() : e.display(),
+                            e == null ? NOT_FOUND : e.selectionStatus(), e == null ? "" : e.relativeDir(),
+                            e == null ? "" : e.absolutePath(), depth, route);
+                }
+            level = next;
+        }
     }
 
     /**

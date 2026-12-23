@@ -1,6 +1,6 @@
 # extension-dependency-tree-analyzer
 
-extension마다 `requires-extension` 의존관계를 **끝까지(최대 30계층) 따라가서**, 트리(TXT)와 경로 일람(CSV)으로 출력합니다.
+extension마다 `requires-extension` 의존관계를 **끝까지(최대 30계층) 따라가서**, 트리(TXT)와 경로 일람(CSV), 트리에 속한 extension의 목록(CSV)으로 출력합니다.
 
 ```text
 extension-analyzer ──(extension-activation.csv, dependencies.csv)──▶ extension-dependency-tree-analyzer
@@ -177,6 +177,24 @@ static final String OUT_DIR = "reports";
 | `shop (custom) > core (standard)` | `TRUE` | (빈 값) | (빈 값) |
 | `shopfacades (custom) > core (standard)` | `FALSE` | (빈 값) | (빈 값) |
 
+### `tree-extensions.csv`
+
+시작 extension의 트리에 속한 **모든 extension을 중복 없이** 뽑은 목록입니다. **시작 extension 하나 × 그 트리에 속한 extension 하나**가 한 행입니다. 형식(UTF-8 BOM, CRLF, 모든 값에 따옴표)은 같습니다. 한 extension의 목록만 보려면 `extension` 열을 필터링합니다.
+
+| 열 | 내용 |
+|---|---|
+| `extension_no`, `extension` | 시작 extension의 번호와 이름(이름 뒤에 표시). `route-ends.csv`와 같음 |
+| `tree_extension` | 트리에 속한 extension(이름 뒤에 표시). 직접 의존과 간접 의존을 모두 포함 |
+| `selection_status` | `tree_extension`의 선택 상태(`extension-activation.csv`의 값 그대로). 찾지 못한 의존이면 `NOT_FOUND` |
+| `relative_path`, `absolute_path` | `tree_extension`의 폴더와 절대 경로 폴더. `NOT_FOUND`이면 빈 값 |
+| `min_depth` | 시작 extension에서 가장 가까운 단계 수. 직접 의존이면 `1` |
+| `shortest_route` | 시작 extension부터 `tree_extension`까지의 가장 짧은 경로(표시 없이 이름만 ` > `로 이음). 길이가 같은 경로가 여러 개면 먼저 선언된 쪽 |
+
+- 행 순서는 시작 extension의 번호순이고, 그 안에서는 `min_depth`가 작은 순입니다.
+- 시작 extension 자신은 넣지 않습니다(순환으로 다시 나와도 마찬가지). 의존이 없는 extension은 행이 없습니다.
+- 트리와 같이 `level30`까지만 봅니다.
+- `targets.csv`의 `reachable_extension_count`와 행 수가 같습니다. 단, 시작 extension이 순환에 들어 있으면 `reachable_extension_count`는 자신도 세므로 1 많습니다.
+
 ### `targets.csv`, `summary.csv`
 
 | 파일 | 내용 |
@@ -196,7 +214,7 @@ static final String OUT_DIR = "reports";
 .\test.cmd
 ```
 
-임시 폴더에 가짜 extension-analyzer 결과를 만들어 확인합니다: 최신 결과 폴더 선택, 표시(`custom`, `standard`, `deprecated`, Windows 구분자, 대소문자), 이름 조건, 폴더 조건(`bin/` 생략 포함), 두 조건을 함께 쓸 때, 활성 extension만, 트리 텍스트, 경로별 행(`LEAF`, `NOT_FOUND`, `CYCLE`, 30계층의 `DEPTH_LIMIT`), 중복 의존, 의존이 없는 extension, 경로 열, 경로별 `bin/custom` extension(`route-related-custom.csv`), 헤더, summary, 알 수 없는 폴더 조건.
+임시 폴더에 가짜 extension-analyzer 결과를 만들어 확인합니다: 최신 결과 폴더 선택, 표시(`custom`, `standard`, `deprecated`, Windows 구분자, 대소문자), 이름 조건, 폴더 조건(`bin/` 생략 포함), 두 조건을 함께 쓸 때, 활성 extension만, 트리 텍스트, 경로별 행(`LEAF`, `NOT_FOUND`, `CYCLE`, 30계층의 `DEPTH_LIMIT`), 중복 의존, 의존이 없는 extension, 경로 열, 경로별 `bin/custom` extension(`route-related-custom.csv`), 트리에 속한 extension 목록(`tree-extensions.csv`), 헤더, summary, 알 수 없는 폴더 조건.
 
 ## 소스 구조
 

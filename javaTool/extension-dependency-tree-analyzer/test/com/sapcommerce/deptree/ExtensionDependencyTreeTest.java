@@ -113,6 +113,17 @@ public final class ExtensionDependencyTreeTest {
         for (int i = 0; i < endRows.size(); i++)
             check(relatedRows.get(i).entrySet().containsAll(endRows.get(i).entrySet()), "values of route-ends, row " + i);
 
+        // tree-extensions.csv: every extension of the tree once (nearest first) with its shortest route.
+        check(members(r).equals(List.of(
+                "1|shop (custom)|shopfacades (custom, deprecated)|EXPLICIT|bin/custom/deprecated/shopfacades|1|shop > shopfacades",
+                "1|shop (custom)|commerceservices (standard)|DEPENDENCY|bin/modules/commerce/commerceservices|1|shop > commerceservices",
+                "1|shop (custom)|ghost|NOT_FOUND||1|shop > ghost",
+                "1|shop (custom)|core (standard)|PLATFORM|bin/platform/ext/core|2|shop > commerceservices > core")),
+                "tree-extensions: " + members(r));
+        String membersHeader = Files.readAllLines(r.reportDir().resolve("tree-extensions.csv"), StandardCharsets.UTF_8).get(0);
+        check(membersHeader.equals("\uFEFF\"extension_no\",\"extension\",\"tree_extension\",\"selection_status\",\"relative_path\","
+                + "\"absolute_path\",\"min_depth\",\"shortest_route\""), "tree-extensions header: " + membersHeader);
+
         // 2. Scope bin/custom (written without "bin/"), active only: unsel is left out; cycles and the depth limit.
         r = ExtensionDependencyTree.run(new ExtensionDependencyTree.Options(reports, List.of(), Set.of("custom"), true, out));
         Map<String, ExtensionDependencyTree.Target> by = r.targets().stream()
@@ -134,6 +145,12 @@ public final class ExtensionDependencyTreeTest {
         check(treeText.contains("\r\n" + noByExt.get("cyc1 (custom)") + ". cyc1 (custom)  "), "tree number of cyc1");
         check(byExt.get("cyc1 (custom)").equals(List.of("cyc1 (custom)>cyc2 (custom)>cyc1 (custom)|2|CYCLE")),
                 "cycle: " + byExt.get("cyc1 (custom)"));
+        // The start of a cycle is not in its own list; the list ends at level30, like the tree.
+        check(members(r).stream().filter(l -> l.contains("|cyc1 (custom)|cyc")).map(l -> l.substring(l.indexOf('|') + 1)).toList()
+                .equals(List.of("cyc1 (custom)|cyc2 (custom)|EXPLICIT|bin/custom/cyc2|1|cyc1 > cyc2")), "tree-extensions cycle");
+        List<String> deep0 = members(r).stream().filter(l -> l.contains("|deep0 (custom)|")).toList();
+        check(deep0.size() == 30 && deep0.get(29).contains("|deep30 (custom)|") && deep0.get(29).contains("|30|deep0 > deep1 > "),
+                "tree-extensions depth limit: " + deep0);
         // The start extension that appears again at the end of a cycle is not a related one.
         check(related(r).stream().filter(l -> l.startsWith("cyc1 ")).toList().equals(List.of(
                 "cyc1 (custom) > cyc2 (custom) > cyc1 (custom)|CYCLE|TRUE|cyc2|bin/custom/cyc2")), "related cycle");
@@ -178,6 +195,7 @@ public final class ExtensionDependencyTreeTest {
         check(routes.size() == 1 && routes.get(0).get("level1").isEmpty() && routes.get(0).get("end_reason").equals("LEAF"),
                 "no dependencies: " + routes);
         check(related(r).equals(List.of("core (standard)|LEAF|FALSE||")), "no custom extension on the route: " + related(r));
+        check(members(r).isEmpty(), "tree-extensions without dependencies: " + members(r));
         check(Csv.read(r.reportDir().resolve("route-related-custom.csv"), "selection_status").get(0).get("selection_status")
                 .equals("PLATFORM"), "selection_status of the start extension");
         Map<String, String> end = Csv.read(r.reportDir().resolve("route-ends.csv"), "route", "route_end").get(0);
@@ -206,6 +224,13 @@ public final class ExtensionDependencyTreeTest {
         System.out.println("PASS: latest report, names, scopes (bin/custom, bin/platform, names and scopes together),"
                 + " active only, tree text, one row per route (LEAF, NOT_FOUND, CYCLE, DEPTH_LIMIT at 30 levels),"
                 + " duplicate edges, extension without dependencies, paths, header, summary. Fixtures: " + root);
+    }
+
+    private static List<String> members(ExtensionDependencyTree.Result r) throws Exception {
+        List<String> columns = List.of("extension_no", "extension", "tree_extension", "selection_status", "relative_path",
+                "min_depth", "shortest_route");
+        return Csv.read(r.reportDir().resolve("tree-extensions.csv")).stream()
+                .map(m -> columns.stream().map(m::get).collect(Collectors.joining("|"))).toList();
     }
 
     private static List<String> related(ExtensionDependencyTree.Result r) throws Exception {
