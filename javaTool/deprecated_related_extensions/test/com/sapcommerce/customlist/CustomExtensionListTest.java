@@ -53,7 +53,7 @@ public final class CustomExtensionListTest {
         // 1. The latest results of both reports folders.
         CustomExtensionList.Result r = CustomExtensionList.run(new CustomExtensionList.Options(
                 root.resolve("extension-deprecation-by-sap/reports"), root.resolve("extension-analyzer/reports"), REASON, out));
-        String list = read(r, "custom-extensions.csv");
+        String list = read(r, "deprecated_related_extensions.csv");
         check(list.equals("\uFEFF" + lines(List.of(List.of("extension", "is-deprecated-effected"),
                 List.of("shopA", "TRUE"), List.of("shopB", "FALSE"), List.of("shopC", "(Not activated)"),
                 List.of("shopD", "(Not activated)"), List.of("shopE", "FALSE"), List.of("shopF", "TRUE")))),
@@ -76,7 +76,7 @@ public final class CustomExtensionListTest {
         // 2b. Results of different runs: extracted, but NOT_SELECTED in extension-activation.csv.
         write(agg2, List.of(head, List.of("shopC", "bin/custom/shopC", "ACTIVE (EXPLICIT)", "TRUE", "x", "INACTIVE", "addonsupport", REASON, "")));
         r = CustomExtensionList.run(new CustomExtensionList.Options(agg2, act, REASON, out));
-        check(read(r, "custom-extensions.csv").contains("\"shopC\",\"TRUE\"") && r.warnings().stream()
+        check(read(r, "deprecated_related_extensions.csv").contains("\"shopC\",\"TRUE\"") && r.warnings().stream()
                 .anyMatch(w -> w.contains("different runs") && w.contains("[shopC]")), "conflict " + r.warnings());
 
         // 3. A missing column; without the folder of the target (older extension-deprecation-by-sap) the message says so.

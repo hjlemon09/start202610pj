@@ -66,7 +66,7 @@ JVM 옵션은 `DEPRECATED_RELATED_EXTENSIONS_OPTS`로 넘깁니다.
 
 실행마다 `reports/yyyyMMdd_HHmmss_고유값/` 폴더에 만듭니다. CSV는 UTF-8(BOM), CRLF, 모든 값에 따옴표를 붙입니다.
 
-### `custom-extensions.csv` (본 결과)
+### `deprecated_related_extensions.csv` (본 결과)
 
 | 열 | 내용 |
 |---|---|
@@ -82,7 +82,7 @@ JVM 옵션은 `DEPRECATED_RELATED_EXTENSIONS_OPTS`로 넘깁니다.
 
 ## 주의점
 
-- `custom-extensions.csv`에는 비활성(`selection_status`가 `NOT_SELECTED`) extension도 들어가며, `is-deprecated-effected`는 `(Not activated)`입니다. deprecated extension에 의존하는지는 나타내지 않습니다.
+- `deprecated_related_extensions.csv`에는 비활성(`selection_status`가 `NOT_SELECTED`) extension도 들어가며, `is-deprecated-effected`는 `(Not activated)`입니다. deprecated extension에 의존하는지는 나타내지 않습니다.
 - `selection_status`가 `UNKNOWN`(판단할 수 없음)인 extension은 1.의 조건에 맞지 않으므로 `FALSE`가 됩니다. 영향이 없다는 뜻은 아니므로 이름을 경고로 알립니다.
 - `agg_extension_result.csv`에 조사 대상으로 없는 활성 extension의 `is-deprecated-effected`도 `FALSE`가 됩니다. 이때의 `FALSE`는 영향이 없다는 뜻이 아니라 **조사하지 않았다**는 뜻이므로, 이름을 경고로 알립니다.
 - extension-deprecation-by-sap이 다른 extension-analyzer 결과로 만들어졌으면 경고합니다. 이때 1.에서 추출되었는데 `selection_status`가 `NOT_SELECTED`인 extension은 `TRUE`로 쓰고 이름을 경고로 알립니다.

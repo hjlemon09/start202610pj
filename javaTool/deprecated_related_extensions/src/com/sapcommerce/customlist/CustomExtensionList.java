@@ -25,7 +25,7 @@ import java.util.Set;
  * An extension is active unless its selection_status is NOT_SELECTED.
  */
 public final class CustomExtensionList {
-    public static final String LIST_CSV = "custom-extensions.csv", FILTERED_CSV = "filtered-deprecations.csv";
+    public static final String LIST_CSV = "deprecated_related_extensions.csv", FILTERED_CSV = "filtered-deprecations.csv";
     /** is-deprecated-effected of an extension that is not active. Not "- (...)": Excel reads a leading "-" as a formula (#NAME?). */
     public static final String NOT_ACTIVATED = "(Not activated)";
     static final String AGG_CSV = "agg_extension_result.csv", ACTIVATION_CSV = "extension-activation.csv";
@@ -47,7 +47,7 @@ public final class CustomExtensionList {
     public record Options(Path deprecationReport, Path extensionReport, String reason, Path outRoot) {
     }
 
-    /** One row of custom-extensions.csv. investigated: it is a target in agg_extension_result.csv (any row). */
+    /** One row of deprecated_related_extensions.csv. investigated: it is a target in agg_extension_result.csv (any row). */
     public record Extension(String name, String selectionStatus, boolean active, boolean effected, boolean investigated) {
         /** Value of the column is-deprecated-effected. */
         public String value() {
