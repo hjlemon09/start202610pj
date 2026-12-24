@@ -1,0 +1,1 @@
+- 1.1.9.deprecated_related_extensions.md의 결과, 1.1.9.storefront_related_extensions.md의 결과를 취합하여 최종 검토대상 및 검토방향을 정한다
