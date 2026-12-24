@@ -1,11 +1,10 @@
-1.1.9.내용다듬기
-- 결국 개별판단으로 된다고 했을 때, overlaps.csv에서 아래 조건으로 필터링해서 도출되는 결과를 보고, occ에서는 더이상 사용되지 않는 혹은 occ고유의 이행방법이 필요한 .java파일을 구분해낼 수 밖에 없다고 생각함.
-  - match=TRUE
-  - file_extension=java
-  - dependency_extension_relative_dir이 bin/modules로 시작함
-- 예를들어 overlap_file_name이 xxxForm.java 인경우 이것은 반드시 다른 방법을 찾아야만함.
-  - Filter, Controller, ControllerHandler, xxxHandler, xxxComponentController, Interceptor도 마찬가지.
-- 또한 전부의 파일에 대해 안에서 session을 다루고 있는지 검사함.
-- addon에 대해서 조사가 필요한 이유-> mstorefront엑스텐션에 빌드시 java가 그대로 복사되어 들어오기 때문에
-
 extension-resource-overlap-analyzer를 이용하여 영향범위에 있는 bin/modules의 엑스텐션찾는 자바툴만들기
+
+1.3.3.폼과입력체크를리스트업함
+1.기존소스에서 입력체크내용을 리스트업함.
+(0)관련리소스 전부 픽업.
+->어떻게 입력체크인지 파악할건가? Validator으로 끝나면 그렇게 분류할건가? 아니면 extends 혹은 implements로 판단할 수 있는 부분도있나?
+(1)어떤입력체크종류?
+(2)에러메시지?
+
+2.해당 입력체크를 occ에서 어떻게 이행할지 계획을 세움.
