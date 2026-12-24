@@ -1,10 +1,10 @@
-# custom-extension-deprecation-list
+# deprecated_related_extensions
 
 `bin/custom` 안의 모든 extension을 한 장의 CSV로 만들고, extension마다 deprecated extension의 영향을 받는지(`is-deprecated-effected`)를 표시합니다.
 
 ```text
 extension-deprecation-by-sap ──(agg_extension_result.csv)──┐
-extension-analyzer ──(extension-activation.csv)────────────┴──▶ custom-extension-deprecation-list
+extension-analyzer ──(extension-activation.csv)────────────┴──▶ deprecated_related_extensions
 ```
 
 - 두 도구의 결과 CSV만 읽습니다. SAP 폴더는 읽지 않습니다.
@@ -52,7 +52,7 @@ extension-analyzer ──(extension-activation.csv)─────────�
 | `--extension-report <csv\|폴더>` | `extension-activation.csv`, 결과 폴더, 또는 `reports` 폴더. 생략하면 `../extension-analyzer/reports` |
 | `--out <폴더>` | 생략하면 `reports` |
 
-JVM 옵션은 `CUSTOM_EXTENSION_DEPRECATION_LIST_OPTS`로 넘깁니다.
+JVM 옵션은 `DEPRECATED_RELATED_EXTENSIONS_OPTS`로 넘깁니다.
 
 ### 종료 코드
 

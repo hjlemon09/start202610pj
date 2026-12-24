@@ -13,7 +13,7 @@ public final class CustomExtensionListTest {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root = Files.createTempDirectory("custom-extension-deprecation-list-test-");
+        Path root = Files.createTempDirectory("deprecated_related_extensions-test-");
         Path act = root.resolve("extension-analyzer/reports/20261223_090000_1/extension-activation.csv");
         write(act, List.of(List.of("extension", "selection_status", "reason", "relative_dir"),
                 List.of("backoffice", "EXPLICIT", "", "bin/modules/backoffice"),

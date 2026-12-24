@@ -5,7 +5,7 @@ import com.sapcommerce.customlist.CustomExtensionList;
 import java.nio.file.Path;
 
 /**
- * Run class of custom-extension-deprecation-list.
+ * Run class of deprecated_related_extensions.
  * <p>
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument the paths of that block are ignored (REASON is always used):

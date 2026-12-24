@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <projectDescription>
-    <name>custom-extension-deprecation-list</name>
+    <name>deprecated_related_extensions</name>
     <comment>SAP Commerce: bin/custom extensions with is-deprecated-effected (CSV)</comment>
     <projects/>
     <buildSpec>
