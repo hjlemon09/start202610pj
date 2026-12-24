@@ -9,8 +9,10 @@ SAP 公式の非推奨一覧「Deprecation Status」の各項目について、�
 | `Reason for deprecation`(非推奨の理由) | `Reason for deprecation (ja)` | R1〜R9 |
 | `Mitigation plan`(対応方針) | `Mitigation plan (ja)` | M1〜M6 |
 
+- `investigation_target_relative_path`、`investigation_target_absolute_path`(全調査対象をまとめた extension の CSV のみ): **調査対象の extension** のフォルダー。前者は SAP Commerce のホームフォルダー(`HYBRIS_HOME`)からの相対パス、後者は絶対パス。extension が見つからない場合は空
+- `investigation_target_extension_status`(全調査対象をまとめた extension の CSV のみ): **調査対象の extension** の現行環境での状態。値の意味は下の `extension_status` と同じ
 - `in_route`(extension の CSV のみ): 調査対象の extension 自身、またはその依存先に含まれるもの(影響があるもの)は `TRUE`、それ以外は `FALSE`
-- `extension_status`(extension の CSV のみ): 現行環境での状態。`ACTIVE (…)`(有効。括弧内は有効になった理由)、`INACTIVE`(無効。extension は存在する)、`NOT_FOUND`(extension が見つからない)、`UNKNOWN`(判断できない)
+- `extension_status`(extension の CSV のみ): **`Deprecated Component`(非推奨となる extension)** の現行環境での状態。調査対象の extension の状態ではない。`ACTIVE (…)`(有効。括弧内は有効になった理由)、`INACTIVE`(無効。extension は存在する)、`NOT_FOUND`(extension が見つからない)、`UNKNOWN`(判断できない)
   - `ACTIVE (EXPLICIT)`: `localextensions.xml` で直接指定
   - `ACTIVE (AUTOLOAD)`: `<path autoload="true">` の検索範囲内で見つかった
   - `ACTIVE (PLATFORM)`: `bin/platform/ext` 配下の標準の自動ロード
