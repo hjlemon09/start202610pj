@@ -24,7 +24,9 @@ public final class Execute {
             "SAP公式ドキュメントに代替可能なextensionに関する記述があるかを調査し、ない場合は個別検討が必要。"
             + "(ファイル 1.1.9.deprecated_related_extensions_how_to_migrate_ja.md)\n"
             + "storefrontで使用するリソースをリストアップして調査する必要あり。";
-    static final String METHOD_TRUE_FALSE = "?";
+    static final String METHOD_TRUE_FALSE =
+            "移行目的であるヘッドレス化とは関係のないextensionと判定。\n"
+            + "例外的に、SAPで削除日が決まった場合は移行検討が必要。";
     static final String METHOD_FALSE_TRUE = "storefrontで使用するリソースをリストアップして調査する必要あり。";
     static final String METHOD_FALSE_FALSE = "移行検討不要(そのまま移行)";
     // ===================== end of EDIT HERE =====================

@@ -17,7 +17,7 @@ storefront-related-extensions ──(storefront_related_extensions.csv)──┴
 | `is-deprecated-effected` | `is-storefront-related` | `is-investigation-needed` | `migration-method` |
 |---|---|---|---|
 | `TRUE` | `TRUE` | `TRUE` | SAP公式ドキュメントに代替可能なextensionに関する記述があるかを調査し、ない場合は個別検討が必要。(ファイル 1.1.9.deprecated_related_extensions_how_to_migrate_ja.md)<br>storefrontで使用するリソースをリストアップして調査する必要あり。 |
-| `TRUE` | `FALSE` | `TRUE` | ? |
+| `TRUE` | `FALSE` | `TRUE` | 移行目的であるヘッドレス化とは関係のないextensionと判定。<br>例外的に、SAPで削除日が決まった場合は移行検討が必要。 |
 | `FALSE` | `TRUE` | `TRUE` | storefrontで使用するリソースをリストアップして調査する必要あり。 |
 | `FALSE` | `FALSE` | `FALSE` | 移行検討不要(そのまま移行) |
 | 하나라도 비활성(`(Not activated)`, `(Not Active)`) | | `(Not Active)` | 비움 |
@@ -71,7 +71,7 @@ extension 하나가 한 행이고, 순서는 `deprecated_related_extensions.csv`
 | `is-deprecated-effected` | `deprecated_related_extensions.csv`의 값 그대로 |
 | `is-storefront-related` | `storefront_related_extensions.csv`의 값 그대로 |
 | `is-investigation-needed` | `TRUE`, `FALSE`, `(Not Active)`, 또는 비움 |
-| `migration-method` | 이행 방법. 둘 다 `TRUE`이면 셀 안에서 줄을 바꿔 두 줄로 씀 |
+| `migration-method` | 이행 방법. `is-deprecated-effected`가 `TRUE`이면 셀 안에서 줄을 바꿔 두 줄로 씀 |
 
 ### `summary.csv`
 
