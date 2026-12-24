@@ -128,6 +128,20 @@ public final class ExtensionDependencyTreeTest {
                 && firstMember.get("tree_extension_absolute_path").replace('\\', '/').endsWith("bin/custom/deprecated/shopfacades"),
                 "tree-extensions absolute paths: " + firstMember);
 
+        // all-routes.csv: one row per route with the start, the route, its end and the depth.
+        String allHeader = Files.readAllLines(r.reportDir().resolve("all-routes.csv"), StandardCharsets.UTF_8).get(0);
+        check(allHeader.equals("\uFEFF\"extension_no\",\"route_start\",\"route_start_relative_path\",\"route_start_absolute_path\","
+                + "\"route_start_selection_status\",\"route\",\"route_end\",\"route_end_relative_path\",\"route_end_absolute_path\","
+                + "\"route_end_selection_status\",\"depth\",\"end_reason\""), "all-routes header: " + allHeader);
+        check(allRoutes(r).equals(List.of(
+                "1|shop (custom)|bin/custom/shop|EXPLICIT|shop (custom) > shopfacades (custom, deprecated) > commerceservices (standard) > core (standard)|core (standard)|bin/platform/ext/core|PLATFORM|3|LEAF",
+                "1|shop (custom)|bin/custom/shop|EXPLICIT|shop (custom) > commerceservices (standard) > core (standard)|core (standard)|bin/platform/ext/core|PLATFORM|2|LEAF",
+                "1|shop (custom)|bin/custom/shop|EXPLICIT|shop (custom) > ghost|ghost||NOT_FOUND|1|NOT_FOUND")), "all-routes: " + allRoutes(r));
+        List<Map<String, String>> allRows = Csv.read(r.reportDir().resolve("all-routes.csv"));
+        check(Path.of(allRows.get(0).get("route_start_absolute_path")).equals(Path.of("C:/hybris/bin/custom/shop"))
+                && Path.of(allRows.get(0).get("route_end_absolute_path")).equals(Path.of("C:/hybris/bin/platform/ext/core"))
+                && allRows.get(2).get("route_end_absolute_path").isEmpty(), "all-routes absolute paths: " + allRows);
+
         // 2. Scope bin/custom (written without "bin/"), active only: unsel is left out; cycles and the depth limit.
         r = ExtensionDependencyTree.run(new ExtensionDependencyTree.Options(reports, List.of(), Set.of("custom"), true, out));
         Map<String, ExtensionDependencyTree.Target> by = r.targets().stream()
@@ -149,6 +163,11 @@ public final class ExtensionDependencyTreeTest {
         check(treeText.contains("\r\n" + noByExt.get("cyc1 (custom)") + ". cyc1 (custom)  "), "tree number of cyc1");
         check(byExt.get("cyc1 (custom)").equals(List.of("cyc1 (custom)>cyc2 (custom)>cyc1 (custom)|2|CYCLE")),
                 "cycle: " + byExt.get("cyc1 (custom)"));
+        check(allRoutes(r).stream().filter(l -> l.contains("|cyc1 (custom)|bin/custom/cyc1|EXPLICIT|")).map(l -> l.substring(l.indexOf('|') + 1)).toList()
+                .equals(List.of("cyc1 (custom)|bin/custom/cyc1|EXPLICIT|cyc1 (custom) > cyc2 (custom) > cyc1 (custom)|cyc1 (custom)|bin/custom/cyc1|EXPLICIT|2|CYCLE")),
+                "all-routes cycle");
+        check(allRoutes(r).size() == r.routes() && allRoutes(r).stream().anyMatch(l -> l.contains("|deep0 (custom)|")
+                && l.endsWith("|deep30 (custom)|bin/custom/deep/deep30|EXPLICIT|30|DEPTH_LIMIT")), "all-routes count and depth limit");
         // The start of a cycle is not in its own list; the list ends at level30, like the tree.
         check(members(r).stream().filter(l -> l.contains("|cyc1 (custom)|bin/custom/cyc1|")).map(l -> l.substring(l.indexOf('|') + 1)).toList()
                 .equals(List.of("cyc1 (custom)|bin/custom/cyc1|cyc2 (custom)|EXPLICIT|bin/custom/cyc2|1|cyc1 > cyc2")), "tree-extensions cycle");
@@ -199,6 +218,8 @@ public final class ExtensionDependencyTreeTest {
         check(routes.size() == 1 && routes.get(0).get("level1").isEmpty() && routes.get(0).get("end_reason").equals("LEAF"),
                 "no dependencies: " + routes);
         check(related(r).equals(List.of("core (standard)|LEAF|FALSE||")), "no custom extension on the route: " + related(r));
+        check(allRoutes(r).equals(List.of("1|core (standard)|bin/platform/ext/core|PLATFORM|core (standard)|core (standard)|bin/platform/ext/core|PLATFORM|0|LEAF")),
+                "all-routes without dependencies: " + allRoutes(r));
         check(members(r).isEmpty(), "tree-extensions without dependencies: " + members(r));
         check(Csv.read(r.reportDir().resolve("route-related-custom.csv"), "selection_status").get(0).get("selection_status")
                 .equals("PLATFORM"), "selection_status of the start extension");
@@ -234,6 +255,13 @@ public final class ExtensionDependencyTreeTest {
         List<String> columns = List.of("extension_no", "extension", "relative_path", "tree_extension", "selection_status",
                 "tree_extension_relative_path", "min_depth", "shortest_route");
         return Csv.read(r.reportDir().resolve("tree-extensions.csv")).stream()
+                .map(m -> columns.stream().map(m::get).collect(Collectors.joining("|"))).toList();
+    }
+
+    private static List<String> allRoutes(ExtensionDependencyTree.Result r) throws Exception {
+        List<String> columns = List.of("extension_no", "route_start", "route_start_relative_path", "route_start_selection_status",
+                "route", "route_end", "route_end_relative_path", "route_end_selection_status", "depth", "end_reason");
+        return Csv.read(r.reportDir().resolve("all-routes.csv")).stream()
                 .map(m -> columns.stream().map(m::get).collect(Collectors.joining("|"))).toList();
     }
 
