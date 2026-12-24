@@ -5,7 +5,7 @@ import com.sapcommerce.pickup.InvestigationTargetPickup;
 import java.nio.file.Path;
 
 /**
- * Run class of migration_investigation_target_extensions_pickup.
+ * Run class of migration-investigation-target-extensions-pickup.
  * <p>
  * Without program arguments (e.g. Run As &gt; Java Application in Eclipse) the settings of the EDIT HERE block are used.
  * With any argument its paths are ignored (the METHOD_ texts are always used):
@@ -21,12 +21,12 @@ public final class Execute {
 
     // migration-method의 문장. 이름은 METHOD_<is-deprecated-effected>_<is-storefront-related>. 인자가 있어도 항상 사용
     static final String METHOD_TRUE_TRUE =
-            "SAP공식문서에 대체가능한 extension에 대한 기술이 있는지 조사하고 없는경우 개별검토 필요."
-            + "(파일 1.1.9.deprecated_related_extensions_how_to_migrate.md)\n"
-            + "storefront에서 사용하는 리소스를 리스트업하여 조사할 필요있음.";
+            "SAP公式ドキュメントに代替可能なextensionに関する記述があるかを調査し、ない場合は個別検討が必要。"
+            + "(ファイル 1.1.9.deprecated_related_extensions_how_to_migrate.md)\n"
+            + "storefrontで使用するリソースをリストアップして調査する必要あり。";
     static final String METHOD_TRUE_FALSE = "?";
-    static final String METHOD_FALSE_TRUE = "storefront에서 사용하는 리소스를 리스트업하여 조사할 필요있음.";
-    static final String METHOD_FALSE_FALSE = "이행검토불필요(그대로 옮기기)";
+    static final String METHOD_FALSE_TRUE = "storefrontで使用するリソースをリストアップして調査する必要あり。";
+    static final String METHOD_FALSE_FALSE = "移行検討不要(そのまま移行)";
     // ===================== end of EDIT HERE =====================
 
     private Execute() {

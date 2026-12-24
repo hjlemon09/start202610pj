@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <projectDescription>
-    <name>migration_investigation_target_extensions_pickup</name>
+    <name>migration-investigation-target-extensions-pickup</name>
     <comment>SAP Commerce: which bin/custom extensions need a migration investigation, and how to migrate them (CSV)</comment>
     <projects/>
     <buildSpec>

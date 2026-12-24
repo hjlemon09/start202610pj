@@ -1,10 +1,10 @@
-# migration_investigation_target_extensions_pickup
+# migration-investigation-target-extensions-pickup
 
 `bin/custom` 안의 extension마다 이행을 위한 검토가 필요한지(`is-investigation-needed`)와 이행 방법(`migration-method`)을 정해 CSV로 출력합니다.
 
 ```text
 deprecated_related_extensions ──(deprecated_related_extensions.csv)──┐
-storefront-related-extensions ──(storefront_related_extensions.csv)──┴──▶ migration_investigation_target_extensions_pickup
+storefront-related-extensions ──(storefront_related_extensions.csv)──┴──▶ migration-investigation-target-extensions-pickup
 ```
 
 - 두 도구의 결과 CSV만 읽습니다. SAP 폴더는 읽지 않습니다.
@@ -16,10 +16,10 @@ storefront-related-extensions ──(storefront_related_extensions.csv)──┴
 
 | `is-deprecated-effected` | `is-storefront-related` | `is-investigation-needed` | `migration-method` |
 |---|---|---|---|
-| `TRUE` | `TRUE` | `TRUE` | SAP공식문서에 대체가능한 extension에 대한 기술이 있는지 조사하고 없는경우 개별검토 필요.(파일 1.1.9.deprecated_related_extensions_how_to_migrate.md)<br>storefront에서 사용하는 리소스를 리스트업하여 조사할 필요있음. |
+| `TRUE` | `TRUE` | `TRUE` | SAP公式ドキュメントに代替可能なextensionに関する記述があるかを調査し、ない場合は個別検討が必要。(ファイル 1.1.9.deprecated_related_extensions_how_to_migrate.md)<br>storefrontで使用するリソースをリストアップして調査する必要あり。 |
 | `TRUE` | `FALSE` | `TRUE` | ? |
-| `FALSE` | `TRUE` | `TRUE` | storefront에서 사용하는 리소스를 리스트업하여 조사할 필요있음. |
-| `FALSE` | `FALSE` | `FALSE` | 이행검토불필요(그대로 옮기기) |
+| `FALSE` | `TRUE` | `TRUE` | storefrontで使用するリソースをリストアップして調査する必要あり。 |
+| `FALSE` | `FALSE` | `FALSE` | 移行検討不要(そのまま移行) |
 | 하나라도 비활성(`(Not activated)`, `(Not Active)`) | | `(Not Active)` | 비움 |
 | 한쪽 CSV에 없거나, 위에 없는 값 | | 비움(판단하지 않음) | 비움 |
 
