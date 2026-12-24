@@ -18,18 +18,16 @@ import java.util.Set;
  * Lists every "Investigation target extension" of agg_extension_result.csv (extension-deprecation-by-sap) that is under
  * bin/custom (investigation_target_relative_path), once, with
  * <ul>
- * <li>is-deprecated-effected: TRUE when one of its rows has in_route = TRUE, an extension_status that starts with
- * ACTIVE, and the given "Reason for deprecation"</li>
+ * <li>is-deprecated-effected: TRUE when the extension is active (its investigation_target_extension_status starts with
+ * ACTIVE) and one of its rows has in_route = TRUE and the given "Reason for deprecation"</li>
  * </ul>
- * An extension is active unless its investigation_target_extension_status is INACTIVE (used for the counts and warnings
- * only).
  */
 public final class CustomExtensionList {
     public static final String LIST_CSV = "custom-extensions.csv", FILTERED_CSV = "filtered-deprecations.csv";
     static final String AGG_CSV = "agg_extension_result.csv";
     static final String DEPRECATION_TOOL = "extension-deprecation-by-sap";
     static final String TARGET = "Investigation target extension", TARGET_DIR = "investigation_target_relative_path",
-            TARGET_STATUS = "investigation_target_extension_status", IN_ROUTE = "in_route", STATUS = "extension_status",
+            TARGET_STATUS = "investigation_target_extension_status", IN_ROUTE = "in_route",
             REASON = "Reason for deprecation";
     private static final String CUSTOM_DIR = "bin/custom/";
 
@@ -80,7 +78,7 @@ public final class CustomExtensionList {
         try (Csv.Reader reader = Csv.openDetected(aggCsv)) {
             aggHeader = header(reader, aggCsv);
             int target = column(aggHeader, TARGET, aggCsv), inRoute = column(aggHeader, IN_ROUTE, aggCsv),
-                    status = column(aggHeader, STATUS, aggCsv), reason = column(aggHeader, REASON, aggCsv);
+                    reason = column(aggHeader, REASON, aggCsv);
             for (String added : List.of(TARGET_DIR, TARGET_STATUS))
                 if (aggHeader.stream().noneMatch(h -> h.trim().equalsIgnoreCase(added)))
                     throw new IOException("Column '" + added + "' missing in " + aggCsv + ": result of an older "
@@ -94,7 +92,7 @@ public final class CustomExtensionList {
                 String name = key(get(r, target));
                 targets.putIfAbsent(name, new String[] {get(r, target).trim(), get(r, targetStatus).trim()});
                 if (!get(r, inRoute).trim().equalsIgnoreCase("TRUE")
-                        || !get(r, status).trim().toUpperCase(Locale.ROOT).startsWith("ACTIVE")) continue;
+                        || !active(get(r, targetStatus))) continue;
                 if (!text(get(r, reason)).equals(wantedReason)) {
                     otherReasons.merge(get(r, reason).trim(), 1, Integer::sum);
                     continue;
@@ -111,15 +109,15 @@ public final class CustomExtensionList {
         List<Extension> extensions = new ArrayList<>();
         for (Map.Entry<String, String[]> t : targets.entrySet()) {
             String status = t.getValue()[1];
-            extensions.add(new Extension(t.getValue()[0], status, !status.equalsIgnoreCase("INACTIVE"),
+            extensions.add(new Extension(t.getValue()[0], status, active(status),
                     effected.contains(t.getKey())));
         }
         if (extensions.isEmpty()) warnings.add("no investigation target under bin/custom in " + aggCsv);
-        List<String> unknown = extensions.stream().filter(e -> e.active() && !e.status().toUpperCase(Locale.ROOT).startsWith("ACTIVE"))
+        List<String> unknown = extensions.stream().filter(e -> !e.active() && !e.status().equalsIgnoreCase("INACTIVE"))
                 .map(Extension::name).toList();
         if (!unknown.isEmpty())
-            warnings.add(unknown.size() + " extension(s) with " + TARGET_STATUS + "=UNKNOWN: counted as active because only"
-                    + " INACTIVE is inactive [" + String.join(";", unknown) + "]");
+            warnings.add(unknown.size() + " extension(s) with " + TARGET_STATUS + "=UNKNOWN: is-deprecated-effected=FALSE"
+                    + " only means that it is not known whether they are active [" + String.join(";", unknown) + "]");
 
         // 3) CSV
         Files.createDirectories(o.outRoot());
@@ -182,6 +180,11 @@ public final class CustomExtensionList {
 
     private static String get(List<String> row, int column) {
         return column < row.size() ? row.get(column) : "";
+    }
+
+    /** "ACTIVE (EXPLICIT)" ...; not INACTIVE or UNKNOWN. */
+    private static boolean active(String status) {
+        return status.trim().toUpperCase(Locale.ROOT).startsWith("ACTIVE");
     }
 
     static boolean underCustom(String relativeDir) {

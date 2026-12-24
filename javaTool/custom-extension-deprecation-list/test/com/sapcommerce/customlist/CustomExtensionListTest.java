@@ -18,7 +18,7 @@ public final class CustomExtensionListTest {
                 "in_route", "route", "extension_status",
                 "Deprecated Component", "Reason for deprecation", "Reason for deprecation (ja)");
         List<String> hit1 = List.of("SHOPA", "bin/custom/shopA", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, "ja, \"q\"");
-        List<String> hit2 = List.of("shopC", "bin\\custom\\shopC", "INACTIVE", "TRUE", "x", "ACTIVE (DEPENDENCY)", "addonsupport",
+        List<String> hit2 = List.of("shopC", "bin\\custom\\shopC", "ACTIVE (DEPENDENCY)", "TRUE", "x", "INACTIVE", "addonsupport",
                 "the deprecation of the\r\nAccelerator UI is  aligned\u00A0with the vision. ", "");
         List<String> outside = List.of("backoffice", "bin/modules/backoffice", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (PLATFORM)", "addonsupport", REASON, "");
         Path agg = root.resolve("extension-deprecation-by-sap/reports/20261223_100000_1/agg_extension_result.csv");
@@ -26,14 +26,13 @@ public final class CustomExtensionListTest {
                 List.of("shopA", "bin/custom/shopA", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (EXPLICIT)", "promotions", "Other reason", ""),
                 // each row misses one condition
                 List.of("shopB", "bin/custom/group/shopB", "ACTIVE (DEPENDENCY)", "FALSE", "", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
-                List.of("shopB", "bin/custom/group/shopB", "ACTIVE (DEPENDENCY)", "TRUE", "x", "INACTIVE", "oldaddon", REASON, ""),
-                List.of("shopB", "bin/custom/group/shopB", "ACTIVE (DEPENDENCY)", "TRUE", "x", "NOT_FOUND", "ghost", REASON, ""),
+                List.of("shopD", "bin/custom/shopD", "INACTIVE", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
                 List.of("shopB", "bin/custom/group/shopB", "ACTIVE (DEPENDENCY)", "TRUE", "x", "ACTIVE (EXPLICIT)", "captcha", REASON + " A CAPTCHA plug-in point is provided.", ""),
                 // targets outside bin/custom
                 outside, List.of("customtools", "bin/customtools/customtools", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
                 List.of("backoffice", "bin/modules/backoffice", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (EXPLICIT)", "promotions", "Reason outside bin/custom", ""),
                 hit2,
-                List.of("shopE", "bin/custom/shopE", "UNKNOWN", "FALSE", "", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
+                List.of("shopE", "bin/custom/shopE", "UNKNOWN", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
                 List.of("shopF", "bin/custom/shopF", "ACTIVE (AUTOLOAD)", "FALSE", "", "ACTIVE (EXPLICIT)", "addonsupport", REASON, "")));
         write(agg.resolveSibling("summary.csv"), List.of(List.of("metric", "value"),
                 List.of("condition_names", ""), List.of("complete", "true")));
@@ -44,16 +43,16 @@ public final class CustomExtensionListTest {
                 root.resolve("extension-deprecation-by-sap/reports"), REASON, out));
         String list = read(r, "custom-extensions.csv");
         check(list.equals("\uFEFF" + lines(List.of(List.of("extension", "is-deprecated-effected"),
-                List.of("SHOPA", "TRUE"), List.of("shopB", "FALSE"), List.of("shopC", "TRUE"),
+                List.of("SHOPA", "TRUE"), List.of("shopB", "FALSE"), List.of("shopD", "FALSE"), List.of("shopC", "TRUE"),
                 List.of("shopE", "FALSE"), List.of("shopF", "FALSE")))),
                 "list:\n" + list);
         check(read(r, "filtered-deprecations.csv").equals("\uFEFF" + lines(List.of(head, hit1, hit2))), "filtered");
-        check(r.complete() && r.aggRows() == 12 && r.filteredRows() == 2 && r.otherReasons().size() == 2, "result " + r);
+        check(r.complete() && r.aggRows() == 11 && r.filteredRows() == 2 && r.otherReasons().size() == 2, "result " + r);
         check(r.warnings().size() == 1 && r.warnings().get(0).contains("UNKNOWN") && r.warnings().get(0).contains("[shopE]"), "warnings " + r.warnings());
 
         String summary = read(r, "summary.csv");
-        check(summary.contains("\"custom_extensions\",\"5\"") && summary.contains("\"active\",\"4\"") && summary.contains("\"deprecated_effected\",\"2\"")
-                && summary.contains("\"investigation_needed\",\"1\"") && !summary.contains("extension_activation_csv"), "summary:\n" + summary);
+        check(summary.contains("\"custom_extensions\",\"6\"") && summary.contains("\"active\",\"4\"") && summary.contains("\"deprecated_effected\",\"2\"")
+                && summary.contains("\"investigation_needed\",\"2\"") && !summary.contains("extension_activation_csv"), "summary:\n" + summary);
 
         // 2. No row with the reason; extension-deprecation-by-sap was run for named targets only.
         Path agg2 = root.resolve("other/agg_extension_result.csv");
