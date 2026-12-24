@@ -21,7 +21,7 @@ extension-analyzer ──(extension-activation.csv)─────────�
 | extension-dependency-tree-analyzer의 `route-ends.csv` | 시작 extension(`extension` 열)과 경로(`route` 열, 시작부터 맨 끝까지를 ` > `로 이은 것) |
 | (위가 없을 때) 같은 결과 폴더의 `dependency-routes.csv` | 시작 extension(`extension` 열)과 경로의 extension(`level1` … `level30` 열) |
 | 같은 폴더의 `summary.csv` | 있으면 `inputs_complete=false`, `routes_DEPTH_LIMIT`이 0이 아닐 때 경고. `extension_activation_csv`가 아래 파일과 다르면 경고(다른 결과로 만든 경로) |
-| extension-analyzer의 `extension-activation.csv` | extension마다 `selection_status`(`extension_status` 열에 씀), `relative_dir`과 `xml_path`(`all_routes.csv`의 경로 열에 씀). 없으면 오류. 같은 폴더의 `summary.csv`가 `scan_complete=false`면 경고 |
+| extension-analyzer의 `extension-activation.csv` | extension마다 `selection_status`(`extension_status`와 `investigation_target_extension_status` 열에 씀), `relative_dir`과 `xml_path`(`all_routes.csv`와 `agg_extension_result.csv`의 경로 열에 씀). 없으면 오류. 같은 폴더의 `summary.csv`가 `scan_complete=false`면 경고 |
 
 ### 경로(routes) CSV
 
@@ -112,7 +112,7 @@ JVM 옵션은 `EXTENSION_DEPRECATION_BY_SAP_OPTS`로 넘깁니다.
 | `route` | 대상 extension에서 `Deprecated Component`까지의 가장 짧은 경로(위 「조사 방법」 4.). `in_route`가 `FALSE`면 빈 값 |
 | `depth` | 그 경로의 단계 수. 대상 extension 자신이 일치하면 `0`, 직접 의존이면 `1`. `in_route`가 `FALSE`면 빈 값 |
 | `Deprecated Component Type` | 항상 `EXTENSION`(아래 「`Deprecated Component Type`의 값」) |
-| `extension_status` | 현행 환경에서의 그 extension의 상태(아래 「`extension_status`의 값」) |
+| `extension_status` | 현행 환경에서의 `Deprecated Component`(deprecated되는 extension)의 상태(아래 「`extension_status`의 값」) |
 | `Deprecated Component` … `Mitigation plan` | input 행의 같은 이름 열의 값 그대로 |
 | `Reason for deprecation (ja)`, `Mitigation plan (ja)` | 각각 바로 왼쪽 열(`Reason for deprecation`, `Mitigation plan`)의 일본어 번역(아래 「일본어 번역」) |
 
@@ -154,7 +154,14 @@ extension-analyzer의 `extension-activation.csv`에서 같은 이름(대소문�
 
 ### `agg_extension_result.csv` (모든 대상의 취합)
 
-모든 조사 대상의 `<조사 대상 extension>.csv`의 행을 한 파일에 모은 것입니다. 열은 대상별 파일과 같고(`Investigation target extension`, `in_route`, `route`, `depth`, `Deprecated Component Type`, `extension_status`, `Deprecated Component` … `Mitigation plan (ja)`), 행 순서는 대상의 순서(`targets.csv`와 같음), 대상 안에서는 input 파일의 순서입니다. 행 수는 대상 수 × deprecation 목록의 `EXTENSION` 행 수입니다.
+모든 조사 대상의 `<조사 대상 extension>.csv`의 행을 한 파일에 모은 것입니다. 열은 대상별 파일의 열에, `Investigation target extension` 바로 뒤의 3개 열(조사 대상 자신의 정보)을 더한 것입니다. 행 순서는 대상의 순서(`targets.csv`와 같음), 대상 안에서는 input 파일의 순서입니다. 행 수는 대상 수 × deprecation 목록의 `EXTENSION` 행 수입니다.
+
+| 추가된 열 | 내용 |
+|---|---|
+| `investigation_target_relative_path`, `investigation_target_absolute_path` | 조사 대상 extension의 폴더(`HYBRIS_HOME` 기준)와 절대 경로 폴더. `extension-activation.csv`에 없으면 빈 값 |
+| `investigation_target_extension_status` | **조사 대상** extension의 상태. 값은 위 「`extension_status`의 값」과 같음 |
+
+`extension_status`는 조사 대상이 아니라 **`Deprecated Component`(deprecated되는 extension)** 의 상태입니다.
 
 ### `agg_other_reason.csv` (`EXTENSION`이 아닌 행)
 

@@ -35,7 +35,13 @@ public final class ExtensionDeprecation {
     /** Columns after "Reason for deprecation" and "Mitigation plan": their Japanese translation. */
     public static final String REASON_JA_COLUMN = "Reason for deprecation (ja)", PLAN_JA_COLUMN = "Mitigation plan (ja)";
     public static final String TARGET_COLUMN = "Investigation target extension";
-    /** Column after TARGET_COLUMN: TRUE when the Deprecated Component is on a route of the target (or is the target). */
+    /**
+     * Columns after TARGET_COLUMN, only in {@link #AGG_EXTENSION}: folder (relative to HYBRIS_HOME, and absolute) and
+     * state of the target itself. {@link #STATUS_COLUMN} is the state of the Deprecated Component.
+     */
+    public static final List<String> TARGET_INFO_COLUMNS = List.of("investigation_target_relative_path",
+            "investigation_target_absolute_path", "investigation_target_extension_status");
+    /** Column after TARGET_COLUMN (and TARGET_INFO_COLUMNS): TRUE when the Deprecated Component is on a route of the target (or is the target). */
     public static final String IN_ROUTE_COLUMN = "in_route";
     /** Column after IN_ROUTE_COLUMN (empty when it is FALSE): the route from the target to the Deprecated Component. */
     public static final String ROUTE_COLUMN = "route";
@@ -56,7 +62,7 @@ public final class ExtensionDeprecation {
     private static final Pattern ENDPOINT = Pattern.compile("(?i)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\\s+/.*");
     /** " (legacy)" that SAP's Deprecation Status page puts after some extension names: "promotions (legacy)". */
     private static final Pattern LEGACY = Pattern.compile("(?i)\\s*\\(legacy\\)\\s*$");
-    /** Rows of every target's report in one file (same columns), in the order of the targets. */
+    /** Rows of every target's report in one file (with {@link #TARGET_INFO_COLUMNS} added), in the order of the targets. */
     public static final String AGG_EXTENSION = "agg_extension_result.csv";
     /** Rows of the deprecation list that are not an EXTENSION, once each: they do not depend on a target. */
     public static final String AGG_OTHER = "agg_other_reason.csv";
@@ -184,13 +190,15 @@ public final class ExtensionDeprecation {
         header.add(STATUS_COLUMN);
         header.addAll(withJapanese(INPUT_COLUMNS, REASON_JA_COLUMN, PLAN_JA_COLUMN));
         writeOthers(reportDir.resolve(AGG_OTHER), otherRows);
-        RouteCounts routeCounts = writeAllRoutes(reportDir.resolve(ALL_ROUTES), routesCsv, extensionRows,
-                readInstalled(activationCsv), warnings);
+        Map<String, Installed> installed = readInstalled(activationCsv);
+        RouteCounts routeCounts = writeAllRoutes(reportDir.resolve(ALL_ROUTES), routesCsv, extensionRows, installed, warnings);
         if (routeCounts.routes() >= EXCEL_ROWS)
             warnings.add(ALL_ROUTES + " has " + routeCounts.routes() + " rows: Excel shows only the first "
                     + (EXCEL_ROWS - 1));
         try (BufferedWriter agg = Csv.writer(reportDir.resolve(AGG_EXTENSION))) {
-            Csv.row(agg, header.toArray());
+            List<Object> aggHeader = new ArrayList<>(header);
+            aggHeader.addAll(1, TARGET_INFO_COLUMNS);
+            Csv.row(agg, aggHeader.toArray());
             for (String name : targetNames) {
                 Map<String, Reach> onRoutes = routes.get(key(name));
                 String status = "FOUND";
@@ -202,6 +210,9 @@ public final class ExtensionDeprecation {
                 } else {
                     name = displayNames.get(key(name));
                 }
+                Installed folder = installed.getOrDefault(key(name), Installed.NONE);
+                List<String> targetInfo = List.of(folder.relativePath(), folder.absolutePath(),
+                        statuses.getOrDefault(key(name), NOT_FOUND));
                 String file = fileName(name, usedFiles);
                 List<String> matched = new ArrayList<>();
                 int rows = 0;
@@ -218,6 +229,7 @@ public final class ExtensionDeprecation {
                         row.add(extensionStatus(d.get(0), statuses));
                         row.addAll(translated(d));
                         Csv.row(out, row.toArray());
+                        row.addAll(1, targetInfo);
                         Csv.row(agg, row.toArray());
                         if (reach == null) continue;
                         rows++;

@@ -95,9 +95,14 @@ public final class ExtensionDeprecationTest {
         check(r.activationCsv().equals(act.resolve("extension-activation.csv").toAbsolutePath().normalize()), "activation " + r.activationCsv());
         check(r.warnings().stream().noneMatch(w -> w.contains("another extension-analyzer") || w.contains("scan_complete")),
                 "activation warnings " + r.warnings());
-        // agg_extension_result.csv: the rows of every target's report in one file, in the order of the targets.
+        // agg_extension_result.csv: the rows of every target's report in one file, in the order of the targets, with the
+        // folder and the state of the target after its name (b2bext is not in extension-activation.csv).
         String agg = Files.readString(r.reportDir().resolve("agg_extension_result.csv"), StandardCharsets.UTF_8);
-        check(agg.equals(shop + lonely.substring(head.length()) + b2b.substring(head.length())), "agg_extension_result:\n" + agg);
+        check(agg.equals(withTargetInfo(head, "Investigation target extension", "investigation_target_relative_path",
+                "investigation_target_absolute_path", "investigation_target_extension_status")
+                + withTargetInfo(shop.substring(head.length()), "shop", "bin/custom/shop", Path.of("C:/h/bin/custom/shop").toString(), "ACTIVE (EXPLICIT)")
+                + withTargetInfo(lonely.substring(head.length()), "lonely", "", "", "INACTIVE")
+                + withTargetInfo(b2b.substring(head.length()), "b2bext", "", "", "NOT_FOUND")), "agg_extension_result:\n" + agg);
         check(!Files.exists(r.reportDir().resolve("agg_result.csv")), "no agg_result.csv");
         // No row of another type: agg_other_reason.csv has only its header.
         String otherHead = "\uFEFF\"Deprecated Component Type\"," + head.substring(head.indexOf("\"Deprecated Component\""));
@@ -230,7 +235,7 @@ public final class ExtensionDeprecationTest {
         try (Csv.Reader in = Csv.open(r.reportDir().resolve("agg_extension_result.csv"))) {
             in.next();
             for (List<String> row; (row = in.next()) != null; )
-                if (row.get(1).equals("TRUE") && !row.get(0).equals("d1")) inRoute.add(row.get(0) + "/" + row.get(6).toLowerCase().replace(" (legacy)", ""));
+                if (row.get(4).equals("TRUE") && !row.get(0).equals("d1")) inRoute.add(row.get(0) + "/" + row.get(9).toLowerCase().replace(" (legacy)", ""));
         }
         check(r.routeCounts().deprecatedRoutes() == 9 && r.routeCounts().affectedStarts() == 2
                 && r.routeCounts().deprecatedExtensions() == 2, "affected counts " + r.routeCounts());
@@ -266,6 +271,14 @@ public final class ExtensionDeprecationTest {
                 + row(target, "", "NOT_FOUND", "somethingelse", "Core", "2211.20", "2211.40", "other", "none")
                 + row(target, b2bcommerce, "INACTIVE", "b2bcommerce", "B2B", "2211.30", "2211.50", "\u65E7\u6A5F\u80FD", "\u79FB\u884C")
                 + row(target, commerceservices, "ACTIVE (DEPENDENCY)", "commerceservices", "Commerce", "2211.40", "2211.60", "second row", "use Y");
+    }
+
+    /** The lines of a target's report with three more values after the first one, as in agg_extension_result.csv. */
+    private static String withTargetInfo(String lines, String target, String relativePath, String absolutePath, String status) {
+        String first = "\"" + target + "\",";
+        String added = line(List.of(target, relativePath, absolutePath, status)).stripTrailing() + ",";
+        return lines.startsWith("\uFEFF") ? "\uFEFF" + lines.substring(1).replace(first, added)
+                : lines.lines().map(l -> added + l.substring(first.length()) + "\r\n").collect(java.util.stream.Collectors.joining());
     }
 
     private static String row(String target, String route, String status, String component, String module, String announced,
