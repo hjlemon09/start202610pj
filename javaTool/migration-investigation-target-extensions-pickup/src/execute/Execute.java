@@ -22,7 +22,7 @@ public final class Execute {
     // migration-method의 문장. 이름은 METHOD_<is-deprecated-effected>_<is-storefront-related>. 인자가 있어도 항상 사용
     static final String METHOD_TRUE_TRUE =
             "SAP公式ドキュメントに代替可能なextensionに関する記述があるかを調査し、ない場合は個別検討が必要。"
-            + "(ファイル 1.1.9.deprecated_related_extensions_how_to_migrate.md)\n"
+            + "(ファイル 1.1.9.deprecated_related_extensions_how_to_migrate_ja.md)\n"
             + "storefrontで使用するリソースをリストアップして調査する必要あり。";
     static final String METHOD_TRUE_FALSE = "?";
     static final String METHOD_FALSE_TRUE = "storefrontで使用するリソースをリストアップして調査する必要あり。";

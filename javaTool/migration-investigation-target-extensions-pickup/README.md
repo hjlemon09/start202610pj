@@ -16,7 +16,7 @@ storefront-related-extensions ──(storefront_related_extensions.csv)──┴
 
 | `is-deprecated-effected` | `is-storefront-related` | `is-investigation-needed` | `migration-method` |
 |---|---|---|---|
-| `TRUE` | `TRUE` | `TRUE` | SAP公式ドキュメントに代替可能なextensionに関する記述があるかを調査し、ない場合は個別検討が必要。(ファイル 1.1.9.deprecated_related_extensions_how_to_migrate.md)<br>storefrontで使用するリソースをリストアップして調査する必要あり。 |
+| `TRUE` | `TRUE` | `TRUE` | SAP公式ドキュメントに代替可能なextensionに関する記述があるかを調査し、ない場合は個別検討が必要。(ファイル 1.1.9.deprecated_related_extensions_how_to_migrate_ja.md)<br>storefrontで使用するリソースをリストアップして調査する必要あり。 |
 | `TRUE` | `FALSE` | `TRUE` | ? |
 | `FALSE` | `TRUE` | `TRUE` | storefrontで使用するリソースをリストアップして調査する必要あり。 |
 | `FALSE` | `FALSE` | `FALSE` | 移行検討不要(そのまま移行) |
