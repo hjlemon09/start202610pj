@@ -7,7 +7,7 @@
 - 대상: SAP Commerce **2211**(Composable Storefront 2211 가이드)
 - 질문: mstorefront(JSP Storefront)를 mocc(OCC) 기반으로 이행할 때, mstorefront가 의존하는 deprecated 엑스텐션 5개에 대해 SAP가 어떤 migration plan(이전 계획)을 상정하는지 찾아보면 어떤 엑스텐션이 그 기능을 대신하는지 알 수 있는가
 - 대상 엑스텐션: `acceleratorstorefrontcommons`, `addonsupport`, `assistedservicestorefront`, `commerceorgaddon`, `selectivecartsplitlistaddon`
-- 관련 문서: [Composable Storefront 사용을 위한 localextensions.xml 구성 조사](composable-storefront-required-extensions.md), [1.1.9. 조사내용](../teamTask/1.1.9.deprecated_related_extensions.md)
+- 관련 문서: [Composable Storefront 사용을 위한 localextensions.xml 구성 조사](composable-storefront-required-extensions.md), [1.1.9. Deprecated영향 엑스텐션조사](../teamTask/1.1.9.deprecated_related_extensions.md)
 
 ## 1. 결론
 
