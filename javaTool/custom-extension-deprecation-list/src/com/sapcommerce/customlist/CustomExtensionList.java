@@ -7,25 +7,29 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Lists every "Investigation target extension" of agg_extension_result.csv (extension-deprecation-by-sap) that is under
- * bin/custom (investigation_target_relative_path), once, with
+ * Lists every extension under bin/custom (extension-activation.csv of extension-analyzer) with
  * <ul>
- * <li>is-deprecated-effected: TRUE when the extension is active (its investigation_target_extension_status starts with
- * ACTIVE) and one of its rows has in_route = TRUE and the given "Reason for deprecation"</li>
+ * <li>is-deprecated-effected: TRUE when it is an "Investigation target extension" of a row of agg_extension_result.csv
+ * (extension-deprecation-by-sap) with investigation_target_relative_path under bin/custom, in_route = TRUE, an
+ * investigation_target_extension_status that starts with ACTIVE, and the given "Reason for deprecation"; otherwise
+ * {@link #NOT_ACTIVATED} when its selection_status is NOT_SELECTED, else FALSE</li>
  * </ul>
+ * An extension is active unless its selection_status is NOT_SELECTED.
  */
 public final class CustomExtensionList {
     public static final String LIST_CSV = "custom-extensions.csv", FILTERED_CSV = "filtered-deprecations.csv";
-    static final String AGG_CSV = "agg_extension_result.csv";
-    static final String DEPRECATION_TOOL = "extension-deprecation-by-sap";
+    /** is-deprecated-effected of an extension that is not active. Not "- (...)": Excel reads a leading "-" as a formula (#NAME?). */
+    public static final String NOT_ACTIVATED = "(Not activated)";
+    static final String AGG_CSV = "agg_extension_result.csv", ACTIVATION_CSV = "extension-activation.csv";
+    static final String DEPRECATION_TOOL = "extension-deprecation-by-sap", EXTENSION_TOOL = "extension-analyzer";
     static final String TARGET = "Investigation target extension", TARGET_DIR = "investigation_target_relative_path",
             TARGET_STATUS = "investigation_target_extension_status", IN_ROUTE = "in_route",
             REASON = "Reason for deprecation";
@@ -36,14 +40,20 @@ public final class CustomExtensionList {
 
     /**
      * @param deprecationReport agg_extension_result.csv, a result folder, or the reports folder (latest result)
+     * @param extensionReport   extension-activation.csv, a result folder, or the reports folder (latest result)
      * @param reason            the "Reason for deprecation" to extract (whole text; case and white space ignored)
      * @param outRoot           parent of the result folder
      */
-    public record Options(Path deprecationReport, String reason, Path outRoot) {
+    public record Options(Path deprecationReport, Path extensionReport, String reason, Path outRoot) {
     }
 
-    /** One row of custom-extensions.csv. status: investigation_target_extension_status. */
-    public record Extension(String name, String status, boolean active, boolean effected) {
+    /** One row of custom-extensions.csv. investigated: it is a target in agg_extension_result.csv (any row). */
+    public record Extension(String name, String selectionStatus, boolean active, boolean effected, boolean investigated) {
+        /** Value of the column is-deprecated-effected. */
+        public String value() {
+            return effected ? "TRUE" : active ? "FALSE" : NOT_ACTIVATED;
+        }
+
         /** Active and affected by a deprecated extension (count in summary.csv). */
         public boolean investigationNeeded() {
             return active && effected;
@@ -51,27 +61,24 @@ public final class CustomExtensionList {
     }
 
     /** otherReasons: reasons of the rows that met the other conditions but not the reason, with their row count. */
-    public record Result(Path reportDir, Path aggCsv, List<Extension> extensions, int aggRows, int filteredRows,
-                         Map<String, Integer> otherReasons, boolean allTargets, List<String> warnings) {
-        /**
-         * False when extensions of bin/custom may be missing: extension-deprecation-by-sap was run for named targets
-         * only (allTargets = false), or there is none.
-         */
+    public record Result(Path reportDir, Path aggCsv, Path activationCsv, List<Extension> extensions, int aggRows,
+                         int filteredRows, Map<String, Integer> otherReasons, List<String> warnings) {
+        /** False when an active extension was not investigated: its is-deprecated-effected = FALSE is not reliable. */
         public boolean complete() {
-            return allTargets && !extensions.isEmpty();
+            return extensions.stream().noneMatch(e -> e.active() && !e.investigated());
         }
     }
 
     public static Result run(Options o) throws IOException {
         List<String> warnings = new ArrayList<>();
         Path aggCsv = ReportLocator.locate(o.deprecationReport(), AGG_CSV, DEPRECATION_TOOL);
-        boolean allTargets = checkSummary(aggCsv, warnings);
+        Path activationCsv = ReportLocator.locate(o.extensionReport(), ACTIVATION_CSV, EXTENSION_TOOL);
+        checkSummaries(aggCsv, activationCsv, warnings);
 
-        // 1) Rows of agg_extension_result.csv that meet the four conditions, and every target under bin/custom
+        // 1) Rows of agg_extension_result.csv that meet the four conditions
         List<String> aggHeader;
         List<List<String>> filtered = new ArrayList<>();
-        Map<String, String[]> targets = new LinkedHashMap<>(); // key -> name, status
-        Set<String> effected = new HashSet<>();
+        Set<String> investigated = new LinkedHashSet<>(), effected = new LinkedHashSet<>();
         Map<String, Integer> otherReasons = new LinkedHashMap<>();
         int aggRows = 0;
         String wantedReason = text(o.reason());
@@ -88,11 +95,11 @@ public final class CustomExtensionList {
             while ((r = reader.next()) != null) {
                 if (Csv.blank(r)) continue;
                 aggRows++;
-                if (!underCustom(get(r, targetDir))) continue;
                 String name = key(get(r, target));
-                targets.putIfAbsent(name, new String[] {get(r, target).trim(), get(r, targetStatus).trim()});
-                if (!get(r, inRoute).trim().equalsIgnoreCase("TRUE")
-                        || !active(get(r, targetStatus))) continue;
+                investigated.add(name);
+                if (!underCustom(get(r, targetDir))
+                        || !get(r, inRoute).trim().equalsIgnoreCase("TRUE")
+                        || !get(r, targetStatus).trim().toUpperCase(Locale.ROOT).startsWith("ACTIVE")) continue;
                 if (!text(get(r, reason)).equals(wantedReason)) {
                     otherReasons.merge(get(r, reason).trim(), 1, Integer::sum);
                     continue;
@@ -102,31 +109,40 @@ public final class CustomExtensionList {
             }
         }
         if (filtered.isEmpty())
-            warnings.add("no row of " + AGG_CSV + " meets the conditions: every is-deprecated-effected is FALSE"
+            warnings.add("no row of " + AGG_CSV + " meets the conditions: no is-deprecated-effected is TRUE"
                     + (otherReasons.isEmpty() ? "" : " (compare the reason with other_reason in summary.csv)"));
 
-        // 2) The extensions of bin/custom, in the order of the file
+        // 2) Every extension under bin/custom
         List<Extension> extensions = new ArrayList<>();
-        for (Map.Entry<String, String[]> t : targets.entrySet()) {
-            String status = t.getValue()[1];
-            extensions.add(new Extension(t.getValue()[0], status, active(status),
-                    effected.contains(t.getKey())));
+        try (Csv.Reader reader = Csv.openDetected(activationCsv)) {
+            List<String> h = header(reader, activationCsv);
+            int extension = column(h, "extension", activationCsv), selection = column(h, "selection_status", activationCsv),
+                    dir = column(h, "relative_dir", activationCsv);
+            List<String> r;
+            while ((r = reader.next()) != null) {
+                if (Csv.blank(r) || !underCustom(get(r, dir))) continue;
+                String name = get(r, extension).trim(), s = get(r, selection).trim();
+                extensions.add(new Extension(name, s, !s.equalsIgnoreCase("NOT_SELECTED"),
+                        effected.contains(key(name)), investigated.contains(key(name))));
+            }
         }
-        if (extensions.isEmpty()) warnings.add("no investigation target under bin/custom in " + aggCsv);
-        List<String> unknown = extensions.stream().filter(e -> !e.active() && !e.status().equalsIgnoreCase("INACTIVE"))
-                .map(Extension::name).toList();
-        if (!unknown.isEmpty())
-            warnings.add(unknown.size() + " extension(s) with " + TARGET_STATUS + "=UNKNOWN: is-deprecated-effected=FALSE"
-                    + " only means that it is not known whether they are active [" + String.join(";", unknown) + "]");
+        if (extensions.isEmpty()) warnings.add("no extension under bin/custom in " + activationCsv);
+        warnNames(warnings, extensions.stream().filter(e -> e.selectionStatus().equalsIgnoreCase("UNKNOWN")),
+                "extension(s) with selection_status=UNKNOWN: is-deprecated-effected=FALSE only means that it is not known whether they are active");
+        warnNames(warnings, extensions.stream().filter(e -> e.active() && !e.investigated()),
+                "active extension(s) are not in " + AGG_CSV + ": is-deprecated-effected=FALSE only means not investigated");
+        warnNames(warnings, extensions.stream().filter(e -> !e.active() && e.effected()),
+                "extension(s) with selection_status=NOT_SELECTED are active in " + AGG_CSV + " (results of different runs):"
+                        + " is-deprecated-effected=TRUE");
 
         // 3) CSV
         Files.createDirectories(o.outRoot());
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
         Path reportDir = Files.createTempDirectory(o.outRoot(), timestamp + "_").toAbsolutePath().normalize();
-        Result result = new Result(reportDir, aggCsv, extensions, aggRows, filtered.size(), otherReasons, allTargets, warnings);
+        Result result = new Result(reportDir, aggCsv, activationCsv, extensions, aggRows, filtered.size(), otherReasons, warnings);
         try (BufferedWriter out = Csv.writer(reportDir.resolve(LIST_CSV))) {
             Csv.row(out, "extension", "is-deprecated-effected");
-            for (Extension e : extensions) Csv.row(out, e.name(), bool(e.effected()));
+            for (Extension e : extensions) Csv.row(out, e.name(), e.value());
         }
         try (BufferedWriter out = Csv.writer(reportDir.resolve(FILTERED_CSV))) {
             Csv.row(out, aggHeader.toArray());
@@ -136,16 +152,23 @@ public final class CustomExtensionList {
         return result;
     }
 
-    /** Adds the warnings about the result of extension-deprecation-by-sap; false when it was run for named targets only. */
-    private static boolean checkSummary(Path aggCsv, List<String> warnings) throws IOException {
-        Map<String, String> summary = ReportLocator.summary(aggCsv.getParent());
-        if ("false".equalsIgnoreCase(summary.get("complete")))
+    private static void checkSummaries(Path aggCsv, Path activationCsv, List<String> warnings) throws IOException {
+        Map<String, String> deprecation = ReportLocator.summary(aggCsv.getParent());
+        String used = deprecation.get("extension_activation_csv");
+        if (used != null && !samePath(used, activationCsv))
+            warnings.add(DEPRECATION_TOOL + " used another " + EXTENSION_TOOL + " result (" + used
+                    + "): active and is-deprecated-effected may not match");
+        if ("false".equalsIgnoreCase(deprecation.get("complete")))
             warnings.add(DEPRECATION_TOOL + " summary.csv: complete=false (some targets have no route, see its targets.csv)");
-        String names = summary.getOrDefault("condition_names", "").trim();
-        if (names.isEmpty()) return true;
-        warnings.add(DEPRECATION_TOOL + " was run for named targets only (" + names + "): the other extensions of"
-                + " bin/custom are not in " + LIST_CSV);
-        return false;
+        Map<String, String> extension = ReportLocator.summary(activationCsv.getParent());
+        for (String metric : List.of("scan_complete", "selection_complete"))
+            if ("false".equalsIgnoreCase(extension.get(metric)))
+                warnings.add(EXTENSION_TOOL + " summary.csv: " + metric + "=false (extensions may be missing or the active state may be wrong)");
+    }
+
+    private static void warnNames(List<String> warnings, java.util.stream.Stream<Extension> found, String message) {
+        List<String> names = found.map(Extension::name).toList();
+        if (!names.isEmpty()) warnings.add(names.size() + " " + message + " [" + String.join(";", names) + "]");
     }
 
     private static void writeSummary(Result r, Options o) throws IOException {
@@ -153,6 +176,7 @@ public final class CustomExtensionList {
         try (BufferedWriter out = Csv.writer(r.reportDir().resolve("summary.csv"))) {
             Csv.row(out, "metric", "value");
             Csv.row(out, "agg_extension_result_csv", r.aggCsv());
+            Csv.row(out, "extension_activation_csv", r.activationCsv());
             Csv.row(out, "condition_reason", o.reason());
             Csv.row(out, "agg_rows", r.aggRows());
             Csv.row(out, "filtered_rows", r.filteredRows());
@@ -182,11 +206,6 @@ public final class CustomExtensionList {
         return column < row.size() ? row.get(column) : "";
     }
 
-    /** "ACTIVE (EXPLICIT)" ...; not INACTIVE or UNKNOWN. */
-    private static boolean active(String status) {
-        return status.trim().toUpperCase(Locale.ROOT).startsWith("ACTIVE");
-    }
-
     static boolean underCustom(String relativeDir) {
         return relativeDir.trim().replace('\\', '/').toLowerCase(Locale.ROOT).startsWith(CUSTOM_DIR);
     }
@@ -200,7 +219,11 @@ public final class CustomExtensionList {
         return name.trim().toLowerCase(Locale.ROOT);
     }
 
-    private static String bool(boolean b) {
-        return b ? "TRUE" : "FALSE";
+    private static boolean samePath(String a, Path b) {
+        try {
+            return Path.of(a).toAbsolutePath().normalize().equals(b);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 }

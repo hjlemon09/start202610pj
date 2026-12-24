@@ -5,7 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** Plain-Java test (no JUnit): a fake agg_extension_result.csv, then the list. */
+/** Plain-Java test (no JUnit): fake results of the two tools, then the list. */
 public final class CustomExtensionListTest {
     private static final String REASON = "The deprecation of the Accelerator UI is aligned with the vision.";
 
@@ -14,11 +14,24 @@ public final class CustomExtensionListTest {
 
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("custom-extension-deprecation-list-test-");
+        Path act = root.resolve("extension-analyzer/reports/20261223_090000_1/extension-activation.csv");
+        write(act, List.of(List.of("extension", "selection_status", "reason", "relative_dir"),
+                List.of("backoffice", "EXPLICIT", "", "bin/modules/backoffice"),
+                List.of("customtools", "EXPLICIT", "", "bin/customtools/customtools"),
+                List.of("shopA", "EXPLICIT", "", "bin/custom/shopA"),
+                List.of("shopB", "DEPENDENCY", "", "bin/custom/group/shopB"),
+                List.of("shopC", "NOT_SELECTED", "", "bin\\custom\\shopC"),
+                List.of("shopD", "NOT_SELECTED", "", "bin/custom/shopD"),
+                List.of("shopE", "UNKNOWN", "", "bin/custom/shopE"),
+                List.of("shopF", "AUTOLOAD", "", "bin/custom/shopF")));
+        write(act.resolveSibling("summary.csv"), List.of(List.of("metric", "value"), List.of("scan_complete", "true"),
+                List.of("selection_complete", "true")));
+
         List<String> head = List.of("Investigation target extension", "investigation_target_relative_path", "investigation_target_extension_status",
                 "in_route", "route", "extension_status",
                 "Deprecated Component", "Reason for deprecation", "Reason for deprecation (ja)");
         List<String> hit1 = List.of("SHOPA", "bin/custom/shopA", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, "ja, \"q\"");
-        List<String> hit2 = List.of("shopC", "bin\\custom\\shopC", "ACTIVE (DEPENDENCY)", "TRUE", "x", "INACTIVE", "addonsupport",
+        List<String> hit2 = List.of("shopF", "bin\\custom\\shopF", "ACTIVE (AUTOLOAD)", "TRUE", "x", "INACTIVE", "addonsupport",
                 "the deprecation of the\r\nAccelerator UI is  aligned\u00A0with the vision. ", "");
         List<String> outside = List.of("backoffice", "bin/modules/backoffice", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (PLATFORM)", "addonsupport", REASON, "");
         Path agg = root.resolve("extension-deprecation-by-sap/reports/20261223_100000_1/agg_extension_result.csv");
@@ -26,62 +39,58 @@ public final class CustomExtensionListTest {
                 List.of("shopA", "bin/custom/shopA", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (EXPLICIT)", "promotions", "Other reason", ""),
                 // each row misses one condition
                 List.of("shopB", "bin/custom/group/shopB", "ACTIVE (DEPENDENCY)", "FALSE", "", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
-                List.of("shopD", "bin/custom/shopD", "INACTIVE", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
+                List.of("shopC", "bin/custom/shopC", "INACTIVE", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
                 List.of("shopB", "bin/custom/group/shopB", "ACTIVE (DEPENDENCY)", "TRUE", "x", "ACTIVE (EXPLICIT)", "captcha", REASON + " A CAPTCHA plug-in point is provided.", ""),
                 // targets outside bin/custom
                 outside, List.of("customtools", "bin/customtools/customtools", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
                 List.of("backoffice", "bin/modules/backoffice", "ACTIVE (EXPLICIT)", "TRUE", "x", "ACTIVE (EXPLICIT)", "promotions", "Reason outside bin/custom", ""),
                 hit2,
-                List.of("shopE", "bin/custom/shopE", "UNKNOWN", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, ""),
-                List.of("shopF", "bin/custom/shopF", "ACTIVE (AUTOLOAD)", "FALSE", "", "ACTIVE (EXPLICIT)", "addonsupport", REASON, "")));
+                List.of("shopE", "bin/custom/shopE", "UNKNOWN", "TRUE", "x", "ACTIVE (EXPLICIT)", "addonsupport", REASON, "")));
         write(agg.resolveSibling("summary.csv"), List.of(List.of("metric", "value"),
-                List.of("condition_names", ""), List.of("complete", "true")));
+                List.of("extension_activation_csv", act.toString()), List.of("complete", "true")));
         Path out = root.resolve("out");
 
-        // 1. The latest result of the reports folder: each target under bin/custom once, in the order of the file.
+        // 1. The latest results of both reports folders.
         CustomExtensionList.Result r = CustomExtensionList.run(new CustomExtensionList.Options(
-                root.resolve("extension-deprecation-by-sap/reports"), REASON, out));
+                root.resolve("extension-deprecation-by-sap/reports"), root.resolve("extension-analyzer/reports"), REASON, out));
         String list = read(r, "custom-extensions.csv");
         check(list.equals("\uFEFF" + lines(List.of(List.of("extension", "is-deprecated-effected"),
-                List.of("SHOPA", "TRUE"), List.of("shopB", "FALSE"), List.of("shopD", "FALSE"), List.of("shopC", "TRUE"),
-                List.of("shopE", "FALSE"), List.of("shopF", "FALSE")))),
+                List.of("shopA", "TRUE"), List.of("shopB", "FALSE"), List.of("shopC", "(Not activated)"),
+                List.of("shopD", "(Not activated)"), List.of("shopE", "FALSE"), List.of("shopF", "TRUE")))),
                 "list:\n" + list);
         check(read(r, "filtered-deprecations.csv").equals("\uFEFF" + lines(List.of(head, hit1, hit2))), "filtered");
-        check(r.complete() && r.aggRows() == 11 && r.filteredRows() == 2 && r.otherReasons().size() == 2, "result " + r);
+        check(r.complete() && r.aggRows() == 10 && r.filteredRows() == 2 && r.otherReasons().size() == 2, "result " + r);
         check(r.warnings().size() == 1 && r.warnings().get(0).contains("UNKNOWN") && r.warnings().get(0).contains("[shopE]"), "warnings " + r.warnings());
 
-        String summary = read(r, "summary.csv");
-        check(summary.contains("\"custom_extensions\",\"6\"") && summary.contains("\"active\",\"4\"") && summary.contains("\"deprecated_effected\",\"2\"")
-                && summary.contains("\"investigation_needed\",\"2\"") && !summary.contains("extension_activation_csv"), "summary:\n" + summary);
-
-        // 2. No row with the reason; extension-deprecation-by-sap was run for named targets only.
+        // 2. No row with the reason; an active extension that was not investigated; results of different runs.
         Path agg2 = root.resolve("other/agg_extension_result.csv");
         write(agg2, List.of(head, hit1));
         write(agg2.resolveSibling("summary.csv"), List.of(List.of("metric", "value"),
-                List.of("condition_names", "shopA;ghost"), List.of("complete", "false")));
-        r = CustomExtensionList.run(new CustomExtensionList.Options(agg2, "typo", out));
+                List.of("extension_activation_csv", "C:/other/extension-activation.csv"), List.of("complete", "false")));
+        r = CustomExtensionList.run(new CustomExtensionList.Options(agg2, act, "typo", out));
         check(!r.complete() && r.extensions().stream().noneMatch(CustomExtensionList.Extension::effected), "nothing " + r);
-        for (String w : List.of("named targets only (shopA;ghost)", "complete=false", "no row of"))
+        for (String w : List.of("used another", "complete=false", "no row of", "3 active extension(s)"))
             check(r.warnings().stream().anyMatch(x -> x.contains(w)), w + " in " + r.warnings());
         check(read(r, "summary.csv").contains("\"other_reason\",\"1 rows: " + REASON + "\""), "other_reason");
 
-        // 2b. No target under bin/custom.
-        write(agg2, List.of(head, outside));
-        r = CustomExtensionList.run(new CustomExtensionList.Options(agg2, REASON, out));
-        check(!r.complete() && r.extensions().isEmpty() && r.warnings().stream().anyMatch(w -> w.contains("no investigation target")), "none " + r);
+        // 2b. Results of different runs: extracted, but NOT_SELECTED in extension-activation.csv.
+        write(agg2, List.of(head, List.of("shopC", "bin/custom/shopC", "ACTIVE (EXPLICIT)", "TRUE", "x", "INACTIVE", "addonsupport", REASON, "")));
+        r = CustomExtensionList.run(new CustomExtensionList.Options(agg2, act, REASON, out));
+        check(read(r, "custom-extensions.csv").contains("\"shopC\",\"TRUE\"") && r.warnings().stream()
+                .anyMatch(w -> w.contains("different runs") && w.contains("[shopC]")), "conflict " + r.warnings());
 
         // 3. A missing column; without the folder of the target (older extension-deprecation-by-sap) the message says so.
         write(agg2, List.of(List.of("Investigation target extension", "in_route", "extension_status", "Reason for deprecation")));
         String message = "";
         try {
-            CustomExtensionList.run(new CustomExtensionList.Options(agg2, REASON, out));
+            CustomExtensionList.run(new CustomExtensionList.Options(agg2, act, REASON, out));
         } catch (java.io.IOException e) {
             message = e.getMessage();
         }
         check(message.contains("investigation_target_relative_path") && message.contains("run it again"), "old result: " + message);
         write(agg2, List.of(List.of("Investigation target extension", "route")));
         try {
-            CustomExtensionList.run(new CustomExtensionList.Options(agg2, REASON, out));
+            CustomExtensionList.run(new CustomExtensionList.Options(agg2, act, REASON, out));
         } catch (java.io.IOException e) {
             check(e.getMessage().contains("Column 'in_route' missing"), e.getMessage());
             System.out.println("OK");
