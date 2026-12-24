@@ -20,7 +20,7 @@ storefront-related-extensions ──(storefront_related_extensions.csv)──┴
 | `TRUE` | `FALSE` | `TRUE` | 移行目的であるヘッドレス化とは関係のないextensionと判定。<br>例外的に、SAPで削除日が決まった場合は移行検討が必要。 |
 | `FALSE` | `TRUE` | `TRUE` | storefrontで使用するリソースをリストアップして調査する必要あり。 |
 | `FALSE` | `FALSE` | `FALSE` | 移行検討不要(そのまま移行) |
-| 하나라도 비활성(`(Not activated)`, `(Not Active)`) | | `(Not Active)` | 비움 |
+| 하나라도 비활성(`(Not activated)`, `(Not Active)`) | | `(Not Active)` | なし |
 | 한쪽 CSV에 없거나, 위에 없는 값 | | 비움(판단하지 않음) | 비움 |
 
 `migration-method`의 문장은 `src/execute/Execute.java`의 `EDIT HERE` 블록에 있는 `METHOD_...`에서 고칩니다.

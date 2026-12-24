@@ -20,7 +20,7 @@ public final class InvestigationTargetPickupTest {
         Path sf = root.resolve("sf/reports/20261224_100000_1/storefront_related_extensions.csv");
         List<String> dh = List.of("extension", "is-deprecated-effected"), sh = List.of("extension", "is-storefront-related");
         InvestigationTargetPickup.Options options = new InvestigationTargetPickup.Options(root.resolve("dep/reports"),
-                root.resolve("sf/reports"), new InvestigationTargetPickup.Methods("line1\nline2", "?", "m3", "m4"), root.resolve("out"));
+                root.resolve("sf/reports"), new InvestigationTargetPickup.Methods("line1\nline2", "?", "m3", "m4", "none"), root.resolve("out"));
 
         // 1. The four combinations and a not active extension; other row order and case; an older result is not used.
         write(root.resolve("dep/reports/20261223_090000_1/deprecated_related_extensions.csv"), List.of(dh, List.of("old", "TRUE")));
@@ -31,14 +31,14 @@ public final class InvestigationTargetPickupTest {
         InvestigationTargetPickup.Result r = InvestigationTargetPickup.run(options);
         equal(r, List.of(HEADER, List.of("a", "TRUE", "TRUE", "TRUE", "line1\nline2"), List.of("b", "TRUE", "FALSE", "TRUE", "?"),
                 List.of("c", "FALSE", "TRUE", "TRUE", "m3"), List.of("d", "FALSE", "FALSE", "FALSE", "m4"),
-                List.of("e", "(Not activated)", "(Not Active)", "(Not Active)", "")));
+                List.of("e", "(Not activated)", "(Not Active)", "(Not Active)", "none")));
         check(r.complete() && r.warnings().isEmpty(), "warnings " + r.warnings());
 
         // 2. Inputs that do not match.
         write(dep, List.of(dh, List.of("a", "TRUE"), List.of("b", "TRUE"), List.of("c", "x")));
         write(sf, List.of(sh, List.of("a", "(Not Active)"), List.of("c", "TRUE"), List.of("z", "TRUE")));
         r = InvestigationTargetPickup.run(options);
-        equal(r, List.of(HEADER, List.of("a", "TRUE", "(Not Active)", "(Not Active)", ""), List.of("b", "TRUE", "", "", ""),
+        equal(r, List.of(HEADER, List.of("a", "TRUE", "(Not Active)", "(Not Active)", "none"), List.of("b", "TRUE", "", "", ""),
                 List.of("c", "x", "TRUE", "", ""), List.of("z", "", "TRUE", "", "")));
         check(!r.complete() && r.warnings().size() == 4, "warnings " + r.warnings());
 

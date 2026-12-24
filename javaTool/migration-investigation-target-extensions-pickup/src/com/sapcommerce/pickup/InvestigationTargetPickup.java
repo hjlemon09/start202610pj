@@ -19,7 +19,7 @@ import java.util.Set;
  * decides from is-deprecated-effected and is-storefront-related whether the extension needs a migration investigation
  * (TRUE when one of them is TRUE) and how to migrate it.
  * <p>
- * An extension that is not active in one of the files gets {@link #NOT_ACTIVE} and no migration method. When it is
+ * An extension that is not active in one of the files gets {@link #NOT_ACTIVE} and {@link Methods#notActive()}. When it is
  * missing in one of the files, or a value is not known, both result columns stay empty and the result is not complete.
  */
 public final class InvestigationTargetPickup {
@@ -34,8 +34,11 @@ public final class InvestigationTargetPickup {
     private InvestigationTargetPickup() {
     }
 
-    /** The migration-method of each combination, named by is-deprecated-effected and is-storefront-related. */
-    public record Methods(String trueTrue, String trueFalse, String falseTrue, String falseFalse) {
+    /**
+     * The migration-method of each combination, named by is-deprecated-effected and is-storefront-related, and of an
+     * extension that is not active.
+     */
+    public record Methods(String trueTrue, String trueFalse, String falseTrue, String falseFalse, String notActive) {
     }
 
     /**
@@ -86,6 +89,7 @@ public final class InvestigationTargetPickup {
                     unknown.add(name);
                 } else if (inactive(dv) || inactive(sv)) {
                     needed = NOT_ACTIVE;
+                    method = o.methods().notActive();
                     if (inactive(dv) != inactive(sv)) activeInOne.add(name);
                 } else {
                     boolean de = isTrue(dv), st = isTrue(sv);

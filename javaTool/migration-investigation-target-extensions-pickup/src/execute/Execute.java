@@ -29,6 +29,7 @@ public final class Execute {
             + "例外的に、SAPで削除日が決まった場合は移行検討が必要。";
     static final String METHOD_FALSE_TRUE = "storefrontで使用するリソースをリストアップして調査する必要あり。";
     static final String METHOD_FALSE_FALSE = "移行検討不要(そのまま移行)";
+    static final String METHOD_NOT_ACTIVE = "なし";        // 비활성 extension(is-investigation-needed가 (Not Active))
     // ===================== end of EDIT HERE =====================
 
     private Execute() {
@@ -72,7 +73,7 @@ public final class Execute {
 
         InvestigationTargetPickup.Result r = InvestigationTargetPickup.run(new InvestigationTargetPickup.Options(
                 deprecated, storefront, new InvestigationTargetPickup.Methods(
-                METHOD_TRUE_TRUE, METHOD_TRUE_FALSE, METHOD_FALSE_TRUE, METHOD_FALSE_FALSE), out));
+                METHOD_TRUE_TRUE, METHOD_TRUE_FALSE, METHOD_FALSE_TRUE, METHOD_FALSE_FALSE, METHOD_NOT_ACTIVE), out));
         for (String w : r.warnings()) System.err.println("[warn] " + w);
         System.out.println("deprecated_related_extensions.csv : " + r.deprecatedCsv());
         System.out.println("storefront_related_extensions.csv : " + r.storefrontCsv());
