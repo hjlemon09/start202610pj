@@ -1,3 +1,6 @@
+<오늘>
+리포지토리 나누기 (life비공개, start202610pj공개, sapstudy비공개)
+
 <12/26~27>
 Form, Validation의 이행
 -> 12/28 레뷰의뢰
