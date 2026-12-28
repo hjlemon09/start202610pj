@@ -9,6 +9,14 @@ sap commerce cloud accelerator 2211 jdk21 에서 운영되고있는 현행 웹�
 - (1) accelerator ui 혹은 비추천 occ를 이유로 deprecated된 extension과 의존관계에 있는 것
 - (2) storefront extension과 의존관계에 있는 것
 
+accelerator ui 혹은 비추천 occ를 이유로 deprecated된 표준 extension 중에서 `bin/custom` 안의 extension과 의존관계에 있는 것:
+
+1. acceleratorstorefrontcommons
+2. addonsupport
+3. assistedservicestorefront
+4. commerceorgaddon
+5. selectivecartsplitlistaddon
+
 ## 이행에 따른 영향 조사 범위
 
 이행 대상 커스텀 extension에서 직접 또는 간접적으로 사용하는 SAP 표준 extension의 리소스도 영향 조사 대상에 포함합니다.
